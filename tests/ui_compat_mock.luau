@@ -91,9 +91,9 @@ local main = assert(gui:FindFirstChild("MainFrame"))
 local tab = window:Tab({Title="Player"})
 local otherTab = window:Tab({Title="Combat"})
 local gotToggle, gotSlider, gotDropdown, gotInput, clicked
-local toggle = tab:Toggle({Title="Toggle", Value=false, Callback=function(v) gotToggle=v end})
-local slider = tab:Slider({Title="Slider", Value={Min=0,Max=100,Default=25}, Callback=function(v) gotSlider=v end})
-local dropdown = tab:Dropdown({Title="Dropdown", Values={"One","Two"}, Value="One", Callback=function(v) gotDropdown=v end})
+local toggle = tab:Toggle({Title="Toggle", Desc="A long description that should wrap across multiple lines instead of being cut off.", Value=false, Callback=function(v) gotToggle=v end})
+local slider = tab:Slider({Title="Slider", Desc="A longer slider description that should not overlap the bar.", Value={Min=0,Max=100,Default=25}, Callback=function(v) gotSlider=v end})
+local dropdown = tab:Dropdown({Title="Dropdown", Desc="A long dropdown description", Values={"One","Two"}, Value="One", Callback=function(v) gotDropdown=v end})
 local field = tab:Input({Title="Input", Value="init", Callback=function(v) gotInput=v end})
 tab:Section({Title="Section"})
 tab:Button({Title="Run", Callback=function() clicked=true end})
@@ -131,25 +131,49 @@ local group = assert(findName(page,"Frame","Section_General"))
 local group2 = assert(findName(page,"Frame","Section_Section"))
 assert(group.Parent ~= group2.Parent)
 local groupLayout = assert(findName(group,"UIListLayout","UIListLayout"))
-groupLayout.AbsoluteContentSize = {X=100,Y=140}
+-- Layout measurements are physical pixels; verify offsets at 0.9 scale.
+groupLayout.AbsoluteContentSize = {X=100,Y=126}
 assert(group.Size.Y.Offset == 152)
 local columnLayout = assert(findName(group.Parent,"UIListLayout","UIListLayout"))
-columnLayout.AbsoluteContentSize = {X=100,Y=152}
+columnLayout.AbsoluteContentSize = {X=100,Y=136.8}
 assert(page.CanvasSize.Y.Offset == 234)
-local choice = assert(find(main,"TextButton","Two  ▾")); choice.Activated:Fire()
+local rightColumnLayout = assert(findName(group2.Parent,"UIListLayout","UIListLayout"))
+rightColumnLayout.AbsoluteContentSize = {X=100,Y=306}
+assert(page.CanvasSize.Y.Offset == 422)
+local choice = assert(find(main,"TextButton","Two  ▾"))
+local dropdownLabel = assert(find(main,"TextLabel","Dropdown"))
+local dropdownLayout = assert(findName(dropdownLabel.Parent,"UIListLayout","UIListLayout"))
+dropdownLayout.AbsoluteContentSize = {X=100,Y=72}
+assert(dropdownLabel.Parent.Parent.Size.Y.Offset == 88)
+assert(choice.TextWrapped and choice.TextTruncate == Enum.TextTruncate.None)
+choice.Activated:Fire()
 local option = assert(find(main,"TextButton","Three")); assert(option.Parent.Visible); option.Activated:Fire()
 assert(dropdown:Get()=="Three" and gotDropdown=="Three")
 local toggleLabel = assert(find(main,"TextLabel","Toggle"))
-local toggleButton = assert(find(toggleLabel.Parent, "TextButton", ""))
+local toggleStack = toggleLabel.Parent
+local toggleRow = toggleStack.Parent
+local toggleDescription = assert(findName(toggleStack,"TextLabel","Description"))
+assert(toggleDescription.TextWrapped and toggleDescription.TextTruncate == Enum.TextTruncate.None)
+local toggleLayout = assert(findName(toggleStack,"UIListLayout","UIListLayout"))
+toggleLayout.AbsoluteContentSize = {X=100,Y=90}
+assert(toggleRow.Size.Y.Offset == 108)
+local toggleButton = assert(find(toggleRow, "TextButton", ""))
+assert(toggleButton.Position.Y.Scale == 0.5)
 toggleButton.Activated:Fire(); assert(toggle:Get() and gotToggle == true)
 local sliderLabel = assert(find(main,"TextLabel","Slider"))
-local bar = assert(find(sliderLabel.Parent, "TextButton", ""))
+local sliderStack = sliderLabel.Parent
+local sliderRow = sliderStack.Parent
+local sliderLayout = assert(findName(sliderStack,"UIListLayout","UIListLayout"))
+sliderLayout.AbsoluteContentSize = {X=100,Y=90}
+assert(sliderRow.Size.Y.Offset == 128)
+local bar = assert(find(sliderRow, "TextButton", ""))
+assert(bar.Position.Y.Scale == 1 and bar.Position.Y.Offset == -20)
 local press = { UserInputType=Enum.UserInputType.MouseButton1, Position={X=80,Y=0} }
 bar.InputBegan:Fire(press); assert(slider:Get()==80 and gotSlider==80)
 UserInputService.InputChanged:Fire({UserInputType=Enum.UserInputType.MouseMovement, Position={X=30,Y=0}})
 assert(slider:Get()==30 and gotSlider==30)
 UserInputService.InputEnded:Fire(press)
-local runLabel = assert(find(main,"TextLabel","Run")); runLabel.Parent.Activated:Fire(); assert(clicked)
+local runLabel = assert(find(main,"TextLabel","Run")); runLabel.Parent.Parent.Activated:Fire(); assert(clicked)
 otherTab:Select(); assert(otherPage.Visible and not page.Visible)
 window:Home(); assert(page.Visible and not otherPage.Visible)
 UserInputService.InputBegan:Fire({KeyCode=Enum.KeyCode.RightShift}, false)
@@ -157,6 +181,11 @@ assert(main.Visible == false and gui:FindFirstChild("TextButton").Visible == tru
 UserInputService.InputBegan:Fire({KeyCode=Enum.KeyCode.RightShift}, false)
 assert(main.Visible == true)
 local uiScale = assert(findName(main,"UIScale","UIScale"))
+window:SetScale(0.5)
+groupLayout.AbsoluteContentSize = {X=100,Y=70}
+assert(group.Size.Y.Offset == 152)
+rightColumnLayout.AbsoluteContentSize = {X=100,Y=170}
+assert(page.CanvasSize.Y.Offset == 422)
 window:SetScale(1); assert(math.abs(uiScale.Scale - 780/830) < 0.0001)
 camera.ViewportSize = {X=400,Y=600}; assert(math.abs(uiScale.Scale - 380/830) < 0.0001)
 local replacementCamera = Instance.new("Camera"); replacementCamera.ViewportSize = {X=800,Y=600}
