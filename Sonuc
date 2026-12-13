@@ -125,7 +125,8 @@ local function buildValkyrieUI()
         gui.IgnoreGuiInset = true
         gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
         gui.DisplayOrder = 100
-        gui.Parent = parentGui
+        -- defer parenting to avoid layout lag while building controls
+        gui.Parent = nil
 
         local window = {}
         window._gui = gui
@@ -893,6 +894,12 @@ local function buildValkyrieUI()
         function window:SelectTab(name)
             selectTab(name)
         end
+
+        task.defer(function()
+            if gui and gui.Parent == nil then
+                gui.Parent = parentGui
+            end
+        end)
 
         currentWindow = window
         return window
