@@ -347,6 +347,13 @@ local function buildValkyrieUI()
             gui.Enabled = not gui.Enabled
         end)
 
+        local activeSliderSetFromInput = nil
+        UserInputService.InputChanged:Connect(function(input)
+            if activeSliderSetFromInput and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                activeSliderSetFromInput(input)
+            end
+        end)
+
         local function makeDraggable(handle)
             local dragging, dragStart, startPos
             handle.InputBegan:Connect(function(input)
@@ -410,7 +417,11 @@ local function buildValkyrieUI()
             btn.LayoutOrder = window._tabOrder
             btn.Parent = tabHolder
             corner(btn, 9)
-            local bst = stroke(btn, Theme.StrokeSoft, 1, 0.75)
+            local bst = Instance.new("UIStroke") -- perf: lightweight ref
+            bst.Color = Theme.StrokeSoft
+            bst.Thickness = 0
+            bst.Transparency = 1
+            bst.Parent = btn
 
             local indicator = Instance.new("Frame")
             indicator.Name = "Indicator"
@@ -506,7 +517,6 @@ local function buildValkyrieUI()
                 b.Text = tostring(opt.Title or "Button")
                 b.Parent = page
                 corner(b, 9)
-                stroke(b, Theme.Stroke, 1, 0.4)
                 b.MouseButton1Click:Connect(function()
                     if type(opt.Callback) == "function" then pcall(opt.Callback) end
                 end)
@@ -525,7 +535,6 @@ local function buildValkyrieUI()
                 row.BorderSizePixel = 0
                 row.Parent = page
                 corner(row, 9)
-                stroke(row, Theme.StrokeSoft, 1, 0.55)
 
                 local lbl = Instance.new("TextLabel")
                 lbl.BackgroundTransparency = 1
@@ -616,7 +625,6 @@ local function buildValkyrieUI()
                 row.BorderSizePixel = 0
                 row.Parent = page
                 corner(row, 9)
-                stroke(row, Theme.StrokeSoft, 1, 0.55)
 
                 local lbl = Instance.new("TextLabel")
                 lbl.BackgroundTransparency = 1
@@ -695,13 +703,23 @@ local function buildValkyrieUI()
                     apply(minV + (maxV - minV) * alpha, false)
                 end
 
+                                local function beginDrag(input)
+                    dragging = true
+                    activeSliderSetFromInput = setFromInput
+                    setFromInput(input)
+                    input.Changed:Connect(function()
+                        if input.UserInputState == Enum.UserInputState.End then
+                            dragging = false
+                            if activeSliderSetFromInput == setFromInput then
+                                activeSliderSetFromInput = nil
+                            end
+                        end
+                    end)
+                end
+
                 bar.InputBegan:Connect(function(input)
                     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                        dragging = true
-                        setFromInput(input)
-                        input.Changed:Connect(function()
-                            if input.UserInputState == Enum.UserInputState.End then dragging = false end
-                        end)
+                        beginDrag(input)
                     end
                 end)
                 row.InputBegan:Connect(function(input)
@@ -710,21 +728,12 @@ local function buildValkyrieUI()
                         local topY = bar.AbsolutePosition.Y - 8
                         local botY = bar.AbsolutePosition.Y + bar.AbsoluteSize.Y + 8
                         if y >= topY and y <= botY then
-                            dragging = true
-                            setFromInput(input)
-                            input.Changed:Connect(function()
-                                if input.UserInputState == Enum.UserInputState.End then dragging = false end
-                            end)
+                            beginDrag(input)
                         end
                     end
                 end)
-                UserInputService.InputChanged:Connect(function(input)
-                    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-                        setFromInput(input)
-                    end
-                end)
 
-                local obj = {}
+local obj = {}
                 function obj:Set(v, silent) apply(v, silent) end
                 function obj.Set(self, v, silent)
                     if self == obj then return obj:Set(v, silent) end
@@ -749,7 +758,6 @@ local function buildValkyrieUI()
                 row.BorderSizePixel = 0
                 row.Parent = page
                 corner(row, 9)
-                stroke(row, Theme.StrokeSoft, 1, 0.55)
 
                 local lbl = Instance.new("TextLabel")
                 lbl.BackgroundTransparency = 1
@@ -774,7 +782,6 @@ local function buildValkyrieUI()
                 btn.Text = tostring(current or "")
                 btn.Parent = row
                 corner(btn, 7)
-                stroke(btn, Theme.Stroke, 1, 0.45)
 
                 local obj = {}
                 local function setValue(v, silent)
@@ -830,7 +837,6 @@ local function buildValkyrieUI()
                 row.BorderSizePixel = 0
                 row.Parent = page
                 corner(row, 9)
-                stroke(row, Theme.StrokeSoft, 1, 0.55)
 
                 local lbl = Instance.new("TextLabel")
                 lbl.BackgroundTransparency = 1
@@ -858,7 +864,6 @@ local function buildValkyrieUI()
                 box.TextXAlignment = Enum.TextXAlignment.Left
                 box.Parent = row
                 corner(box, 7)
-                stroke(box, Theme.Stroke, 1, 0.5)
                 pad(box, 8, 8, 0, 0)
 
                 local obj = {}
