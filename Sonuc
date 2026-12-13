@@ -32,39 +32,58 @@ do
     env._NF_Conns = {}
 end
 
-local NightFallUI = "https://raw.githubusercontent.com/uzugy/Chili-s-UI-Library/refs/heads/main/NightFallSource.Lua"
+-- Source: script2 uses Entervalov/NightFall/nightfall_gui.lua; URL pinned to the
+-- upstream commit that contains the verified CreateWindow/Tab API.
+local NightFallUIConfig = {
+    url = "https://raw.githubusercontent.com/Entervalov/NightFall/0879ab1a58e11ca6435d82ff970197fd3f6ef26e/nightfall_gui.lua",
+    localFiles = { "NightFallSource.Lua", "nightfall_guiV2.lua", "nightfall_gui.lua" },
+}
 
-local UI = nil
-do
-    local ok, loaderErr = pcall(function()
-        local src = game:HttpGet(NightFallUI, true)
-        local chunk = loadstring(src)
-        if type(chunk) ~= "function" then
-            error("NightFall loader did not return a chunk")
-        end
-        local lib = chunk()
-        if type(lib) == "table" and type(lib.CreateWindow) == "function" then
-            UI = lib
-        else
-            error("NightFall loader returned invalid library")
-        end
-    end)
-    if not ok then
-        warn("[Valkyrie] NightFall UI load failed: " .. tostring(loaderErr))
+local function loadNightFallUI()
+    local failures = {}
+
+    local function trySource(label, fetch)
+        local ok, result = pcall(function()
+            local source = fetch()
+            if type(source) ~= "string" or source == "" then
+                error("source is empty or not text")
+            end
+            local chunk, compileErr = loadstring(source)
+            if type(chunk) ~= "function" then
+                error("compile failed: " .. tostring(compileErr))
+            end
+            local lib = chunk()
+            if type(lib) ~= "table" or type(lib.CreateWindow) ~= "function" then
+                error("library is missing CreateWindow")
+            end
+            return lib
+        end)
+        if ok then return result end
+        table.insert(failures, label .. ": " .. tostring(result))
+        return nil
     end
+
+    local lib = trySource(NightFallUIConfig.url, function()
+        return game:HttpGet(NightFallUIConfig.url, true)
+    end)
+    if lib then return lib end
+
+    if typeof(readfile) == "function" then
+        for _, filename in ipairs(NightFallUIConfig.localFiles) do
+            lib = trySource(filename, function() return readfile(filename) end)
+            if lib then
+                warn("[Valkyrie] NightFall UI loaded from " .. filename .. " after remote failure: " .. failures[1])
+                return lib
+            end
+        end
+    else
+        table.insert(failures, "local fallback unavailable: readfile is not supported")
+    end
+
+    error("[Valkyrie] NightFall UI could not be loaded:\n" .. table.concat(failures, "\n"))
 end
 
-if not UI then
-    -- fallback: try common local filename
-    local ok2, lib2 = pcall(function()
-        return loadstring(readfile("NightFallSource.Lua"))()
-    end)
-    if ok2 and type(lib2) == "table" and type(lib2.CreateWindow) == "function" then
-        UI = lib2
-    end
-end
-
-assert(type(UI) == "table" and type(UI.CreateWindow) == "function", "NightFall must return the UI library")
+local UI = loadNightFallUI()
 
 local Settings = {
     AntiJump = true,
