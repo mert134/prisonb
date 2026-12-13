@@ -1,35 +1,52 @@
-# Wallbang resolver
+# Wallbang
 
-`Sonuc` contains an opt-in, client-side `Workspace:Raycast` adapter. It is **disabled**
-until the exact game build, controller and raycasting function are identified. The
-repository does not establish those values or whether the server accepts hits through
-walls. This feature does not change server validation, and a client-side hit is not
-proof of damage.
+`Sonuc` adds an opt-in wallbang toggle in the Combat tab. It works on the game's
+own bullet raycast instead of sending crafted remotes, so the shot that reaches the
+server still comes from the gun's normal code path.
 
-Before executing `Sonuc`, supply `getgenv().NF_WallbangResolver` with these fields:
+## How it works
 
-| Field | Value to record | Source |
-| --- | --- | --- |
-| `placeId` | Exact numeric `game.PlaceId` | Running target session |
-| `placeVersion` | Exact numeric `game.PlaceVersion` | Same target session |
-| `controllerPath` | Array of instance names starting under `game` and ending at the live gun controller script | Explorer in that build |
-| `fireSource` | Exact string returned by `debug.info(f, "s")` | Inspected raycasting function `f` in that build |
-| `resolveFireFunction` | Function accepting the controller instance and returning that same live function `f` | Runtime inspection of that build |
-| `source` | Nonempty description of how those values were verified | Runtime inspection notes |
+1. The script reuses the gun discovery already used by Silent Aim: it walks
+   `PlayerGui.Home.hud.ActionArea.InputBegan` connections and reads the shoot
+   function's upvalues (shoot at index 2, bullet at index 16). This identifies the
+   live bullet function for the current GunController build.
+2. A `__namecall` hook on the game metatable intercepts `Workspace:Raycast`.
+   It is pass-through unless the call stack still contains that bullet function,
+   so camera, ESP, Silent Aim target checks and any other raycast keep their
+   original behaviour.
+3. When the bullet raycast hits a non-character part, the hook re-casts with the
+   same `RaycastParams` (cloned, so the caller's table is never mutated) and the
+   struck parts added to the exclude list. If a character is found within
+   6 obstacles and 25 studs of extra travel, that hit is returned to the gun.
+   Otherwise the original result is returned unchanged.
 
-Do not replace missing values with guessed indexes. To locate `f`, inspect the equipped
-gun controller and its input/shot callbacks; trace the exact function that executes
-`workspace:Raycast` for a fired shot. Record its source and verify its identity is present
-in the call stack while the raycast runs. Existing indices in `Sonuc` are **unverified**
-for the current session. Verify `getcallingscript()` identifies the same controller and
-that the executor exposes `getrawmetatable`, `setreadonly`, `isreadonly`,
-`getnamecallmethod`, `getcallingscript` and `debug.info`.
+Because the bullet function receives an ordinary `RaycastResult`, the gun builds
+its usual `Hit`, `Distance` and `Cframe` payload for `ShootEvent`.
 
-The adapter only retries `Workspace:Raycast` calls from the verified script and function,
-with an exclusion filter, and returns the original result if no character is found within
-32 obstacles. It does not cover other ray APIs. Disable it in Combat or use Unload; if
-another hook has since chained above it, it remains installed but inactive rather than
-replacing that hook. A client restart removes such a remaining chain.
+## Using it
 
-To verify, compare shots at a character with no wall and behind a wall, then check the
-server-observed health change. Client tracers or a returned ray hit alone are insufficient.
+- Toggle **Wallbang** in Combat. A gun must be equipped at least once so the
+  bullet function can be found; otherwise the toggle reports
+  "Gun function not found yet - equip a gun, then try again".
+- Wallbang does not choose targets. It only lets a bullet that already travels
+  toward an enemy continue through cover, so pair it with Silent Aim
+  (with `Wall Check` off) or aim at the cover yourself.
+- Disabling the toggle restores the `__namecall` it replaced. Throwing the script's
+  Unload button also calls the same stop path. If another script hooks
+  `__namecall` above ours, re-enabling chains onto that hook with a fresh wrapper
+  instead of recursing, and disabling while it sits above us leaves it untouched
+  and reports that in the notification.
+
+## Limits
+
+- Server-side validation is not modified. Prison Life computes damage from the
+  shot payload, but if the current build adds a line-of-sight check on the
+  server, no client-side change can bypass it. Confirm on the live game that a
+  target behind a wall actually loses health.
+- Only `Workspace:Raycast` is handled. Games or guns using `Ray`, `FindPartOnRay`,
+  shape casts or projectile parts are unaffected.
+- The two upvalue indexes (2 and 16) are the ones used by the existing Silent Aim
+  module. If the GunController layout changes, discovery returns nil and
+  wallbang stays off rather than guessing.
+- Tested with a mocked executor only: gating, stack scoping, parameter cloning,
+  penetration limits and hook restore. No Roblox play-test has been done.

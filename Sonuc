@@ -4445,36 +4445,37 @@ local SilentAim = (function()
         return ok and v or nil
     end
 
-    local function getShootFunction()
-        if pl.Bullet and pl.Shoot then return true end
-
+    local function discoverGun()
         local gui = LocalPlayer.PlayerGui:FindFirstChild("Home")
         gui = gui and gui:FindFirstChild("hud")
         gui = gui and gui:FindFirstChild("ActionArea")
-        if gui then
-            for _, connection in ipairs(getconnections(gui.InputBegan)) do
-                local fn = connection.Function
-                if fn then
-                    local shoot = safeUpvalue(fn, 2)
-                    if type(shoot) == "function" then
-                        local bullet = safeUpvalue(shoot, 16)
-                        if type(bullet) == "function" then
-                            pl.Shoot     = shoot
-                            pl.Reload    = safeUpvalue(shoot, 2)
-                            pl.Bullet    = bullet
-                            pl.GunData   = safeUpvalue(shoot, 10)
-                            if type(pl.Reload) == "function" then
-                                pl.PlaySound = safeUpvalue(pl.Reload, 3)
-                            end
-
-                            local params = safeUpvalue(bullet, 2)
-                            if typeof(params) == "RaycastParams" then
-                                castRayParams = params
-                            end
-                            break
-                        end
+        if not gui then return end
+        for _, connection in ipairs(getconnections(gui.InputBegan)) do
+            local fn = connection.Function
+            if fn then
+                local shoot = safeUpvalue(fn, 2)
+                if type(shoot) == "function" then
+                    local bullet = safeUpvalue(shoot, 16)
+                    if type(bullet) == "function" then
+                        return shoot, safeUpvalue(shoot, 2), bullet, safeUpvalue(shoot, 10)
                     end
                 end
+            end
+        end
+    end
+
+    local function getShootFunction()
+        if pl.Bullet and pl.Shoot then return true end
+
+        local shoot, reload, bullet, gunData = discoverGun()
+        if bullet then
+            pl.Shoot, pl.Reload, pl.Bullet, pl.GunData = shoot, reload, bullet, gunData
+            if type(pl.Reload) == "function" then
+                pl.PlaySound = safeUpvalue(pl.Reload, 3)
+            end
+            local params = safeUpvalue(bullet, 2)
+            if typeof(params) == "RaycastParams" then
+                castRayParams = params
             end
         end
 
@@ -4711,6 +4712,10 @@ local SilentAim = (function()
     end
     function api.SetSkipDowned(v) SKIP_DOWNED = not not v end
     function api.GetTarget() return lastTargetPlayer, lastTargetPart end -- compat
+    function api.DiscoverBullet()
+        local _, _, bullet = discoverGun()
+        return bullet
+    end
 
     task.spawn(function()
         local attempts = 0
@@ -4726,81 +4731,53 @@ local SilentAim = (function()
     return api
 end)()
 
--- Wallbang resolver: all game-specific identity values are unset until verified
--- against the current place build. Runtime injection is optional; no source is downloaded.
+-- Wallbang: lets the gun's own bullet raycast continue past walls so a shot can
+-- reach a character behind them. It hooks the namecall Raycast entry and only
+-- rewrites calls made from inside the game's bullet function (Prison Life style
+-- GunController), so unrelated raycasts are untouched.
 local Wallbang = (function()
-    local env = (typeof(getgenv) == "function" and getgenv()) or _G
-    local config = env.NF_WallbangResolver or {
-        placeId = nil,          -- UNSET: game.PlaceId observed in the target session.
-        placeVersion = nil,     -- UNSET: game.PlaceVersion observed in the target session.
-        controllerPath = nil,   -- UNSET: array of instance names from game to the gun controller.
-        fireSource = nil,       -- UNSET: exact debug.info(fireFunction, "s") in that build.
-        resolveFireFunction = nil, -- UNSET: function(controller) returning the verified raycasting function.
-        source = nil,           -- UNSET: provenance for the verified runtime values above.
-    }
     local enabled, installed = false, false
-    local metatable, original, wrapper, controller, fireFunction = nil, nil, nil, nil, nil
-    local MAX_OBSTACLES = 32 -- local work bound, not a game-specific penetration limit.
-    local STACK_DEPTH = 24 -- bounded search for the verified function, not a game offset.
+    local metatable, currentWrapper, previousNamecall = nil, nil, nil
+    local bulletFunction = nil
+    local MAX_OBSTACLES   = 6   -- parts one bullet may pass through
+    local MAX_PENETRATION = 25  -- extra studs allowed past the first wall
+    local STACK_DEPTH     = 8   -- bounded stack scan, not a game offset
+    local lastResolve     = 0
 
-    local function validate()
-        if type(config) ~= "table" then return false, "Wallbang resolver is not a table" end
-        if type(config.placeId) ~= "number" or type(config.placeVersion) ~= "number" then
-            return false, "Wallbang unavailable: placeId / placeVersion are unset"
-        end
-        if config.placeId <= 0 or config.placeId == math.huge or config.placeId % 1 ~= 0
-            or config.placeVersion < 0 or config.placeVersion == math.huge or config.placeVersion % 1 ~= 0 then
-            return false, "Wallbang unavailable: invalid place identity"
-        end
-        if type(config.source) ~= "string" or config.source == "" or config.source:lower():find("unset", 1, true) then
-            return false, "Wallbang unavailable: resolver source is unset"
-        end
-        if game.PlaceId ~= config.placeId or game.PlaceVersion ~= config.placeVersion then
-            return false, "Wallbang unavailable: place build does not match the resolver"
-        end
-        if type(config.controllerPath) ~= "table" or #config.controllerPath == 0 or #config.controllerPath > 32 then
-            return false, "Wallbang unavailable: controllerPath is unset"
-        end
-        if type(config.fireSource) ~= "string" or config.fireSource == "" or type(config.resolveFireFunction) ~= "function" then
-            return false, "Wallbang unavailable: fireSource / resolveFireFunction are unset"
-        end
-        if type(getrawmetatable) ~= "function" or type(setreadonly) ~= "function" or type(isreadonly) ~= "function"
-            or type(getnamecallmethod) ~= "function" or type(getcallingscript) ~= "function"
-            or type(debug) ~= "table" or type(debug.info) ~= "function" then
-            return false, "Wallbang unavailable: executor hook / caller inspection APIs are missing"
-        end
-        local candidate = game
-        for index = 1, #config.controllerPath do
-            local name = config.controllerPath[index]
-            if type(name) ~= "string" or name == "" then return false, "Wallbang: invalid controllerPath" end
-            candidate = candidate and candidate:FindFirstChild(name)
-            if not candidate then return false, "Wallbang: controllerPath not found" end
-        end
-        if not (candidate:IsA("LocalScript") or candidate:IsA("ModuleScript")) then
-            return false, "Wallbang: controllerPath is not a script"
-        end
-        local ok, fn = pcall(config.resolveFireFunction, candidate)
-        if not ok or type(fn) ~= "function" then return false, "Wallbang: fire function not resolved" end
-        local infoOk, source = pcall(debug.info, fn, "s")
-        if not infoOk or source ~= config.fireSource then return false, "Wallbang: fire function source mismatch" end
-        controller, fireFunction = candidate, fn
-        return true
+    local function resolveBullet()
+        local ok, fn = pcall(function() return SilentAim.DiscoverBullet() end)
+        bulletFunction = (ok and type(fn) == "function") and fn or nil
+        lastResolve = os.clock()
+        return bulletFunction
     end
 
-    local function inVerifiedCall()
-        if not controller:IsDescendantOf(game) or getcallingscript() ~= controller then return false end
+    local function apisAvailable()
+        return type(getrawmetatable) == "function" and type(setreadonly) == "function"
+            and type(isreadonly) == "function" and type(getnamecallmethod) == "function"
+            and type(debug) == "table" and type(debug.info) == "function"
+    end
+
+    local function inBulletCall()
+        if not bulletFunction and os.clock() - lastResolve > 2 then
+            resolveBullet()
+        end
+        if not bulletFunction then return false end
         for level = 2, STACK_DEPTH do
             local ok, fn = pcall(debug.info, level, "f")
-            if not ok or not fn then break end
-            if fn == fireFunction then return true end
+            if not ok or fn == nil then break end
+            if fn == bulletFunction then return true end
         end
+        if os.clock() - lastResolve > 2 then resolveBullet() end
         return false
     end
 
-    local function characterHit(instance)
-        if not instance then return false end
-        local model = instance:FindFirstAncestorOfClass("Model")
-        return model ~= nil and model:FindFirstChildOfClass("Humanoid") ~= nil
+    local function characterOf(instance)
+        local node = instance
+        for _ = 1, 16 do
+            if not node or node == Workspace then return nil end
+            if node:IsA("Model") and node:FindFirstChildOfClass("Humanoid") then return node end
+            node = node.Parent
+        end
     end
 
     local function copyParams(params)
@@ -4817,9 +4794,9 @@ local Wallbang = (function()
         return copy
     end
 
-    local function findBehindWall(self, first, origin, direction, params)
-        if not first or typeof(origin) ~= "Vector3" or typeof(direction) ~= "Vector3" or direction.Magnitude <= 0 then return first end
-        if characterHit(first.Instance) then return first end
+    local function penetrate(previous, self, first, origin, direction, params)
+        if not first or typeof(origin) ~= "Vector3" or typeof(direction) ~= "Vector3" then return first end
+        if direction.Magnitude <= 0 or characterOf(first.Instance) then return first end
         local copy = copyParams(params)
         if not copy then return first end
         local ignored, seen, hit = table.clone(copy.FilterDescendantsInstances), {}, first
@@ -4829,9 +4806,12 @@ local Wallbang = (function()
             seen[obstacle] = true
             table.insert(ignored, obstacle)
             copy.FilterDescendantsInstances = ignored
-            hit = original(self, origin, direction, copy)
+            hit = previous(self, origin, direction, copy)
             if not hit then return first end
-            if characterHit(hit.Instance) then return hit end
+            if characterOf(hit.Instance) then
+                return ((hit.Position - first.Position).Magnitude <= MAX_PENETRATION) and hit or first
+            end
+            if (hit.Position - first.Position).Magnitude > MAX_PENETRATION then return first end
         end
         return first
     end
@@ -4852,32 +4832,35 @@ local Wallbang = (function()
         return true
     end
 
-    local function install()
-        if installed then
-            if metatable.__namecall ~= wrapper then return false, "Wallbang hook is chained; restart executor before enabling" end
-            return true
-        end
-        local ok, mt = pcall(getrawmetatable, game)
-        if not ok or type(mt) ~= "table" or type(mt.__namecall) ~= "function" then return false, "Wallbang: namecall hook unavailable" end
-        metatable, original = mt, mt.__namecall
+    local function buildWrapper(previous)
         local function handler(self, ...)
-            if not enabled or self ~= Workspace then return original(self, ...) end
+            if not enabled or self ~= Workspace then return previous(self, ...) end
             local methodOk, method = pcall(getnamecallmethod)
-            if not methodOk or method ~= "Raycast" then return original(self, ...) end
-            local callOk, matches = pcall(inVerifiedCall)
-            if not callOk or not matches then return original(self, ...) end
+            if not methodOk or method ~= "Raycast" then return previous(self, ...) end
+            local callOk, inside = pcall(inBulletCall)
+            if not callOk or not inside then return previous(self, ...) end
             local args = table.pack(...)
-            local first = original(self, table.unpack(args, 1, args.n))
-            local rayOk, result = pcall(findBehindWall, self, first, args[1], args[2], args[3])
+            local first = previous(self, table.unpack(args, 1, args.n))
+            local rayOk, result = pcall(penetrate, previous, self, first, args[1], args[2], args[3])
             return rayOk and result or first
         end
-        wrapper = handler
         if type(newcclosure) == "function" then
             local wrapOk, closure = pcall(newcclosure, handler)
-            if not wrapOk or type(closure) ~= "function" then return false, "Wallbang: closure creation failed" end
-            wrapper = closure
+            if wrapOk and type(closure) == "function" then return closure end
         end
-        local installedOk, err = setMetaValue(metatable, wrapper)
+        return handler
+    end
+
+    local function install()
+        local ok, mt = pcall(getrawmetatable, game)
+        if not ok or type(mt) ~= "table" or type(mt.__namecall) ~= "function" then return false, "Wallbang: namecall hook unavailable" end
+        metatable = mt
+        if installed and mt.__namecall == currentWrapper then return true end
+        -- First enable, or another module hooked above us since. Each wrapper
+        -- keeps its own previous function so chaining can never form a cycle.
+        previousNamecall = mt.__namecall
+        currentWrapper = buildWrapper(previousNamecall)
+        local installedOk, err = setMetaValue(metatable, currentWrapper)
         if not installedOk then return false, "Wallbang: hook install failed: " .. tostring(err) end
         installed = true
         return true
@@ -4886,10 +4869,10 @@ local Wallbang = (function()
     local function stop()
         enabled = false
         if not installed then return true end
-        if metatable.__namecall ~= wrapper then
+        if metatable.__namecall ~= currentWrapper then
             return false, "Wallbang disabled; hook is still chained and remains pass-through"
         end
-        local ok, err = setMetaValue(metatable, original)
+        local ok, err = setMetaValue(metatable, previousNamecall)
         if not ok then return false, "Wallbang disabled; hook restore failed: " .. tostring(err) end
         installed = false
         return true
@@ -4898,12 +4881,13 @@ local Wallbang = (function()
     local api = {}
     function api.Set(value)
         if not value then return stop() end
-        local ok, err = validate()
-        if not ok then
-            local stopped, stopErr = stop()
-            return false, tostring(err) .. (stopped and "" or "; " .. tostring(stopErr))
+        if not apisAvailable() then
+            return false, "Wallbang needs getrawmetatable/setreadonly/isreadonly/getnamecallmethod"
         end
-        ok, err = install()
+        if not resolveBullet() then
+            return false, "Gun function not found yet - equip a gun, then try again"
+        end
+        local ok, err = install()
         if not ok then
             local stopped, stopErr = stop()
             return false, tostring(err) .. (stopped and "" or "; " .. tostring(stopErr))
@@ -4913,6 +4897,7 @@ local Wallbang = (function()
     end
     function api.Get() return enabled end
     function api.Stop() return stop() end
+    local env = (typeof(getgenv) == "function" and getgenv()) or _G
     if type(env._NF_WallbangStop) == "function" then pcall(env._NF_WallbangStop) end
     env._NF_WallbangStop = api.Stop
     return api
@@ -9594,18 +9579,19 @@ end
 Tabs.Combat:Section({ Title = "Wallbang" })
 Controls.Wallbang = Tabs.Combat:Toggle({
     Title = "Wallbang",
-    Desc = "Requires a verified gun resolver; server damage validation may still block hits",
+    Desc = "Bullets pass through walls and keep going to hit enemies behind them (pairs with Silent Aim)",
     Value = false,
     Callback = function(state)
         local ok, reason = Wallbang.Set(state)
         Settings.Wallbang = state and ok or false
-        if state and not ok then
+        if not ok then
             warn("[Wallbang] " .. tostring(reason))
-            UI:Notify({ Title = "Wallbang unavailable", Content = tostring(reason), Duration = 5, Type = "warn" })
-            task.defer(function() if Controls.Wallbang then Controls.Wallbang:Set(false, true) end end)
-        elseif not ok then
-            warn("[Wallbang] " .. tostring(reason))
-            UI:Notify({ Title = "Wallbang disabled", Content = tostring(reason), Duration = 5, Type = "warn" })
+            UI:Notify({ Title = state and "Wallbang unavailable" or "Wallbang disabled", Content = tostring(reason), Duration = 5, Type = "warn" })
+            if state and Controls.Wallbang then
+                task.defer(function() Controls.Wallbang:Set(false, true) end)
+            end
+        elseif state then
+            UI:Notify({ Title = "Wallbang", Content = "Shots now pass through walls", Duration = 3, Type = "success" })
         end
     end,
 })
