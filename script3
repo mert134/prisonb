@@ -17,6 +17,23 @@ local camera = workspace.CurrentCamera
 local defaultCameraFOV = camera.FieldOfView
 local mouse = player:GetMouse()
 
+-- ============ UI LIBRARY ============
+local repo = "https://raw.githubusercontent.com/mstudio45/LinoriaLib/main/"
+local Library = loadstring(game:HttpGet(repo .. "Library.lua"))()
+local ThemeManager = loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))()
+local SaveManager = loadstring(game:HttpGet(repo .. "addons/SaveManager.lua"))()
+local Options = Library.Options
+local Toggles = Library.Toggles
+
+local Window = Library:CreateWindow({
+    Title = "Kayen Hub | Prison Life",
+    Center = true,
+    AutoShow = true,
+    TabPadding = 8,
+    MenuFadeTime = 0.2
+})
+
+
 -- ============ SETTINGS ============
 getgenv().SilentAimSettings = {
     Enabled = true,
@@ -3311,6 +3328,393 @@ getgenv().SendFeedback = function(feedbackText)
         end
     end)
 end
+
+
+-- ============ UI ============
+local Tabs = {
+    Aim = Window:AddTab("Aim", "crosshair"),
+    Visuals = Window:AddTab("Visuals", "eye"),
+    GunMods = Window:AddTab("Gun Mods", "sword"),
+    Player = Window:AddTab("Player", "user"),
+    World = Window:AddTab("World", "globe"),
+    Misc = Window:AddTab("Misc", "settings"),
+    UISettings = Window:AddTab("UI Settings", "wrench"),
+}
+
+-- AIM
+local AimMain = Tabs.Aim:AddLeftGroupbox("Silent Aim")
+AimMain:AddToggle("SilentAimEnabled", {
+    Text = "Silent Aim",
+    Default = Settings.Enabled,
+    Callback = function(v) Settings.Enabled = v; fovCircle.Visible = Settings.Enabled and Settings.FOVEnabled end
+})
+AimMain:AddDropdown("AimMode", {
+    Text = "Aim Mode",
+    Values = {"FOV", "Target", "Nearest"},
+    Default = Settings.AimMode or "FOV",
+    Callback = function(v) Settings.AimMode = v end
+})
+AimMain:AddDropdown("TargetPart", {
+    Text = "Target Part",
+    Values = {"Head", "HumanoidRootPart", "UpperTorso", "LowerTorso"},
+    Default = Settings.TargetPart or "HumanoidRootPart",
+    Callback = function(v) Settings.TargetPart = v end
+})
+AimMain:AddSlider("HitChance", {
+    Text = "Hit Chance",
+    Default = Settings.HitChance,
+    Min = 1, Max = 100, Rounding = 0,
+    Callback = function(v) Settings.HitChance = v end
+})
+AimMain:AddSlider("SilentAimRange", {
+    Text = "Range",
+    Default = Settings.SilentAimRange,
+    Min = 50, Max = 2000, Rounding = 0,
+    Callback = function(v) Settings.SilentAimRange = v end
+})
+AimMain:AddToggle("VisibleCheck", {
+    Text = "Visible Check",
+    Default = Settings.VisibleCheck,
+    Callback = function(v) Settings.VisibleCheck = v end
+})
+AimMain:AddToggle("ForceFieldCheck", {
+    Text = "ForceField Check",
+    Default = Settings.ForceFieldCheck,
+    Callback = function(v) Settings.ForceFieldCheck = v end
+})
+AimMain:AddToggle("TeamCheck", {
+    Text = "Team Check",
+    Default = Settings.TeamCheck,
+    Callback = function(v) Settings.TeamCheck = v end
+})
+AimMain:AddToggle("FriendCheck", {
+    Text = "Friend Check",
+    Default = Settings.FriendCheck,
+    Callback = function(v) Settings.FriendCheck = v end
+})
+
+local AimFov = Tabs.Aim:AddRightGroupbox("FOV")
+AimFov:AddToggle("FOVEnabled", {
+    Text = "Show FOV",
+    Default = Settings.FOVEnabled,
+    Callback = function(v)
+        Settings.FOVEnabled = v
+        fovCircle.Visible = Settings.Enabled and Settings.FOVEnabled
+    end
+})
+AimFov:AddSlider("FOVRadius", {
+    Text = "FOV Radius",
+    Default = Settings.FOVRadius,
+    Min = 10, Max = 500, Rounding = 0,
+    Callback = function(v)
+        Settings.FOVRadius = v
+        fovCircle.Size = UDim2.new(0, v * 2, 0, v * 2)
+    end
+})
+AimFov:AddSlider("FOVThickness", {
+    Text = "FOV Thickness",
+    Default = Settings.FOVThickness,
+    Min = 1, Max = 5, Rounding = 0,
+    Callback = function(v)
+        Settings.FOVThickness = v
+        local stroke = fovCircle:FindFirstChild("UIStroke")
+        if stroke then stroke.Thickness = v end
+    end
+})
+AimFov:AddLabel("FOV Color"):AddColorPicker("FOVColor", {
+    Default = Settings.FOVColor,
+    Title = "FOV Color",
+    Callback = function(v)
+        Settings.FOVColor = v
+        local stroke = fovCircle:FindFirstChild("UIStroke")
+        if stroke then stroke.Color = v end
+    end
+})
+
+local AimExtras = Tabs.Aim:AddRightGroupbox("Extras")
+AimExtras:AddToggle("AutoShoot", {
+    Text = "Auto Shoot",
+    Default = Settings.Autoshoot,
+    Callback = function(v) Settings.Autoshoot = v end
+})
+AimExtras:AddToggle("TargetOnPlayerEnabled", {
+    Text = "Target Only Selected Players",
+    Default = false,
+    Callback = function(v)
+        -- uses Settings.TargetOnPlayer table; UI toggle just indicates mode preference
+        Settings.TargetOnlySelected = v
+    end
+})
+
+-- VISUALS
+local ESPBox = Tabs.Visuals:AddLeftGroupbox("ESP")
+ESPBox:AddToggle("ESPEnabled", {
+    Text = "ESP Enabled",
+    Default = Settings.ESPEnabled,
+    Callback = function(v) Settings.ESPEnabled = v; updateESP() end
+})
+ESPBox:AddToggle("ESPNamesEnabled", {
+    Text = "ESP Names",
+    Default = Settings.ESPNamesEnabled,
+    Callback = function(v) Settings.ESPNamesEnabled = v; updateESP() end
+})
+ESPBox:AddToggle("TracerESPEnabled", {
+    Text = "Tracers",
+    Default = Settings.TracerESPEnabled,
+    Callback = function(v) Settings.TracerESPEnabled = v; updateAllTracerBeams() end
+})
+ESPBox:AddToggle("TracerTargetOnly", {
+    Text = "Tracer Target Only",
+    Default = Settings.TracerTargetOnly,
+    Callback = function(v) Settings.TracerTargetOnly = v end
+})
+ESPBox:AddSlider("TracerThickness", {
+    Text = "Tracer Thickness",
+    Default = Settings.TracerThickness,
+    Min = 0.05, Max = 2, Rounding = 2,
+    Callback = function(v) Settings.TracerThickness = v end
+})
+ESPBox:AddLabel("ESP Target Color"):AddColorPicker("ESPTargetColor", {
+    Default = Settings.ESPTargetColor,
+    Title = "ESP Target Color",
+    Callback = function(v) setESPTargetColorRGB(v) end
+})
+ESPBox:AddLabel("Tracer Color"):AddColorPicker("TracerColor", {
+    Default = Settings.TracerColor,
+    Title = "Tracer Color",
+    Callback = function(v) setTracerColorRGB(v) end
+})
+ESPBox:AddLabel("ESP Text Color"):AddColorPicker("ESPTextColor", {
+    Default = Settings.ESPTextColor,
+    Title = "ESP Text Color",
+    Callback = function(v) setESPTextColor(v) end
+})
+
+local VisualExtras = Tabs.Visuals:AddRightGroupbox("Camera / Effects")
+VisualExtras:AddToggle("CameraFOVEnabled", {
+    Text = "Custom Camera FOV",
+    Default = Settings.CameraFOVEnabled,
+    Callback = function(v)
+        Settings.CameraFOVEnabled = v
+        camera.FieldOfView = v and Settings.CameraFOV or defaultCameraFOV
+    end
+})
+VisualExtras:AddSlider("CameraFOV", {
+    Text = "Camera FOV",
+    Default = Settings.CameraFOV,
+    Min = 60, Max = 120, Rounding = 0,
+    Callback = function(v)
+        Settings.CameraFOV = v
+        if Settings.CameraFOVEnabled then camera.FieldOfView = v end
+    end
+})
+VisualExtras:AddToggle("KillEffectEnabled", {
+    Text = "Kill Effect",
+    Default = Settings.KillEffectEnabled,
+    Callback = function(v) getgenv().SetKillEffectEnabled(v) end
+})
+VisualExtras:AddLabel("Kill Effect Color"):AddColorPicker("KillEffectColor", {
+    Default = Settings.KillEffectColor,
+    Title = "Kill Effect Color",
+    Callback = function(v) getgenv().SetKillEffectColor(v) end
+})
+VisualExtras:AddSlider("KillEffectFadeDuration", {
+    Text = "Kill Effect Fade",
+    Default = Settings.KillEffectFadeDuration,
+    Min = 0.1, Max = 2, Rounding = 2,
+    Callback = function(v) getgenv().SetKillEffectFadeDuration(v) end
+})
+
+-- GUN MODS
+local GunBox = Tabs.GunMods:AddLeftGroupbox("Gun Mods")
+GunBox:AddToggle("GunModEnabled", {
+    Text = "Enable Gun Mods",
+    Default = Settings.GunModEnabled,
+    Callback = function(v) getgenv().SetGunModEnabled(v) end
+})
+GunBox:AddToggle("AutoFire", {
+    Text = "Auto Fire",
+    Default = Settings.AutoFire,
+    Callback = function(v) getgenv().SetGunModAutoFire(v) end
+})
+GunBox:AddToggle("FastFirerateEnabled", {
+    Text = "Fast Fire Rate",
+    Default = Settings.FastFirerateEnabled,
+    Callback = function(v) getgenv().SetGunModFastFirerate(v) end
+})
+GunBox:AddSlider("FireRateValue", {
+    Text = "Fire Rate Value",
+    Default = Settings.FireRateValue,
+    Min = 0.01, Max = 0.5, Rounding = 2,
+    Callback = function(v) getgenv().SetGunModFireRate(v) end
+})
+GunBox:AddToggle("AutoReloadEnabled", {
+    Text = "Auto Reload",
+    Default = Settings.AutoReloadEnabled,
+    Callback = function(v) getgenv().SetAutoReloadEnabled(v) end
+})
+
+local GunVisual = Tabs.GunMods:AddRightGroupbox("Weapon Visuals")
+GunVisual:AddToggle("WeaponColorEnabled", {
+    Text = "Weapon Color",
+    Default = false,
+    Callback = function(v) getgenv().SetWeaponColorEnabled(v) end
+})
+GunVisual:AddLabel("Weapon Color"):AddColorPicker("WeaponColorRGB", {
+    Default = Color3.fromRGB(255,255,255),
+    Title = "Weapon Color",
+    Callback = function(v) getgenv().SetWeaponColorRGB(v) end
+})
+GunVisual:AddSlider("WeaponTransparency", {
+    Text = "Weapon Transparency",
+    Default = 0,
+    Min = 0, Max = 1, Rounding = 2,
+    Callback = function(v) getgenv().SetWeaponTransparency(v) end
+})
+GunVisual:AddDropdown("WeaponMaterial", {
+    Text = "Weapon Material",
+    Values = {"Default","ForceField","Neon","SmoothPlastic","Glass","Metal","Wood"},
+    Default = "Default",
+    Callback = function(v) getgenv().SetWeaponMaterial(v) end
+})
+
+-- PLAYER
+local PlayerBox = Tabs.Player:AddLeftGroupbox("Local Player")
+PlayerBox:AddToggle("NoclipEnabled", {
+    Text = "Noclip",
+    Default = Settings.NoclipEnabled,
+    Callback = function(v) getgenv().SetNoclipEnabled(v) end
+})
+PlayerBox:AddToggle("InfiniteJumpEnabled", {
+    Text = "Infinite Jump",
+    Default = Settings.InfiniteJumpEnabled,
+    Callback = function(v) getgenv().SetInfiniteJumpEnabled(v) end
+})
+PlayerBox:AddToggle("InfiniteStamina", {
+    Text = "Infinite Stamina",
+    Default = Settings.InfiniteStamina,
+    Callback = function(v) Settings.InfiniteStamina = v end
+})
+PlayerBox:AddToggle("AntiSitEnabled", {
+    Text = "Anti Sit",
+    Default = Settings.AntiSitEnabled,
+    Callback = function(v) getgenv().SetAntiSitEnabled(v) end
+})
+PlayerBox:AddToggle("AntiTaseEnabled", {
+    Text = "Anti Tase",
+    Default = false,
+    Callback = function(v) setAntiTaseEnabled(v) end
+})
+
+local PlayerBox2 = Tabs.Player:AddRightGroupbox("Character")
+PlayerBox2:AddToggle("InvisibleEnabled", {
+    Text = "Invisible (FE)",
+    Default = Settings.InvisibleEnabled,
+    Callback = function(v) getgenv().SetInvisibleEnabled(v) end
+})
+PlayerBox2:AddToggle("AntiInvisibleEnabled", {
+    Text = "Anti Invisible",
+    Default = Settings.AntiInvisibleEnabled,
+    Callback = function(v) getgenv().SetAntiInvisibleEnabled(v) end
+})
+PlayerBox2:AddToggle("HeadlessEnabled", {
+    Text = "Headless",
+    Default = false,
+    Callback = function(v) getgenv().SetHeadlessEnabled(v) end
+})
+PlayerBox2:AddToggle("KorbloxEnabled", {
+    Text = "Korblox",
+    Default = false,
+    Callback = function(v) getgenv().SetKorbloxEnabled(v) end
+})
+
+-- WORLD
+local WorldBox = Tabs.World:AddLeftGroupbox("Hitbox / Targets")
+WorldBox:AddToggle("HitboxExpanderEnabled", {
+    Text = "Hitbox Expander",
+    Default = Settings.HitboxExpanderEnabled,
+    Callback = function(v) Settings.HitboxExpanderEnabled = v end
+})
+WorldBox:AddSlider("HitboxSize", {
+    Text = "Hitbox Size",
+    Default = Settings.HitboxSize,
+    Min = 1, Max = 20, Rounding = 0,
+    Callback = function(v) Settings.HitboxSize = v end
+})
+WorldBox:AddSlider("HitboxTransparency", {
+    Text = "Hitbox Transparency",
+    Default = Settings.HitboxTransparency,
+    Min = 0, Max = 1, Rounding = 2,
+    Callback = function(v) Settings.HitboxTransparency = v end
+})
+WorldBox:AddToggle("HitboxTeamCheck", {
+    Text = "Hitbox Team Check",
+    Default = Settings.HitboxTeamCheck,
+    Callback = function(v) Settings.HitboxTeamCheck = v end
+})
+
+local WorldBox2 = Tabs.World:AddRightGroupbox("Logs")
+WorldBox2:AddToggle("KillLogsEnabled", {
+    Text = "Kill Logs",
+    Default = Settings.KillLogsEnabled,
+    Callback = function(v) getgenv().SetKillLogsEnabled(v) end
+})
+WorldBox2:AddToggle("HitLogsEnabled", {
+    Text = "Hit Logs",
+    Default = Settings.HitLogsEnabled,
+    Callback = function(v) getgenv().SetHitLogsEnabled(v) end
+})
+
+-- MISC
+local MiscBox = Tabs.Misc:AddLeftGroupbox("Utilities")
+MiscBox:AddButton("Get Weapons", function()
+    pcall(function() getgenv().GetWeapons() end)
+end)
+MiscBox:AddToggle("AutoGetWeapons", {
+    Text = "Auto Get Weapons",
+    Default = Settings.AutoGetWeapons,
+    Callback = function(v) Settings.AutoGetWeapons = v end
+})
+MiscBox:AddButton("Flip Vehicle", function()
+    pcall(function() getgenv().FlipVehicle() end)
+end)
+
+local FeedbackBox = Tabs.Misc:AddRightGroupbox("Feedback")
+FeedbackBox:AddInput("FeedbackText", {
+    Default = "",
+    Numeric = false,
+    Finished = false,
+    Text = "Feedback",
+    Placeholder = "Write feedback here...",
+})
+FeedbackBox:AddButton("Send Feedback", function()
+    local txt = Options.FeedbackText and Options.FeedbackText.Value or ""
+    pcall(function() getgenv().SendFeedback(txt) end)
+end)
+
+-- UI SETTINGS
+Library:SetWatermark("Kayen Hub | Prison Life")
+Library:OnUnload(function()
+    pcall(function() screenGui:Destroy() end)
+end)
+
+local MenuGroup = Tabs.UISettings:AddLeftGroupbox("Menu")
+MenuGroup:AddButton("Unload", function() Library:Unload() end)
+MenuGroup:AddLabel("Menu bind"):AddKeyPicker("MenuKeybind", { Default = "End", NoUI = true, Text = "Menu keybind" })
+Library.ToggleKeybind = Options.MenuKeybind
+
+ThemeManager:SetLibrary(Library)
+SaveManager:SetLibrary(Library)
+SaveManager:IgnoreThemeSettings()
+SaveManager:SetIgnoreIndexes({ "MenuKeybind" })
+ThemeManager:SetFolder("KayenHub")
+SaveManager:SetFolder("KayenHub/prisonlife")
+SaveManager:BuildConfigSection(Tabs.UISettings)
+ThemeManager:ApplyToTab(Tabs.UISettings)
+
+SaveManager:LoadAutoloadConfig()
+
+Library:Notify("Kayen Hub loaded. UI ready.", 4)
 
 local function getDeviceType()
     local device = "PC"
