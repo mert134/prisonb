@@ -1565,6 +1565,9 @@ local function playerHasGun(weaponName)
                 if tn == wl or tn:find(wl, 1, true) or wl:find(tn, 1, true) then
                     return true
                 end
+                if wl:find("remington") and tn:find("remington") then return true end
+                if wl:find("ak") and tn:find("ak%-47") then return true end
+                if wl == "ak" and tn:find("ak") then return true end
             end
         end
         return false
@@ -1573,32 +1576,71 @@ local function playerHasGun(weaponName)
     return matches(backpack) or matches(char)
 end
 
+local function getGunGiverModel(weaponName)
+    local n = tostring(weaponName or ""):lower()
+    local items = workspace:FindFirstChild("Prison_ITEMS") or Workspace:FindFirstChild("Prison_ITEMS")
+    local givers = items and (items:FindFirstChild("giver") or items:FindFirstChild("Giver"))
+    if not givers then return nil end
+    for _, m in ipairs(givers:GetChildren()) do
+        local mn = m.Name:lower()
+        if n:find("ak") and mn:find("ak") then return m end
+        if (n:find("remington") or n:find("shotgun")) and mn:find("remington") then return m end
+        if n:find("m9") and mn:find("m9") then return m end
+        if n:find("m4") and mn:find("m4") then return m end
+        if n:find("mp5") and mn:find("mp5") then return m end
+    end
+    return nil
+end
+
 local function acquireGun(weaponName)
-    -- No-teleport gun acquisition (script1 auto-guns style)
+    -- Script1-style acquisition: try ItemHandler remote + firetouchinterest (no player teleport)
     local char, hum, root = getCharacter()
     if not char or not root or not hum then return false end
     if playerHasGun(weaponName) then return true end
 
-    local giver
-    pcall(function()
-        giver = getGiverByWeaponName(weaponName)
-    end)
-    if not giver or not giver:IsA("BasePart") then
-        return false
-    end
+    local giverModel = nil
+    local giverPart = nil
+    pcall(function() giverModel = getGunGiverModel(weaponName) end)
+    pcall(function() giverPart = getGiverByWeaponName(weaponName) end)
 
-    local okTouch = false
+    local itemPickup = nil
+    if giverModel then
+        itemPickup = giverModel:FindFirstChild("ITEMPICKUP") or giverModel:FindFirstChild("ItemPickup")
+        if not itemPickup then
+            local tg = giverModel:FindFirstChild("TouchGiver")
+            if tg and tg:IsA("BasePart") then itemPickup = tg end
+        end
+    end
+    if not itemPickup then itemPickup = giverPart end
+
+    -- 1) ItemHandler remote (Prison Life classic)
     pcall(function()
-        if typeof(firetouchinterest) == "function" then
-            firetouchinterest(root, giver, 0)
-            firetouchinterest(root, giver, 1)
-            okTouch = true
+        local remote = workspace:FindFirstChild("Remote")
+        local itemHandler = remote and (remote:FindFirstChild("ItemHandler") or remote:FindFirstChild("ItemHandler2"))
+        if itemHandler and itemPickup then
+            if itemHandler:IsA("RemoteFunction") then
+                itemHandler:InvokeServer(itemPickup)
+            elseif itemHandler:IsA("RemoteEvent") then
+                itemHandler:FireServer(itemPickup)
+            else
+                -- best-effort
+                pcall(function() itemHandler:InvokeServer(itemPickup) end)
+                pcall(function() itemHandler:FireServer(itemPickup) end)
+            end
         end
     end)
 
-    -- no teleport fallback: firetouchinterest-only (per user request)
+    if playerHasGun(weaponName) then return true end
 
-    task.wait(0.05)
+    -- 2) firetouchinterest
+    pcall(function()
+        if typeof(firetouchinterest) == "function" and root and itemPickup and itemPickup:IsA("BasePart") then
+            firetouchinterest(root, itemPickup, 0)
+            firetouchinterest(root, itemPickup, 1)
+        end
+    end)
+
+    task.wait(0.06)
     return playerHasGun(weaponName)
 end
 
@@ -3789,12 +3831,40 @@ local function updateSilentAimFOV()
         local sg = mk("ScreenGui", { Name = "NightFall_SilentAimFOV", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = -1 })
         local frame = mk("Frame", { Name = "Circle", AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, BorderSizePixel = 0, Active = false, Selectable = false, Visible = false }, sg)
         mk("UICorner", { CornerRadius = UDim.new(1, 0) }, frame)
-        mk("UIStroke", { Thickness = 1.5, Color = Settings.SilentAimFOVColor or Color3.fromRGB(250, 90, 90), Transparency = 0.3 }, frame)
+        mk("UIStroke", { Name = "Stroke", Thickness = 1.5, Color = Settings.SilentAimFOVColor or Color3.fromRGB(250, 90, 90), Transparency = 0.3 }, frame)
+        local dot = mk("Frame", { Name = "CenterDot", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(2, 2), BackgroundColor3 = Settings.SilentAimFOVColor or Color3.fromRGB(250, 90, 90), BackgroundTransparency = 0.2, BorderSizePixel = 0, Visible = false }, frame)
+        mk("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
         pcall(function() sg.Parent = parent end)
         SilentAimFovFrame = frame
     end
-    local stroke = SilentAimFovFrame:FindFirstChildOfClass("UIStroke")
-    if stroke then stroke.Color = Settings.SilentAimFOVColor or Color3.fromRGB(250, 90, 90) end
+
+    local col = Settings.SilentAimFOVColor or Color3.fromRGB(250, 90, 90)
+    if Settings.SilentAimFOVRainbow then
+        local t = os.clock() * (tonumber(Settings.SilentAimFOVRainbowSpeed) or 1)
+        col = Color3.fromHSV((t % 5) / 5, 1, 1)
+    end
+
+    local stroke = SilentAimFovFrame:FindFirstChild("Stroke") or SilentAimFovFrame:FindFirstChildOfClass("UIStroke")
+    if stroke then
+        stroke.Color = col
+        stroke.Thickness = tonumber(Settings.SilentAimFOVThickness) or 1.5
+        stroke.Transparency = tonumber(Settings.SilentAimFOVStrokeTransparency) or 0.3
+    end
+
+    local dot = SilentAimFovFrame:FindFirstChild("CenterDot")
+    if dot then
+        dot.Visible = Settings.SilentAimFOVCenterDot == true
+        dot.BackgroundColor3 = col
+        dot.BackgroundTransparency = tonumber(Settings.SilentAimFOVStrokeTransparency) or 0.3
+    end
+
+    if Settings.SilentAimFOVFilled then
+        SilentAimFovFrame.BackgroundColor3 = col
+        SilentAimFovFrame.BackgroundTransparency = tonumber(Settings.SilentAimFOVFillTransparency) or 0.9
+    else
+        SilentAimFovFrame.BackgroundTransparency = 1
+    end
+
     local pos = getCrosshairPos()
     local d = (Settings.SilentAimFOV or 180) * 2
     SilentAimFovFrame.Size = UDim2.fromOffset(d, d)
@@ -4752,7 +4822,20 @@ local SilentAim = (function()
 end)()
 
 local VisualExtras = (function()
-    local PURPLE, PURPLE_BRIGHT = Color3.fromRGB(165, 95, 255), Color3.fromRGB(215, 160, 255)
+    local PURPLE, PURPLE_BRIGHT = Color3.fromRGB(255, 70, 70), Color3.fromRGB(255, 140, 140)
+    local EFFECT_COLOR_NAME = "Red"
+    local EFFECT_COLOR_MAP = {
+        Red = { main = Color3.fromRGB(255, 70, 70), bright = Color3.fromRGB(255, 140, 140), particle = Color3.fromRGB(255, 240, 240) },
+        Blue = { main = Color3.fromRGB(80, 140, 255), bright = Color3.fromRGB(150, 200, 255), particle = Color3.fromRGB(230, 245, 255) },
+        Green = { main = Color3.fromRGB(80, 255, 140), bright = Color3.fromRGB(160, 255, 190), particle = Color3.fromRGB(235, 255, 240) },
+        Purple = { main = Color3.fromRGB(165, 95, 255), bright = Color3.fromRGB(215, 160, 255), particle = Color3.fromRGB(255, 240, 255) },
+        Pink = { main = Color3.fromRGB(255, 110, 180), bright = Color3.fromRGB(255, 170, 215), particle = Color3.fromRGB(255, 240, 248) },
+        Orange = { main = Color3.fromRGB(255, 150, 60), bright = Color3.fromRGB(255, 200, 130), particle = Color3.fromRGB(255, 245, 230) },
+        Yellow = { main = Color3.fromRGB(255, 230, 80), bright = Color3.fromRGB(255, 245, 160), particle = Color3.fromRGB(255, 255, 235) },
+        Cyan = { main = Color3.fromRGB(80, 240, 255), bright = Color3.fromRGB(160, 250, 255), particle = Color3.fromRGB(235, 255, 255) },
+        White = { main = Color3.fromRGB(245, 245, 245), bright = Color3.fromRGB(255, 255, 255), particle = Color3.fromRGB(255, 255, 255) },
+        Black = { main = Color3.fromRGB(30, 30, 30), bright = Color3.fromRGB(90, 90, 90), particle = Color3.fromRGB(200, 200, 200) },
+    }
     local WORLD_TINTS = {
         Red = { tint = Color3.fromRGB(255, 185, 185), amb = Color3.fromRGB(110, 45, 45), out = Color3.fromRGB(145, 65, 65) },
         Purple = { tint = Color3.fromRGB(220, 185, 255), amb = Color3.fromRGB(70, 45, 110), out = Color3.fromRGB(95, 65, 145) },
@@ -4841,7 +4924,7 @@ local VisualExtras = (function()
     local burstStar = Instance.new("ParticleEmitter")
     burstStar.Name = "KillBurstStar"
     burstStar.Texture = STAR_TEX
-    burstStar.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 240, 255)), ColorSequenceKeypoint.new(0.4, PURPLE_BRIGHT), ColorSequenceKeypoint.new(1, PURPLE) })
+    burstStar.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 240, 240)), ColorSequenceKeypoint.new(0.4, PURPLE_BRIGHT), ColorSequenceKeypoint.new(1, PURPLE) })
     burstStar.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.12, 0), NumberSequenceKeypoint.new(0.7, 0.15), NumberSequenceKeypoint.new(1, 1) })
     burstStar.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.2, 0.95), NumberSequenceKeypoint.new(1, 0) })
     burstStar.Lifetime = NumberRange.new(0.75, 1.35)
@@ -4859,7 +4942,7 @@ local VisualExtras = (function()
     local burstEmbers = Instance.new("ParticleEmitter")
     burstEmbers.Name = "KillBurstEmbers"
     burstEmbers.Texture = STAR_TEX
-    burstEmbers.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(245, 215, 255)), ColorSequenceKeypoint.new(0.5, PURPLE_BRIGHT), ColorSequenceKeypoint.new(1, Color3.fromRGB(110, 45, 210)) })
+    burstEmbers.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, PURPLE_BRIGHT), ColorSequenceKeypoint.new(0.5, PURPLE_BRIGHT), ColorSequenceKeypoint.new(1, PURPLE) })
     burstEmbers.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(0.65, 0.35), NumberSequenceKeypoint.new(1, 1) })
     burstEmbers.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(0.4, 0.55), NumberSequenceKeypoint.new(1, 0) })
     burstEmbers.Lifetime = NumberRange.new(1.1, 1.8)
@@ -4975,7 +5058,7 @@ local VisualExtras = (function()
             })
             local s0 = mk("Attachment", { Position = Vector3.new(0, size * 0.5, 0) }, spark)
             local s1 = mk("Attachment", { Position = Vector3.new(0, -size * 0.5, 0) }, spark)
-            mk("Trail", { Attachment0 = s0, Attachment1 = s1, Color = ColorSequence.new(Color3.fromRGB(255, 240, 255), PURPLE), Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) }), Lifetime = 0.35, MinLength = 0.05, LightEmission = 1, FaceCamera = true }, spark)
+            mk("Trail", { Attachment0 = s0, Attachment1 = s1, Color = ColorSequence.new(PURPLE_BRIGHT, PURPLE), Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) }), Lifetime = 0.35, MinLength = 0.05, LightEmission = 1, FaceCamera = true }, spark)
             spark.Parent = folder
             local dir = Vector3.new(math.random() * 2 - 1, math.random() * 1.4 + 0.15, math.random() * 2 - 1).Unit
             spark.AssemblyLinearVelocity = dir * (math.random(32, 74) * (speedScale or 1))
@@ -4999,14 +5082,14 @@ local VisualExtras = (function()
         }, folder)
         local ringInner = mk("Part", {
             Name = "NF_KillRingInner", Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon,
-            Color = Color3.fromRGB(245, 225, 255), Transparency = 0.08,
+            Color = PURPLE_BRIGHT, Transparency = 0.08,
             Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
             Size = Vector3.new(0.18, 1.2, 1.2),
             CFrame = CFrame.new(waveCenter) * CFrame.Angles(math.rad(isVortex and 12 or 22), 0, math.rad(72)),
         }, folder)
         local orb = mk("Part", {
             Name = "NF_KillOrb", Shape = Enum.PartType.Ball, Material = Enum.Material.Neon,
-            Color = isVortex and Color3.fromRGB(22, 6, 42) or PURPLE_BRIGHT, Transparency = 0.08,
+            Color = isVortex and Color3.fromRGB(20, 6, 6) or PURPLE_BRIGHT, Transparency = 0.08,
             Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
             Size = Vector3.new(2.0, 2.0, 2.0),
             CFrame = CFrame.new(waveCenter),
@@ -5014,7 +5097,7 @@ local VisualExtras = (function()
         local light = mk("PointLight", { Color = PURPLE_BRIGHT, Brightness = isBlast and 5 or 3.5, Range = isBlast and 28 or 20 }, orb)
         local pillar = mk("Part", {
             Name = "NF_KillPillar", Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon,
-            Color = isAscend and Color3.fromRGB(230, 185, 255) or PURPLE_BRIGHT,
+            Color = isAscend and PURPLE_BRIGHT or PURPLE_BRIGHT,
             Transparency = isVortex and 1 or 0.25,
             Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
             Size = Vector3.new(2, 3.2, 3.2),
@@ -6019,9 +6102,61 @@ local VisualExtras = (function()
             if needSync then pcall(applySkySpec) end
         end
     end))
+    local function applyEffectColor(name)
+        local spec = EFFECT_COLOR_MAP[name] or EFFECT_COLOR_MAP.Red
+        EFFECT_COLOR_NAME = name or "Red"
+        PURPLE = spec.main
+        PURPLE_BRIGHT = spec.bright
+        Settings.EffectColorName = EFFECT_COLOR_NAME
+        Settings.EffectColor = spec.main
+        Settings.EffectColorBright = spec.bright
+
+        local arms = { chDot, chTop, chBottom, chLeft, chRight }
+        for _, arm in ipairs(arms) do
+            if arm and arm.Parent then
+                arm.BackgroundColor3 = spec.bright
+            end
+        end
+        if snapLine then snapLine.BackgroundColor3 = spec.bright end
+        if snapRing then
+            local st = snapRing:FindFirstChildOfClass("UIStroke")
+            if st then st.Color = spec.bright end
+        end
+        for _, t in ipairs(hitTicks or {}) do
+            if t and t.Parent then
+                local st = t:FindFirstChildOfClass("UIStroke")
+                if st then st.Color = spec.main end
+                t.BackgroundColor3 = Color3.new(1, 1, 1)
+            end
+        end
+        if burstStar then
+            burstStar.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, spec.particle),
+                ColorSequenceKeypoint.new(0.4, spec.bright),
+                ColorSequenceKeypoint.new(1, spec.main)
+            })
+        end
+        if burstEmbers then
+            burstEmbers.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, spec.bright),
+                ColorSequenceKeypoint.new(0.5, spec.bright),
+                ColorSequenceKeypoint.new(1, spec.main)
+            })
+        end
+        for _, p in pairs(tracerPool) do
+            if p and p.Parent then p.BackgroundColor3 = spec.main end
+        end
+    end
+
+    -- apply default red on init
+    pcall(function() applyEffectColor(Settings.EffectColorName or "Red") end)
+
     return {
         UpdateWorld = updateWorld,
         UpdateTrail = updateTrail,
+        SetEffectColor = applyEffectColor,
+        GetEffectColor = function() return EFFECT_COLOR_NAME end,
+        GetEffectColorMap = function() return EFFECT_COLOR_MAP end,
         Unload = function()
             for _, k in ipairs({ "ESPBoxes", "Tracers", "SilentTargetSnap", "CustomCrosshair", "Hitmarker", "KillEffect", "DeathEffect", "RespawnEffect", "PlayerTrail", "WorldTint", "CustomSky", "CustomFOV", "NoFog" }) do
                 Settings[k] = false
@@ -9169,17 +9304,6 @@ DashboardTab:Section({ Title = "Quick Features" })
 
 Controls.EspDashboard = DashboardTab:Toggle({ Title = "ESP", Desc = "See all players and items through walls", Value = Settings.ESP, Callback = function(State) Settings.ESP = State updateESP() end })
 
-Controls.TaseDashboard = DashboardTab:Toggle({
-    Title = "Tase Bypass",
-    Desc = "Complete immunity against police taser stuns",
-    Value = false,
-    Callback = function(State)
-        Settings.TaseBypass = State
-        if TaseBypass and TaseBypass.Set then TaseBypass.Set(State) end
-    end,
-})
-
-Controls.AntiFlingDashboard = DashboardTab:Toggle({ Title = "Anti-Fling", Desc = "Prevents other players from pushing or flinging you", Value = false, Callback = function(State) Settings.AntiFling = State updateAntiFling() end })
 
 DashboardTab:Section({ Title = "Player Speed & Jump" })
 
@@ -9396,6 +9520,65 @@ Controls.SilentAimFOVColorName = CombatTab:Dropdown({
             local s = SilentAimFovFrame:FindFirstChildOfClass("UIStroke")
             if s then s.Color = c end
         end
+    end
+})
+
+Controls.SilentAimFOVThickness = CombatTab:Slider({
+    Title = "FOV Thickness",
+    Desc = "Thickness of the silent aim FOV circle",
+    Value = { Min = 1, Max = 6, Default = Settings.SilentAimFOVThickness or 2 },
+    Callback = function(Value)
+        Settings.SilentAimFOVThickness = tonumber(Value) or 2
+        updateSilentAimFOV()
+    end
+})
+
+Controls.SilentAimFOVFilled = CombatTab:Toggle({
+    Title = "FOV Fill",
+    Desc = "Fills the inside of the FOV circle",
+    Value = Settings.SilentAimFOVFilled == true,
+    Callback = function(State)
+        Settings.SilentAimFOVFilled = State
+        updateSilentAimFOV()
+    end
+})
+
+Controls.SilentAimFOVFillTransparency = CombatTab:Slider({
+    Title = "FOV Fill Transparency",
+    Desc = "How transparent the FOV fill is",
+    Value = { Min = 0, Max = 1, Default = Settings.SilentAimFOVFillTransparency or 0.9 },
+    Callback = function(Value)
+        Settings.SilentAimFOVFillTransparency = tonumber(Value) or 0.9
+        updateSilentAimFOV()
+    end
+})
+
+Controls.SilentAimFOVRainbow = CombatTab:Toggle({
+    Title = "Rainbow FOV",
+    Desc = "Cycles the FOV circle through rainbow colors",
+    Value = Settings.SilentAimFOVRainbow == true,
+    Callback = function(State)
+        Settings.SilentAimFOVRainbow = State
+        updateSilentAimFOV()
+    end
+})
+
+Controls.SilentAimFOVRainbowSpeed = CombatTab:Slider({
+    Title = "Rainbow Speed",
+    Desc = "Speed of rainbow FOV color cycle",
+    Value = { Min = 1, Max = 10, Default = Settings.SilentAimFOVRainbowSpeed or 2 },
+    Callback = function(Value)
+        Settings.SilentAimFOVRainbowSpeed = tonumber(Value) or 2
+    end
+})
+
+Controls.SilentAimFOVCenterDot = CombatTab:Toggle({
+    Title = "FOV Center Dot",
+    Desc = "Shows a small dot in the center of the FOV circle",
+    Value = Settings.SilentAimFOVCenterDot == true,
+    Callback = function(State)
+        Settings.SilentAimFOVCenterDot = State
+        updateSilentAimFOV()
     end
 })
 
@@ -9728,50 +9911,47 @@ Controls.BulletColorEnabled = WeaponsTab:Toggle({
     end,
 })
 
-WeaponsTab:Section({ Title = "Auto Guns" })
+WeaponsTab:Section({ Title = "Guns" })
 
 Controls.AutoGuns = WeaponsTab:Toggle({
-    Title = "Enable Auto Guns",
-    Desc = "Automatically gets selected guns (no teleport)",
+    Title = "Auto Guns",
+    Desc = "Automatically gets selected guns (uses ItemHandler/touch, no teleport)",
     Value = false,
     Callback = function(State)
         if AutoGuns and AutoGuns.SetEnabled then AutoGuns.SetEnabled(State) end
     end,
 })
 
-Controls.AutoGunsAll = WeaponsTab:Button({
-    Title = "Get All Guns Once",
-    Desc = "Grabs all available guns one time (no teleport)",
-    Callback = function()
-        task.spawn(function()
-            local names = { "M9", "Remington 870", "AK-47", "M4A1", "FNFAL", "MP5", "Sniper" }
-            for _, n in ipairs(names) do
-                pcall(function() acquireGun(n) end)
-                task.wait(0.15)
-            end
-            UI:Notify({ Title = "Guns", Content = "Gun grab attempt finished.", Duration = 2, Type = "success" })
-        end)
-    end,
-})
-
 local _autoGunList = {
-    { "M9", "M9" },
     { "Remington 870", "Remington 870" },
-    { "AK-47", "AK-47" },
-    { "M4A1", "M4A1" },
-    { "FNFAL", "FNFAL" },
     { "MP5", "MP5" },
-    { "Sniper", "Sniper" },
+    { "AK-47", "AK-47" },
 }
 
 for _, g in ipairs(_autoGunList) do
     local label, gunName = g[1], g[2]
     Controls["AutoGun_" .. gunName] = WeaponsTab:Toggle({
-        Title = "Auto Get " .. label,
-        Desc = "Keep this gun in your inventory automatically",
+        Title = "Auto " .. label,
+        Desc = "Automatically keep " .. label .. " in your inventory",
         Value = false,
         Callback = function(State)
             if AutoGuns and AutoGuns.SetGun then AutoGuns.SetGun(gunName, State) end
+        end,
+    })
+
+    Controls["GetGun_" .. gunName] = WeaponsTab:Button({
+        Title = "Get " .. label,
+        Desc = "Manually get " .. label .. " once",
+        Callback = function()
+            task.spawn(function()
+                local ok = false
+                pcall(function() ok = acquireGun(gunName) end)
+                if ok or playerHasGun(gunName) then
+                    UI:Notify({ Title = "Guns", Content = "Got " .. label .. ".", Duration = 2, Type = "success" })
+                else
+                    UI:Notify({ Title = "Guns", Content = "Could not get " .. label .. " (try again near spawn/giver).", Duration = 3, Type = "warn" })
+                end
+            end)
         end,
     })
 end
@@ -9828,9 +10008,7 @@ controlSyncConnection = RunService.Heartbeat:Connect(function()
     lastControlSync = os.clock()
     if Controls.EspDashboard and Controls.EspDashboard.Get and Controls.EspDashboard:Get() ~= Settings.ESP then Controls.EspDashboard:Set(Settings.ESP, true) end
     if Controls.EspVisual and Controls.EspVisual.Get and Controls.EspVisual:Get() ~= Settings.ESP then Controls.EspVisual:Set(Settings.ESP, true) end
-    if Controls.TaseDashboard and Controls.TaseDashboard.Get and Controls.TaseDashboard:Get() ~= Settings.TaseBypass then Controls.TaseDashboard:Set(Settings.TaseBypass, true) end
     if Controls.TaseBypass and Controls.TaseBypass.Get and Controls.TaseBypass:Get() ~= Settings.TaseBypass then Controls.TaseBypass:Set(Settings.TaseBypass, true) end
-    if Controls.AntiFlingDashboard and Controls.AntiFlingDashboard.Get and Controls.AntiFlingDashboard:Get() ~= Settings.AntiFling then Controls.AntiFlingDashboard:Set(Settings.AntiFling, true) end
     if Controls.AntiFling and Controls.AntiFling.Get and Controls.AntiFling:Get() ~= Settings.AntiFling then Controls.AntiFling:Set(Settings.AntiFling, true) end
     if Controls.WalkSpeedDashboard and math.abs((Controls.WalkSpeedDashboard:Get() or 16) - Settings.DefaultSpeed) > 0.01 then
         Controls.WalkSpeedDashboard:Set(Settings.DefaultSpeed, true)
@@ -9880,6 +10058,19 @@ end
 do
 EffectsTab:Section({ Title = "Combat Effects" })
 
+
+Controls.EffectColor = EffectsTab:Dropdown({
+    Title = "Effect Color",
+    Desc = "Changes crosshair / hitmarker / kill effect color",
+    Values = { "Red", "Blue", "Green", "Purple", "Pink", "Orange", "Yellow", "Cyan", "White", "Black" },
+    Value = Settings.EffectColorName or "Red",
+    Callback = function(Value)
+        Settings.EffectColorName = Value or "Red"
+        if VisualExtras and VisualExtras.SetEffectColor then
+            VisualExtras.SetEffectColor(Settings.EffectColorName)
+        end
+    end,
+})
 
 Controls.CustomCrosshair = EffectsTab:Toggle({ Title = "Custom Crosshair", Icon = "crosshair-reticle", Desc = "Draws dynamic NightFall crosshair at aim position", Value = false, Callback = function(State) Settings.CustomCrosshair = State end })
 
@@ -10096,17 +10287,17 @@ Controls.KillfeedNotify = SettingsTab:Toggle({ Title = "Killfeed Notifications",
         "Noclip", "Invisible", "UndergroundDepth", "UndergroundSpeed", "Underground",
         "QuickRespawn", "ReturnOnDeath", "AutoCriminal", "AntiAFK",
         "CarFlySpeed", "CarFly", "CarThrowForce", "CarTelekinesis", "CarHighlightMode", "CarHighlight", "CarTornadoRadius", "CarTornadoSpeed", "CarTornado",
-        "SilentAimFOVColorName", "SilentAimHitPart", "SilentAimFOV", "SilentAimHitChance", "SilentAimWall", "SilentAimTeam", "SilentAimFov", "SilentAim",
+        "SilentAimFOVColorName", "SilentAimFOVThickness", "SilentAimFOVFilled", "SilentAimFOVFillTransparency", "SilentAimFOVRainbow", "SilentAimFOVRainbowSpeed", "SilentAimFOVCenterDot", "SilentAimHitPart", "SilentAimFOV", "SilentAimHitChance", "SilentAimWall", "SilentAimTeam", "SilentAimFov", "SilentAim",
         "TargetKillerWeapon", "TargetAntiAimbot",
         "SpinSpeed", "SpinMode", "Spinbot",
         "AntiFling", "AntiKillFreecamSpeed", "AntiKillFreecam", "AntiKillTarget", "AntiInvis", "TaseBypass", "ArrestAura",
         "AlwaysSprint", "GunMods", "GunFireRate", "GunNoSpread", "GunFullAuto", "AutoReload", "GunSwitch", "GunSwitchDelay", "GunSwitchCycleAll", "WeaponSkinEnabled", "WeaponSkinMaterial", "WeaponSkinTransparency", "WeaponTextureEnabled", "WeaponTexture", "BulletColorEnabled", "WeaponSoundPack", "HitSoundEnabled", "HitSound", "KillSoundEnabled", "KillSound",
-        "AutoGuns", "AutoGun_M9", "AutoGun_Remington 870", "AutoGun_AK-47", "AutoGun_M4A1", "AutoGun_FNFAL", "AutoGun_MP5", "AutoGun_Sniper",
+        "AutoGuns", "AutoGun_Remington 870", "AutoGun_MP5", "AutoGun_AK-47",
         "AimAssist", "AimAssistFOV", "AimAssistSmooth", "TriggerBot", "TriggerBotFOV", "TriggerBotRange", "ExpandReach", "ExpandReachSize", "AutoHeal",
         "HighlightTransparency", "TeamColors", "Highlight", "EspVisual",
         "AmmoHUD", "ReloadHUD", "DamageNumbers",
         "ESPHealthBars", "ESPWeapon", "ESPBoxes", "TracerOrigin", "Tracers", "SilentTargetSnap", "Fullbright",
-        "CrosshairStyle", "CrosshairGap", "CustomCrosshair", "Hitmarker",
+        "EffectColor", "CrosshairStyle", "CrosshairGap", "CustomCrosshair", "Hitmarker",
         "KillEffectStyle", "KillEffect", "DeathEffectStyle", "DeathEffect", "RespawnEffect", "PlayerTrail",
         "NoFog", "WorldTintColor", "WorldTint", "SkyPreset", "CustomSky", "CameraFOV", "CustomFOV",
         "KillfeedNotify",
@@ -10198,8 +10389,6 @@ Controls.KillfeedNotify = SettingsTab:Toggle({ Title = "Killfeed Notifications",
             end
         end
         if data.EspVisual ~= nil and Controls.EspDashboard then pcall(Controls.EspDashboard.Set, Controls.EspDashboard, data.EspVisual, true) end
-        if data.TaseBypass ~= nil and Controls.TaseDashboard then pcall(Controls.TaseDashboard.Set, Controls.TaseDashboard, data.TaseBypass, true) end
-        if data.AntiFling ~= nil and Controls.AntiFlingDashboard then pcall(Controls.AntiFlingDashboard.Set, Controls.AntiFlingDashboard, data.AntiFling, true) end
         if data.WalkSpeedPlayer ~= nil and Controls.WalkSpeedDashboard then pcall(Controls.WalkSpeedDashboard.Set, Controls.WalkSpeedDashboard, data.WalkSpeedPlayer, true) end
         if data.JumpPowerPlayer ~= nil and Controls.JumpPowerDashboard then pcall(Controls.JumpPowerDashboard.Set, Controls.JumpPowerDashboard, data.JumpPowerPlayer, true) end
         pcall(updateESP)
