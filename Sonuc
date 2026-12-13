@@ -604,7 +604,7 @@ local function buildValkyrieUI()
             statusText.BackgroundTransparency = 1
             statusText.Size = UDim2.new(1, -24, 1, 0)
             statusText.Position = UDim2.new(0, 22, 0, 0)
-            statusText.Font = Enum.Font.GothamSemibold
+            statusText.Font = Enum.Font.GothamMedium
             statusText.TextSize = 10
             statusText.TextXAlignment = Enum.TextXAlignment.Left
             statusText.TextColor3 = Color3.fromRGB(170, 230, 190)
@@ -734,7 +734,41 @@ local function buildValkyrieUI()
             return pageHost
         end
 
-        local pageHost = BuildMainDashboard()
+        local pageHost
+        local okDash, dashErr = pcall(function()
+            pageHost = BuildMainDashboard()
+        end)
+        if not okDash then
+            warn("[ValkyrieUI] Dashboard build failed: " .. tostring(dashErr))
+            pcall(function()
+                local errBox = Instance.new("TextLabel")
+                errBox.Size = UDim2.new(0, 520, 0, 90)
+                errBox.Position = UDim2.new(0.5, -260, 0.5, -45)
+                errBox.BackgroundColor3 = Color3.fromRGB(70, 16, 18)
+                errBox.BackgroundTransparency = 0.05
+                errBox.BorderSizePixel = 0
+                errBox.TextColor3 = Color3.fromRGB(255, 190, 190)
+                errBox.Font = Enum.Font.Code
+                errBox.TextSize = 12
+                errBox.TextWrapped = true
+                errBox.TextXAlignment = Enum.TextXAlignment.Left
+                errBox.TextYAlignment = Enum.TextYAlignment.Top
+                errBox.Text = "UI ERROR [Dashboard]: " .. tostring(dashErr)
+                errBox.ZIndex = 200
+                errBox.Parent = gui
+                corner(errBox, 8)
+                stroke(errBox, Color3.fromRGB(180, 60, 60), 1, 0)
+                pad(errBox, 10, 10, 8, 8)
+            end)
+            -- fallback minimal host so script doesn't hard-crash
+            local fallback = Instance.new("Frame")
+            fallback.Size = UDim2.new(0, 400, 0, 300)
+            fallback.Position = UDim2.new(0.5, -200, 0.5, -150)
+            fallback.BackgroundColor3 = THEME.Bg
+            fallback.Parent = gui
+            mainDashboardFrame = fallback
+            pageHost = fallback
+        end
 
         local tabsByName = {}
         local tabOrder = 0
@@ -840,7 +874,7 @@ local function buildValkyrieUI()
                 label.Size = UDim2.new(1, -42, 1, 0)
                 label.Position = UDim2.new(0, 34, 0, 0)
                 label.BackgroundTransparency = 1
-                label.Font = Enum.Font.GothamSemibold
+                label.Font = Enum.Font.GothamMedium
                 label.TextSize = 12
                 label.TextColor3 = THEME.Muted
                 label.TextXAlignment = Enum.TextXAlignment.Left
@@ -943,7 +977,7 @@ local function buildValkyrieUI()
                         b.BackgroundColor3 = THEME.Panel
                         b.BorderSizePixel = 0
                         b.AutoButtonColor = false
-                        b.Font = Enum.Font.GothamSemibold
+                        b.Font = Enum.Font.GothamMedium
                         b.TextSize = 12
                         b.TextXAlignment = Enum.TextXAlignment.Left
                         b.TextColor3 = THEME.Text
@@ -1006,7 +1040,7 @@ local function buildValkyrieUI()
                         lbl.BackgroundTransparency = 1
                         lbl.Size = UDim2.new(1, -84, 0, 18)
                         lbl.Position = UDim2.new(0, 14, 0, 5)
-                        lbl.Font = Enum.Font.GothamSemibold
+                        lbl.Font = Enum.Font.GothamMedium
                         lbl.TextSize = 12
                         lbl.TextXAlignment = Enum.TextXAlignment.Left
                         lbl.TextColor3 = THEME.Text
@@ -1114,7 +1148,7 @@ local function buildValkyrieUI()
                         lbl.BackgroundTransparency = 1
                         lbl.Size = UDim2.new(1, -100, 0, 18)
                         lbl.Position = UDim2.new(0, 14, 0, 7)
-                        lbl.Font = Enum.Font.GothamSemibold
+                        lbl.Font = Enum.Font.GothamMedium
                         lbl.TextSize = 12
                         lbl.TextXAlignment = Enum.TextXAlignment.Left
                         lbl.TextColor3 = THEME.Text
@@ -1269,7 +1303,7 @@ local function buildValkyrieUI()
                         lbl.BackgroundTransparency = 1
                         lbl.Size = UDim2.new(0.45, -10, 1, 0)
                         lbl.Position = UDim2.new(0, 14, 0, 0)
-                        lbl.Font = Enum.Font.GothamSemibold
+                        lbl.Font = Enum.Font.GothamMedium
                         lbl.TextSize = 12
                         lbl.TextXAlignment = Enum.TextXAlignment.Left
                         lbl.TextColor3 = THEME.Text
@@ -1360,7 +1394,7 @@ local function buildValkyrieUI()
                         lbl.BackgroundTransparency = 1
                         lbl.Size = UDim2.new(1, -24, 0, 18)
                         lbl.Position = UDim2.new(0, 14, 0, 7)
-                        lbl.Font = Enum.Font.GothamSemibold
+                        lbl.Font = Enum.Font.GothamMedium
                         lbl.TextSize = 12
                         lbl.TextXAlignment = Enum.TextXAlignment.Left
                         lbl.TextColor3 = THEME.Text
