@@ -23,16 +23,21 @@ function UDim2.new(xs, xo, ys, yo) return { X = { Scale = xs or 0, Offset = xo o
 function UDim2.fromScale(x,y) return UDim2.new(x,0,y,0) end
 function UDim2.fromOffset(x,y) return UDim2.new(0,x,0,y) end
 local Vector2 = { new = function(x,y) return {X=x,Y=y} end }
-local eventNames = { Activated = true, MouseEnter = true, MouseLeave = true, InputBegan = true, FocusLost = true }
+local eventNames = { Activated = true, MouseEnter = true, MouseLeave = true, InputBegan = true, FocusLost = true, Destroying = true }
 local methods = {}
 function methods:GetChildren() return table.clone(self._children) end
 function methods:IsA(name) return self.ClassName == name end
+function methods:GetPropertyChangedSignal(name)
+    if not self._events[name] then self._events[name] = signal() end
+    return self._events[name]
+end
 function methods:FindFirstChild(name)
     for _, child in ipairs(self._children) do if child.Name == name then return child end end
     return nil
 end
 function methods:WaitForChild(name) return assert(self:FindFirstChild(name), name) end
 function methods:Destroy()
+    if self._events.Destroying then self._events.Destroying:Fire() end
     local parent = self.Parent
     if parent then
         local at = table.find(parent._children, self)
@@ -43,7 +48,7 @@ function methods:Destroy()
 end
 local Instance = {}
 function Instance.new(class)
-    local props = {ClassName = class, Name = class, Visible = true, AbsoluteSize = {X=100,Y=20}, AbsolutePosition = {X=0,Y=0}}
+    local props = {ClassName = class, Name = class, Visible = true, AbsoluteSize = {X=100,Y=20}, AbsolutePosition = {X=0,Y=0}, AbsoluteContentSize = {X=100,Y=0}}
     local obj = {_props=props, _children={}, _events={}}
     return setmetatable(obj, {
         __index = function(self, key)
@@ -61,6 +66,7 @@ function Instance.new(class)
                 if value then table.insert(value._children,self) end
             end
             self._props[key] = value
+            if self._events[key] then self._events[key]:Fire() end
         end,
     })
 end
@@ -72,13 +78,18 @@ local core = Instance.new("Folder")
 local game = {GetService = function(_, name) assert(name == "CoreGui"); return core end}
 local LocalPlayer = Instance.new("Player")
 local UserInputService = { InputBegan = signal(), InputChanged = signal(), InputEnded = signal(), GetFocusedTextBox = function() return nil end }
-local Workspace = { CurrentCamera = { ViewportSize = {X=800,Y=600} } }
+local RunService = { RenderStepped = signal() }
+local camera = Instance.new("Camera")
+camera.ViewportSize = {X=800,Y=600}
+local Workspace = Instance.new("Workspace")
+Workspace.CurrentCamera = camera
 local function trackConn(conn) return conn end
 -- INSERT UI HERE
 local window = UI:CreateWindow({Scale = 0.9})
 local gui = assert(env.NightFallGUI)
 local main = assert(gui:FindFirstChild("MainFrame"))
 local tab = window:Tab({Title="Player"})
+local otherTab = window:Tab({Title="Combat"})
 local gotToggle, gotSlider, gotDropdown, gotInput, clicked
 local toggle = tab:Toggle({Title="Toggle", Value=false, Callback=function(v) gotToggle=v end})
 local slider = tab:Slider({Title="Slider", Value={Min=0,Max=100,Default=25}, Callback=function(v) gotSlider=v end})
@@ -101,11 +112,32 @@ local function find(root, class, label)
         if nested then return nested end
     end
 end
-local nav = assert(find(main,"TextButton","Player  >"))
-local back = assert(find(main,"TextButton","<  Back"))
-nav.Activated:Fire()
-assert(nav.Parent.Visible == false and back.Parent.Visible == true)
-local option = assert(find(main,"TextButton","Three")); option.Activated:Fire()
+local function findName(root, class, name)
+    for _, child in ipairs(root:GetChildren()) do
+        if child.ClassName == class and child.Name == name then return child end
+        local nested = findName(child,class,name)
+        if nested then return nested end
+    end
+end
+RunService.RenderStepped:Fire(0.25); RunService.RenderStepped:Fire(0.25)
+assert(find(main,"TextLabel","| FPS: 4"))
+local nav = assert(findName(main,"TextButton","Player"))
+local otherNav = assert(findName(main,"TextButton","Combat"))
+local page = assert(findName(main,"ScrollingFrame","PlayerPage"))
+local otherPage = assert(findName(main,"ScrollingFrame","CombatPage"))
+otherNav.Activated:Fire(); assert(otherPage.Visible and not page.Visible)
+nav.Activated:Fire(); assert(page.Visible and not otherPage.Visible)
+local group = assert(findName(page,"Frame","Section_General"))
+local group2 = assert(findName(page,"Frame","Section_Section"))
+assert(group.Parent ~= group2.Parent)
+local groupLayout = assert(findName(group,"UIListLayout","UIListLayout"))
+groupLayout.AbsoluteContentSize = {X=100,Y=140}
+assert(group.Size.Y.Offset == 152)
+local columnLayout = assert(findName(group.Parent,"UIListLayout","UIListLayout"))
+columnLayout.AbsoluteContentSize = {X=100,Y=152}
+assert(page.CanvasSize.Y.Offset == 234)
+local choice = assert(find(main,"TextButton","Two  ▾")); choice.Activated:Fire()
+local option = assert(find(main,"TextButton","Three")); assert(option.Parent.Visible); option.Activated:Fire()
 assert(dropdown:Get()=="Three" and gotDropdown=="Three")
 local toggleLabel = assert(find(main,"TextLabel","Toggle"))
 local toggleButton = assert(find(toggleLabel.Parent, "TextButton", ""))
@@ -118,11 +150,20 @@ UserInputService.InputChanged:Fire({UserInputType=Enum.UserInputType.MouseMoveme
 assert(slider:Get()==30 and gotSlider==30)
 UserInputService.InputEnded:Fire(press)
 local runLabel = assert(find(main,"TextLabel","Run")); runLabel.Parent.Activated:Fire(); assert(clicked)
-back.Activated:Fire(); assert(nav.Parent.Visible == true and back.Parent.Visible == false)
+otherTab:Select(); assert(otherPage.Visible and not page.Visible)
+window:Home(); assert(page.Visible and not otherPage.Visible)
 UserInputService.InputBegan:Fire({KeyCode=Enum.KeyCode.RightShift}, false)
 assert(main.Visible == false and gui:FindFirstChild("TextButton").Visible == true)
 UserInputService.InputBegan:Fire({KeyCode=Enum.KeyCode.RightShift}, false)
 assert(main.Visible == true)
-window:SetScale(1); window:Center(); window:SetSmoke(false); window:Home(); tab:Select()
+local uiScale = assert(findName(main,"UIScale","UIScale"))
+window:SetScale(1); assert(math.abs(uiScale.Scale - 780/830) < 0.0001)
+camera.ViewportSize = {X=400,Y=600}; assert(math.abs(uiScale.Scale - 380/830) < 0.0001)
+local replacementCamera = Instance.new("Camera"); replacementCamera.ViewportSize = {X=800,Y=600}
+Workspace.CurrentCamera = replacementCamera; assert(math.abs(uiScale.Scale - 780/830) < 0.0001)
+camera.ViewportSize = {X=200,Y=600}; assert(math.abs(uiScale.Scale - 780/830) < 0.0001)
+window:Center(); window:SetSmoke(false); window:Home(); tab:Select()
 UI:Notify({Title="Test", Content="OK"})
+gui:Destroy()
+assert(not RunService.RenderStepped.listeners[1].connection.Connected)
 print("UI compatibility mock: PASS")

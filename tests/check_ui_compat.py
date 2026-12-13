@@ -7,7 +7,7 @@ import tempfile
 
 root = Path(__file__).resolve().parent.parent
 source = (root / "Sonuc").read_text(encoding="utf-8")
-start = source.index("-- UI adapted from testmenu")
+start = source.index("-- UI adapted from ornekmenu")
 end = source.index("\nlocal Settings = {", start)
 harness = (root / "tests/ui_compat_mock.luau").read_text(encoding="utf-8")
 script = harness.replace("-- INSERT UI HERE", source[start:end], 1)
