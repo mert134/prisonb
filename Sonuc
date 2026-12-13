@@ -536,7 +536,7 @@ local function buildValkyrieUI()
         tabList.ScrollBarImageColor3 = Theme.Red
         tabList.ScrollingDirection = Enum.ScrollingDirection.Y
         tabList.CanvasSize = UDim2.new(0, 0, 0, 0)
-        tabList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        tabList.AutomaticCanvasSize = Enum.AutomaticSize.None
         tabList.ZIndex = 9
         tabList.Parent = sidebar
 
@@ -608,15 +608,41 @@ local function buildValkyrieUI()
 
         local tabsByName = {}
         local tabOrder = 0
+        local uiErrorCount = 0
+
+        local function reportUIError(where, err)
+            uiErrorCount = uiErrorCount + 1
+            warn("[ValkyrieUI] " .. tostring(where) .. ": " .. tostring(err))
+            pcall(function()
+                local box = Instance.new("TextLabel")
+                box.Size = UDim2.new(0, 520, 0, 56)
+                box.Position = UDim2.new(0.5, -260, 0, 46 + ((uiErrorCount - 1) % 8) * 60)
+                box.BackgroundColor3 = Color3.fromRGB(80, 10, 10)
+                box.BackgroundTransparency = 0.05
+                box.BorderSizePixel = 0
+                box.TextColor3 = Color3.fromRGB(255, 180, 180)
+                box.Font = Enum.Font.Code
+                box.TextSize = 11
+                box.TextWrapped = true
+                box.TextXAlignment = Enum.TextXAlignment.Left
+                box.TextYAlignment = Enum.TextYAlignment.Top
+                box.Text = "UI ERROR [" .. tostring(where) .. "]: " .. tostring(err)
+                box.ZIndex = 200
+                box.Parent = mainFrame
+                corner(box, 4)
+                stroke(box, Color3.fromRGB(255, 80, 80), 1, 0)
+                pad(box, 8, 8, 6, 6)
+            end)
+        end
 
         local function selectTab(name)
             for n, t in pairs(tabsByName) do
                 local on = (n == name)
-                t.Page.Visible = on
-                t.Button.BackgroundTransparency = on and 0.1 or 1
-                t.Bar.Visible = on
-                t.Label.TextColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(165, 150, 152)
-                t.Dot.BackgroundColor3 = on and Theme.Red or Color3.fromRGB(90, 60, 64)
+                pcall(function() t.Page.Visible = on end)
+                pcall(function() t.Button.BackgroundTransparency = on and 0.1 or 1 end)
+                pcall(function() t.Bar.Visible = on end)
+                pcall(function() t.Label.TextColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(165, 150, 152) end)
+                pcall(function() t.Dot.BackgroundColor3 = on and Theme.Red or Color3.fromRGB(90, 60, 64) end)
             end
             window._selected = name
         end
@@ -631,6 +657,7 @@ local function buildValkyrieUI()
             local tab = { Name = name }
             tabOrder = tabOrder + 1
 
+            local okBuild, buildErr = pcall(function()
             local btn = Instance.new("TextButton")
             btn.Name = name
             btn.Size = UDim2.new(1, 0, 0, 38)
@@ -667,7 +694,7 @@ local function buildValkyrieUI()
             label.Size = UDim2.new(1, -44, 1, 0)
             label.Position = UDim2.new(0, 36, 0, 0)
             label.BackgroundTransparency = 1
-            label.Font = Enum.Font.GothamMedium
+            label.Font = Enum.Font.GothamBold
             label.TextSize = 13
             label.TextColor3 = Color3.fromRGB(165, 150, 152)
             label.TextXAlignment = Enum.TextXAlignment.Left
@@ -722,82 +749,91 @@ local function buildValkyrieUI()
 
             function tab:Section(opt)
                 opt = opt or {}
-                local holder = Instance.new("Frame")
-                holder.Size = UDim2.new(1, 0, 0, 24)
-                holder.BackgroundTransparency = 1
-                holder.BorderSizePixel = 0
-                holder.Parent = page
+                local okS, result = pcall(function()
+                    local holder = Instance.new("Frame")
+                    holder.Size = UDim2.new(1, 0, 0, 24)
+                    holder.BackgroundTransparency = 1
+                    holder.BorderSizePixel = 0
+                    holder.Parent = page
 
-                local line = Instance.new("Frame")
-                line.Size = UDim2.new(1, 0, 0, 1)
-                line.Position = UDim2.new(0, 0, 0.5, 0)
-                line.BackgroundColor3 = Color3.fromRGB(55, 20, 22)
-                line.BorderSizePixel = 0
-                line.Parent = holder
+                    local line = Instance.new("Frame")
+                    line.Size = UDim2.new(1, 0, 0, 1)
+                    line.Position = UDim2.new(0, 0, 0.5, 0)
+                    line.BackgroundColor3 = Color3.fromRGB(55, 20, 22)
+                    line.BorderSizePixel = 0
+                    line.Parent = holder
 
-                local title = Instance.new("TextLabel")
-                title.AutomaticSize = Enum.AutomaticSize.X
-                title.Size = UDim2.new(0, 0, 0, 20)
-                title.Position = UDim2.new(0, 8, 0, 2)
-                title.BackgroundColor3 = Color3.fromRGB(12, 10, 11)
-                title.BorderSizePixel = 0
-                title.Font = Enum.Font.Code
-                title.TextSize = 11
-                title.TextColor3 = Color3.fromRGB(255, 90, 90)
-                title.Text = "  " .. tostring(opt.Title or "Section") .. "  "
-                title.ZIndex = 8
-                title.Parent = holder
-                return holder
+                    local title = Instance.new("TextLabel")
+                    title.AutomaticSize = Enum.AutomaticSize.X
+                    title.Size = UDim2.new(0, 0, 0, 20)
+                    title.Position = UDim2.new(0, 8, 0, 2)
+                    title.BackgroundColor3 = Color3.fromRGB(12, 10, 11)
+                    title.BorderSizePixel = 0
+                    title.Font = Enum.Font.Code
+                    title.TextSize = 11
+                    title.TextColor3 = Color3.fromRGB(255, 90, 90)
+                    title.Text = "  " .. tostring(opt.Title or "Section") .. "  "
+                    title.ZIndex = 8
+                    title.Parent = holder
+                    return holder
+                end)
+                if not okS then reportUIError("Section:" .. tostring(opt.Title or "?"), result) return nil end
+                return result
             end
 
             function tab:Button(opt)
                 opt = opt or {}
-                local b = Instance.new("TextButton")
-                b.Size = UDim2.new(1, 0, 0, 34)
-                b.BackgroundColor3 = Theme.Card
-                b.BorderSizePixel = 0
-                b.AutoButtonColor = false
-                b.Font = Enum.Font.Code
-                b.TextSize = 12
-                b.TextXAlignment = Enum.TextXAlignment.Left
-                b.TextColor3 = Theme.Text
-                b.Text = "  " .. tostring(opt.Title or "Button")
-                b.ZIndex = 8
-                b.Parent = page
-                corner(b, 6)
-                stroke(b, Color3.fromRGB(60, 60, 60), 1, 0)
+                local okB, result = pcall(function()
+                    local b = Instance.new("TextButton")
+                    b.Size = UDim2.new(1, 0, 0, 34)
+                    b.BackgroundColor3 = Theme.Card
+                    b.BorderSizePixel = 0
+                    b.AutoButtonColor = false
+                    b.Font = Enum.Font.Code
+                    b.TextSize = 12
+                    b.TextXAlignment = Enum.TextXAlignment.Left
+                    b.TextColor3 = Theme.Text
+                    b.Text = "  " .. tostring(opt.Title or "Button")
+                    b.ZIndex = 8
+                    b.Parent = page
+                    corner(b, 6)
+                    stroke(b, Color3.fromRGB(60, 60, 60), 1, 0)
 
-                local desc = tostring(opt.Desc or "")
-                if desc ~= "" then
-                    local d = Instance.new("TextLabel")
-                    d.BackgroundTransparency = 1
-                    d.Size = UDim2.new(1, -16, 0, 12)
-                    d.Position = UDim2.new(0, 10, 1, -14)
-                    d.Font = Enum.Font.Gotham
-                    d.TextSize = 9
-                    d.TextXAlignment = Enum.TextXAlignment.Left
-                    d.TextColor3 = Theme.Muted2
-                    d.Text = desc
-                    d.ZIndex = 9
-                    d.Parent = b
-                    b.Size = UDim2.new(1, 0, 0, 40)
-                    b.TextYAlignment = Enum.TextYAlignment.Top
-                    pad(b, 0, 0, 6, 0)
-                end
+                    local desc = tostring(opt.Desc or "")
+                    if desc ~= "" then
+                        local d = Instance.new("TextLabel")
+                        d.BackgroundTransparency = 1
+                        d.Size = UDim2.new(1, -16, 0, 12)
+                        d.Position = UDim2.new(0, 10, 1, -14)
+                        d.Font = Enum.Font.Gotham
+                        d.TextSize = 9
+                        d.TextXAlignment = Enum.TextXAlignment.Left
+                        d.TextColor3 = Theme.Muted2
+                        d.Text = desc
+                        d.ZIndex = 9
+                        d.Parent = b
+                        b.Size = UDim2.new(1, 0, 0, 40)
+                        b.TextYAlignment = Enum.TextYAlignment.Top
+                        pad(b, 0, 0, 6, 0)
+                    end
 
-                b.MouseEnter:Connect(function() b.BackgroundColor3 = Color3.fromRGB(38, 20, 22) end)
-                b.MouseLeave:Connect(function() b.BackgroundColor3 = Theme.Card end)
-                b.MouseButton1Click:Connect(function()
-                    if type(opt.Callback) == "function" then pcall(opt.Callback) end
+                    b.MouseEnter:Connect(function() b.BackgroundColor3 = Color3.fromRGB(38, 20, 22) end)
+                    b.MouseLeave:Connect(function() b.BackgroundColor3 = Theme.Card end)
+                    b.MouseButton1Click:Connect(function()
+                        if type(opt.Callback) == "function" then pcall(opt.Callback) end
+                    end)
+
+                    local obj = {}
+                    function obj:SetText(t) b.Text = "  " .. tostring(t) end
+                    function obj.Set(self, t) if self == obj then obj:SetText(t) else obj:SetText(self) end end
+                    return obj
                 end)
-
-                local obj = {}
-                function obj:SetText(t) b.Text = "  " .. tostring(t) end
-                function obj.Set(self, t) if self == obj then obj:SetText(t) else obj:SetText(self) end end
-                return obj
+                if not okB then reportUIError("Button:" .. tostring(opt.Title or "?"), result) return { Set=function() end, SetText=function() end } end
+                return result
             end
 
             function tab:Toggle(opt)
+                local __ok, __res = pcall(function()
                 opt = opt or {}
                 local state = opt.Value == true
                 local row = Instance.new("TextButton")
@@ -870,10 +906,14 @@ local function buildValkyrieUI()
                 end)
 
                 render()
-                return obj
+                    return obj
+                end)
+                if not __ok then reportUIError("Toggle:" .. tostring((opt and opt.Title) or "?"), __res) return { Set=function() end, Get=function() return false end } end
+                return __res
             end
 
             function tab:Slider(opt)
+                local __ok, __res = pcall(function()
                 opt = opt or {}
                 local minV = 0
                 local maxV = 100
@@ -1008,10 +1048,14 @@ local function buildValkyrieUI()
                     return obj:Set(self, v)
                 end
                 function obj:Get() return value end
-                return obj
+                    return obj
+                end)
+                if not __ok then reportUIError("Slider:" .. tostring((opt and opt.Title) or "?"), __res) return { Set=function() end, Get=function() return 0 end } end
+                return __res
             end
 
             function tab:Dropdown(opt)
+                local __ok, __res = pcall(function()
                 opt = opt or {}
                 local values = {}
                 for _, v in ipairs(opt.Values or {}) do table.insert(values, v) end
@@ -1098,10 +1142,14 @@ local function buildValkyrieUI()
                     if type(opt.Callback) == "function" then pcall(opt.Callback, current) end
                 end)
 
-                return obj
+                    return obj
+                end)
+                if not __ok then reportUIError("Dropdown:" .. tostring((opt and opt.Title) or "?"), __res) return { Set=function() end, Get=function() return nil end, Refresh=function() end } end
+                return __res
             end
 
             function tab:Input(opt)
+                local __ok, __res = pcall(function()
                 opt = opt or {}
                 local value = tostring(opt.Value or "")
                 local row = Instance.new("Frame")
@@ -1164,12 +1212,31 @@ local function buildValkyrieUI()
                     if type(opt.Callback) == "function" then pcall(opt.Callback, value) end
                 end)
 
-                return obj
+                    return obj
+                end)
+                if not __ok then reportUIError("Input:" .. tostring((opt and opt.Title) or "?"), __res) return { Set=function() end, Get=function() return "" end } end
+                return __res
             end
 
             if not window._selected then
                 selectTab(name)
             end
+            end) -- pcall buildErr
+
+            if not okBuild then
+                reportUIError("Tab:" .. tostring(name), buildErr)
+            end
+
+            if type(tab.Section) ~= "function" then function tab:Section() return nil end end
+            if type(tab.Toggle) ~= "function" then function tab:Toggle() return { Set=function() end, Get=function() return false end } end end
+            if type(tab.Button) ~= "function" then function tab:Button() return { Set=function() end, SetText=function() end } end end
+            if type(tab.Slider) ~= "function" then function tab:Slider() return { Set=function() end, Get=function() return 0 end } end end
+            if type(tab.Dropdown) ~= "function" then function tab:Dropdown() return { Set=function() end, Get=function() return nil end, Refresh=function() end } end end
+            if type(tab.Input) ~= "function" then function tab:Input() return { Set=function() end, Get=function() return "" end } end end
+
+            pcall(function()
+                tabList.CanvasSize = UDim2.new(0, 0, 0, (tabOrder * 42) + 20)
+            end)
 
             return tab
         end
