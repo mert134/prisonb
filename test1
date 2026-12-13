@@ -17,22 +17,27 @@ local camera = workspace.CurrentCamera
 local defaultCameraFOV = camera.FieldOfView
 local mouse = player:GetMouse()
 
--- ============ UI LIBRARY ============
-local repo = "https://raw.githubusercontent.com/mstudio45/LinoriaLib/main/"
-local Library = loadstring(game:HttpGet(repo .. "Library.lua"))()
-local ThemeManager = loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))()
-local SaveManager = loadstring(game:HttpGet(repo .. "addons/SaveManager.lua"))()
-local Options = Library.Options
-local Toggles = Library.Toggles
-
-local Window = Library:CreateWindow({
-    Title = "Kayen Hub | Prison Life",
-    Center = true,
-    AutoShow = true,
-    TabPadding = 8,
-    MenuFadeTime = 0.2
-})
-
+-- ============ UI COMPAT STUB ============
+local Library = {}
+function Library:Notify(arg1, arg2)
+    local title = "Kayen Hub"
+    local msg = ""
+    local duration = tonumber(arg2) or 3
+    if type(arg1) == "table" then
+        title = tostring(arg1.Title or "Kayen Hub")
+        msg = tostring(arg1.Description or arg1.Content or "")
+        duration = tonumber(arg1.Time or arg1.Duration or duration) or duration
+    else
+        msg = tostring(arg1 or "")
+    end
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = title,
+            Text = msg,
+            Duration = duration,
+        })
+    end)
+end
 
 -- ============ SETTINGS ============
 getgenv().SilentAimSettings = {
@@ -3323,7 +3328,6 @@ getgenv().SendFeedback = function(feedbackText)
 
         if ok then
             Library:Notify({ Title = "Feedback", Description = "Feedback sent successfully! Thank you.", Time = 3 })
-            Options.FeedbackText:SetValue("")
         else
             Library:Notify({ Title = "Feedback", Description = "Failed to send feedback.", Time = 3 })
         end
@@ -3331,399 +3335,456 @@ getgenv().SendFeedback = function(feedbackText)
 end
 
 
--- ============ UI ============
-local uiOk, uiErr = pcall(function()
-local Tabs = {
-    Aim = Window:AddTab("Aim", "crosshair"),
-    Visuals = Window:AddTab("Visuals", "eye"),
-    GunMods = Window:AddTab("Gun Mods", "sword"),
-    Player = Window:AddTab("Player", "user"),
-    World = Window:AddTab("World", "globe"),
-    Misc = Window:AddTab("Misc", "settings"),
-    UISettings = Window:AddTab("UI Settings", "wrench"),
-}
 
--- AIM
-local AimMain = Tabs.Aim:AddLeftGroupbox("Silent Aim")
-AimMain:AddToggle("SilentAimEnabled", {
-    Text = "Silent Aim",
-    Default = Settings.Enabled,
-    Callback = function(v) Settings.Enabled = v; fovCircle.Visible = Settings.Enabled and Settings.FOVEnabled end
-})
-AimMain:AddDropdown("AimMode", {
-    Text = "Aim Mode",
-    Values = {"FOV", "Target", "Nearest"},
-    Default = Settings.AimMode or "FOV",
-    Callback = function(v) Settings.AimMode = v end
-})
-AimMain:AddDropdown("TargetPart", {
-    Text = "Target Part",
-    Values = {"Head", "HumanoidRootPart", "UpperTorso", "LowerTorso"},
-    Default = Settings.TargetPart or "HumanoidRootPart",
-    Callback = function(v) Settings.TargetPart = v end
-})
-AimMain:AddSlider("HitChance", {
-    Text = "Hit Chance",
-    Default = Settings.HitChance,
-    Min = 1, Max = 100, Rounding = 0,
-    Callback = function(v) Settings.HitChance = v end
-})
-AimMain:AddSlider("SilentAimRange", {
-    Text = "Range",
-    Default = Settings.SilentAimRange,
-    Min = 50, Max = 2000, Rounding = 0,
-    Callback = function(v) Settings.SilentAimRange = v end
-})
-AimMain:AddToggle("VisibleCheck", {
-    Text = "Visible Check",
-    Default = Settings.VisibleCheck,
-    Callback = function(v) Settings.VisibleCheck = v end
-})
-AimMain:AddToggle("ForceFieldCheck", {
-    Text = "ForceField Check",
-    Default = Settings.ForceFieldCheck,
-    Callback = function(v) Settings.ForceFieldCheck = v end
-})
-AimMain:AddToggle("TeamCheck", {
-    Text = "Team Check",
-    Default = Settings.TeamCheck,
-    Callback = function(v) Settings.TeamCheck = v end
-})
-AimMain:AddToggle("FriendCheck", {
-    Text = "Friend Check",
-    Default = Settings.FriendCheck,
-    Callback = function(v) Settings.FriendCheck = v end
-})
+-- ============ CUSTOM UI (from scratch, no external libs) ============
+local function buildUI()
+    local existing = playerGui:FindFirstChild("KayenHubUI")
+    if existing then existing:Destroy() end
 
-local AimFov = Tabs.Aim:AddRightGroupbox("FOV")
-AimFov:AddToggle("FOVEnabled", {
-    Text = "Show FOV",
-    Default = Settings.FOVEnabled,
-    Callback = function(v)
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "KayenHubUI"
+    gui.ResetOnSpawn = false
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    gui.IgnoreGuiInset = true
+    local parentGui = playerGui
+    pcall(function()
+        if gethui then parentGui = gethui() end
+    end)
+    gui.Parent = parentGui
+
+    local main = Instance.new("Frame")
+    main.Name = "Main"
+    main.Size = UDim2.new(0, 560, 0, 380)
+    main.Position = UDim2.new(0.5, -280, 0.5, -190)
+    main.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+    main.BorderSizePixel = 0
+    main.Parent = gui
+    Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
+    local mainStroke = Instance.new("UIStroke", main)
+    mainStroke.Color = Color3.fromRGB(255, 70, 70)
+    mainStroke.Thickness = 1.5
+
+    local top = Instance.new("Frame")
+    top.Name = "Top"
+    top.Size = UDim2.new(1, 0, 0, 38)
+    top.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+    top.BorderSizePixel = 0
+    top.Parent = main
+    Instance.new("UICorner", top).CornerRadius = UDim.new(0, 10)
+
+    local topFix = Instance.new("Frame")
+    topFix.Size = UDim2.new(1, 0, 0, 10)
+    topFix.Position = UDim2.new(0, 0, 1, -10)
+    topFix.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+    topFix.BorderSizePixel = 0
+    topFix.Parent = top
+
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1, -20, 1, 0)
+    title.Position = UDim2.new(0, 12, 0, 0)
+    title.BackgroundTransparency = 1
+    title.Text = "Kayen Hub | Prison Life"
+    title.TextColor3 = Color3.fromRGB(255, 255, 255)
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 14
+    title.Parent = top
+
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Size = UDim2.new(0, 28, 0, 28)
+    closeBtn.Position = UDim2.new(1, -34, 0, 5)
+    closeBtn.BackgroundColor3 = Color3.fromRGB(40, 20, 20)
+    closeBtn.Text = "X"
+    closeBtn.TextColor3 = Color3.fromRGB(255, 90, 90)
+    closeBtn.Font = Enum.Font.GothamBold
+    closeBtn.TextSize = 13
+    closeBtn.BorderSizePixel = 0
+    closeBtn.Parent = top
+    Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
+
+    local minimized = false
+    closeBtn.MouseButton1Click:Connect(function()
+        minimized = not minimized
+        for _, child in ipairs(main:GetChildren()) do
+            if child ~= top then child.Visible = not minimized end
+        end
+        main.Size = minimized and UDim2.new(0, 560, 0, 38) or UDim2.new(0, 560, 0, 380)
+    end)
+
+    -- dragging
+    do
+        local dragging, dragStart, startPos
+        top.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                dragStart = input.Position
+                startPos = main.Position
+                input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End then dragging = false end
+                end)
+            end
+        end)
+        UserInputService.InputChanged:Connect(function(input)
+            if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                local delta = input.Position - dragStart
+                main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+            end
+        end)
+    end
+
+    local tabBar = Instance.new("Frame")
+    tabBar.Name = "TabBar"
+    tabBar.Size = UDim2.new(0, 120, 1, -50)
+    tabBar.Position = UDim2.new(0, 8, 0, 44)
+    tabBar.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+    tabBar.BorderSizePixel = 0
+    tabBar.Parent = main
+    Instance.new("UICorner", tabBar).CornerRadius = UDim.new(0, 8)
+
+    local tabLayout = Instance.new("UIListLayout", tabBar)
+    tabLayout.Padding = UDim.new(0, 6)
+    tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    local tabPad = Instance.new("UIPadding", tabBar)
+    tabPad.PaddingTop = UDim.new(0, 8)
+    tabPad.PaddingLeft = UDim.new(0, 6)
+    tabPad.PaddingRight = UDim.new(0, 6)
+
+    local contentHolder = Instance.new("Frame")
+    contentHolder.Name = "Content"
+    contentHolder.Size = UDim2.new(1, -144, 1, -54)
+    contentHolder.Position = UDim2.new(0, 136, 0, 46)
+    contentHolder.BackgroundTransparency = 1
+    contentHolder.Parent = main
+
+    local pages = {}
+    local tabButtons = {}
+
+    local function selectTab(name)
+        for n, page in pairs(pages) do
+            page.Visible = (n == name)
+        end
+        for n, btn in pairs(tabButtons) do
+            btn.BackgroundColor3 = (n == name) and Color3.fromRGB(255, 70, 70) or Color3.fromRGB(34, 34, 42)
+            btn.TextColor3 = (n == name) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(190, 190, 200)
+        end
+    end
+
+    local function createTab(name, order)
+        local btn = Instance.new("TextButton")
+        btn.Name = name .. "Btn"
+        btn.Size = UDim2.new(1, 0, 0, 30)
+        btn.BackgroundColor3 = Color3.fromRGB(34, 34, 42)
+        btn.Text = name
+        btn.TextColor3 = Color3.fromRGB(190, 190, 200)
+        btn.Font = Enum.Font.GothamSemibold
+        btn.TextSize = 12
+        btn.BorderSizePixel = 0
+        btn.LayoutOrder = order or 0
+        btn.Parent = tabBar
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+        local page = Instance.new("ScrollingFrame")
+        page.Name = name .. "Page"
+        page.Size = UDim2.new(1, 0, 1, 0)
+        page.BackgroundTransparency = 1
+        page.BorderSizePixel = 0
+        page.ScrollBarThickness = 3
+        page.ScrollBarImageColor3 = Color3.fromRGB(255, 70, 70)
+        page.CanvasSize = UDim2.new(0, 0, 0, 0)
+        page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        page.Visible = false
+        page.Parent = contentHolder
+
+        local layout = Instance.new("UIListLayout", page)
+        layout.Padding = UDim.new(0, 6)
+        layout.SortOrder = Enum.SortOrder.LayoutOrder
+        local pad = Instance.new("UIPadding", page)
+        pad.PaddingTop = UDim.new(0, 2)
+        pad.PaddingBottom = UDim.new(0, 6)
+        pad.PaddingRight = UDim.new(0, 4)
+
+        tabButtons[name] = btn
+        pages[name] = page
+
+        btn.MouseButton1Click:Connect(function() selectTab(name) end)
+        return page
+    end
+
+    local function createToggle(parent, text, default, callback)
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, 0, 0, 32)
+        row.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+        row.BorderSizePixel = 0
+        row.Parent = parent
+        Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+        local label = Instance.new("TextLabel")
+        label.Size = UDim2.new(1, -60, 1, 0)
+        label.Position = UDim2.new(0, 10, 0, 0)
+        label.BackgroundTransparency = 1
+        label.Text = text
+        label.TextColor3 = Color3.fromRGB(235, 235, 235)
+        label.TextXAlignment = Enum.TextXAlignment.Left
+        label.Font = Enum.Font.Gotham
+        label.TextSize = 12
+        label.Parent = row
+
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(0, 40, 0, 20)
+        btn.Position = UDim2.new(1, -48, 0.5, -10)
+        btn.BackgroundColor3 = default and Color3.fromRGB(255, 70, 70) or Color3.fromRGB(55, 55, 65)
+        btn.Text = default and "ON" or "OFF"
+        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        btn.Font = Enum.Font.GothamBold
+        btn.TextSize = 10
+        btn.BorderSizePixel = 0
+        btn.Parent = row
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+        local state = default and true or false
+        btn.MouseButton1Click:Connect(function()
+            state = not state
+            btn.BackgroundColor3 = state and Color3.fromRGB(255, 70, 70) or Color3.fromRGB(55, 55, 65)
+            btn.Text = state and "ON" or "OFF"
+            pcall(callback, state)
+        end)
+        return row
+    end
+
+    local function createButton(parent, text, callback)
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, 0, 0, 32)
+        btn.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+        btn.Text = text
+        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        btn.Font = Enum.Font.GothamSemibold
+        btn.TextSize = 12
+        btn.BorderSizePixel = 0
+        btn.Parent = parent
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+        btn.MouseButton1Click:Connect(function() pcall(callback) end)
+        return btn
+    end
+
+    local function createSlider(parent, text, minV, maxV, default, callback)
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, 0, 0, 46)
+        row.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+        row.BorderSizePixel = 0
+        row.Parent = parent
+        Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+        local label = Instance.new("TextLabel")
+        label.Size = UDim2.new(1, -20, 0, 20)
+        label.Position = UDim2.new(0, 10, 0, 4)
+        label.BackgroundTransparency = 1
+        label.Text = text .. ": " .. tostring(default)
+        label.TextColor3 = Color3.fromRGB(235, 235, 235)
+        label.TextXAlignment = Enum.TextXAlignment.Left
+        label.Font = Enum.Font.Gotham
+        label.TextSize = 12
+        label.Parent = row
+
+        local box = Instance.new("TextBox")
+        box.Size = UDim2.new(0, 70, 0, 20)
+        box.Position = UDim2.new(1, -80, 0, 22)
+        box.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+        box.Text = tostring(default)
+        box.TextColor3 = Color3.fromRGB(255, 255, 255)
+        box.Font = Enum.Font.Gotham
+        box.TextSize = 12
+        box.BorderSizePixel = 0
+        box.ClearTextOnFocus = false
+        box.Parent = row
+        Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
+
+        local function apply(v)
+            local n = tonumber(v)
+            if n == nil then return end
+            if minV ~= nil then n = math.max(minV, n) end
+            if maxV ~= nil then n = math.min(maxV, n) end
+            box.Text = tostring(n)
+            label.Text = text .. ": " .. tostring(n)
+            pcall(callback, n)
+        end
+        box.FocusLost:Connect(function() apply(box.Text) end)
+        return row
+    end
+
+    local function createDropdown(parent, text, values, default, callback)
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, 0, 0, 32)
+        row.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+        row.BorderSizePixel = 0
+        row.Parent = parent
+        Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+        local label = Instance.new("TextLabel")
+        label.Size = UDim2.new(0.5, -10, 1, 0)
+        label.Position = UDim2.new(0, 10, 0, 0)
+        label.BackgroundTransparency = 1
+        label.Text = text
+        label.TextColor3 = Color3.fromRGB(235, 235, 235)
+        label.TextXAlignment = Enum.TextXAlignment.Left
+        label.Font = Enum.Font.Gotham
+        label.TextSize = 12
+        label.Parent = row
+
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(0.5, -10, 0, 22)
+        btn.Position = UDim2.new(0.5, 0, 0.5, -11)
+        btn.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+        btn.Text = tostring(default or values[1] or "")
+        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        btn.Font = Enum.Font.Gotham
+        btn.TextSize = 11
+        btn.BorderSizePixel = 0
+        btn.Parent = row
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
+
+        local idx = 1
+        for i, v in ipairs(values) do if v == default then idx = i break end end
+        btn.MouseButton1Click:Connect(function()
+            idx = idx % #values + 1
+            local v = values[idx]
+            btn.Text = tostring(v)
+            pcall(callback, v)
+        end)
+        return row
+    end
+
+    -- Tabs
+    local aimTab = createTab("Aim", 1)
+    local visualsTab = createTab("Visuals", 2)
+    local gunTab = createTab("Gun Mods", 3)
+    local playerTab = createTab("Player", 4)
+    local worldTab = createTab("World", 5)
+    local miscTab = createTab("Misc", 6)
+
+    -- Aim
+    createToggle(aimTab, "Silent Aim", Settings.Enabled, function(v) Settings.Enabled = v; fovCircle.Visible = Settings.Enabled and Settings.FOVEnabled end)
+    createDropdown(aimTab, "Aim Mode", {"FOV", "Target", "Nearest"}, Settings.AimMode or "FOV", function(v) Settings.AimMode = v end)
+    createDropdown(aimTab, "Target Part", {"Head", "HumanoidRootPart", "UpperTorso", "LowerTorso"}, Settings.TargetPart or "HumanoidRootPart", function(v) Settings.TargetPart = v end)
+    createSlider(aimTab, "Hit Chance", 1, 100, Settings.HitChance, function(v) Settings.HitChance = v end)
+    createSlider(aimTab, "Range", 50, 2000, Settings.SilentAimRange, function(v) Settings.SilentAimRange = v end)
+    createToggle(aimTab, "Visible Check", Settings.VisibleCheck, function(v) Settings.VisibleCheck = v end)
+    createToggle(aimTab, "ForceField Check", Settings.ForceFieldCheck, function(v) Settings.ForceFieldCheck = v end)
+    createToggle(aimTab, "Team Check", Settings.TeamCheck, function(v) Settings.TeamCheck = v end)
+    createToggle(aimTab, "Friend Check", Settings.FriendCheck, function(v) Settings.FriendCheck = v end)
+    createToggle(aimTab, "Auto Shoot", Settings.Autoshoot, function(v) Settings.Autoshoot = v end)
+    createToggle(aimTab, "Show FOV", Settings.FOVEnabled, function(v)
         Settings.FOVEnabled = v
         fovCircle.Visible = Settings.Enabled and Settings.FOVEnabled
-    end
-})
-AimFov:AddSlider("FOVRadius", {
-    Text = "FOV Radius",
-    Default = Settings.FOVRadius,
-    Min = 10, Max = 500, Rounding = 0,
-    Callback = function(v)
+    end)
+    createSlider(aimTab, "FOV Radius", 10, 500, Settings.FOVRadius, function(v)
         Settings.FOVRadius = v
         fovCircle.Size = UDim2.new(0, v * 2, 0, v * 2)
-    end
-})
-AimFov:AddSlider("FOVThickness", {
-    Text = "FOV Thickness",
-    Default = Settings.FOVThickness,
-    Min = 1, Max = 5, Rounding = 0,
-    Callback = function(v)
+    end)
+    createSlider(aimTab, "FOV Thickness", 1, 5, Settings.FOVThickness, function(v)
         Settings.FOVThickness = v
         local stroke = fovCircle:FindFirstChild("UIStroke")
         if stroke then stroke.Thickness = v end
-    end
-})
-AimFov:AddLabel("FOV Color"):AddColorPicker("FOVColor", {
-    Default = Settings.FOVColor,
-    Title = "FOV Color",
-    Callback = function(v)
-        Settings.FOVColor = v
-        local stroke = fovCircle:FindFirstChild("UIStroke")
-        if stroke then stroke.Color = v end
-    end
-})
+    end)
 
-local AimExtras = Tabs.Aim:AddRightGroupbox("Extras")
-AimExtras:AddToggle("AutoShoot", {
-    Text = "Auto Shoot",
-    Default = Settings.Autoshoot,
-    Callback = function(v) Settings.Autoshoot = v end
-})
-AimExtras:AddToggle("TargetOnPlayerEnabled", {
-    Text = "Target Only Selected Players",
-    Default = false,
-    Callback = function(v)
-        -- uses Settings.TargetOnPlayer table; UI toggle just indicates mode preference
-        Settings.TargetOnlySelected = v
-    end
-})
-
--- VISUALS
-local ESPBox = Tabs.Visuals:AddLeftGroupbox("ESP")
-ESPBox:AddToggle("ESPEnabled", {
-    Text = "ESP Enabled",
-    Default = Settings.ESPEnabled,
-    Callback = function(v) Settings.ESPEnabled = v; updateESP() end
-})
-ESPBox:AddToggle("ESPNamesEnabled", {
-    Text = "ESP Names",
-    Default = Settings.ESPNamesEnabled,
-    Callback = function(v) Settings.ESPNamesEnabled = v; updateESP() end
-})
-ESPBox:AddToggle("TracerESPEnabled", {
-    Text = "Tracers",
-    Default = Settings.TracerESPEnabled,
-    Callback = function(v) Settings.TracerESPEnabled = v; updateAllTracerBeams() end
-})
-ESPBox:AddToggle("TracerTargetOnly", {
-    Text = "Tracer Target Only",
-    Default = Settings.TracerTargetOnly,
-    Callback = function(v) Settings.TracerTargetOnly = v end
-})
-ESPBox:AddSlider("TracerThickness", {
-    Text = "Tracer Thickness",
-    Default = Settings.TracerThickness,
-    Min = 0.05, Max = 2, Rounding = 2,
-    Callback = function(v) Settings.TracerThickness = v end
-})
-ESPBox:AddLabel("ESP Target Color"):AddColorPicker("ESPTargetColor", {
-    Default = Settings.ESPTargetColor,
-    Title = "ESP Target Color",
-    Callback = function(v) setESPTargetColorRGB(v) end
-})
-ESPBox:AddLabel("Tracer Color"):AddColorPicker("TracerColor", {
-    Default = Settings.TracerColor,
-    Title = "Tracer Color",
-    Callback = function(v) setTracerColorRGB(v) end
-})
-ESPBox:AddLabel("ESP Text Color"):AddColorPicker("ESPTextColor", {
-    Default = Settings.ESPTextColor,
-    Title = "ESP Text Color",
-    Callback = function(v) setESPTextColor(v) end
-})
-
-local VisualExtras = Tabs.Visuals:AddRightGroupbox("Camera / Effects")
-VisualExtras:AddToggle("CameraFOVEnabled", {
-    Text = "Custom Camera FOV",
-    Default = Settings.CameraFOVEnabled,
-    Callback = function(v)
+    -- Visuals
+    createToggle(visualsTab, "ESP Enabled", Settings.ESPEnabled, function(v) Settings.ESPEnabled = v; updateESP() end)
+    createToggle(visualsTab, "ESP Names", Settings.ESPNamesEnabled, function(v) Settings.ESPNamesEnabled = v; updateESP() end)
+    createToggle(visualsTab, "Tracers", Settings.TracerESPEnabled, function(v) Settings.TracerESPEnabled = v; updateAllTracerBeams() end)
+    createToggle(visualsTab, "Tracer Target Only", Settings.TracerTargetOnly, function(v) Settings.TracerTargetOnly = v end)
+    createSlider(visualsTab, "Tracer Thickness", 0.05, 2, Settings.TracerThickness, function(v) Settings.TracerThickness = v end)
+    createToggle(visualsTab, "Custom Camera FOV", Settings.CameraFOVEnabled, function(v)
         Settings.CameraFOVEnabled = v
         camera.FieldOfView = v and Settings.CameraFOV or defaultCameraFOV
-    end
-})
-VisualExtras:AddSlider("CameraFOV", {
-    Text = "Camera FOV",
-    Default = Settings.CameraFOV,
-    Min = 60, Max = 120, Rounding = 0,
-    Callback = function(v)
+    end)
+    createSlider(visualsTab, "Camera FOV", 60, 120, Settings.CameraFOV, function(v)
         Settings.CameraFOV = v
         if Settings.CameraFOVEnabled then camera.FieldOfView = v end
+    end)
+    createToggle(visualsTab, "Kill Effect", Settings.KillEffectEnabled, function(v) getgenv().SetKillEffectEnabled(v) end)
+    createSlider(visualsTab, "Kill Effect Fade", 0.1, 2, Settings.KillEffectFadeDuration, function(v) getgenv().SetKillEffectFadeDuration(v) end)
+
+    -- Gun Mods
+    createToggle(gunTab, "Enable Gun Mods", Settings.GunModEnabled, function(v) getgenv().SetGunModEnabled(v) end)
+    createToggle(gunTab, "Auto Fire", Settings.AutoFire, function(v) getgenv().SetGunModAutoFire(v) end)
+    createToggle(gunTab, "Fast Fire Rate", Settings.FastFirerateEnabled, function(v) getgenv().SetGunModFastFirerate(v) end)
+    createSlider(gunTab, "Fire Rate Value", 0.01, 0.5, Settings.FireRateValue, function(v) getgenv().SetGunModFireRate(v) end)
+    createToggle(gunTab, "Auto Reload", Settings.AutoReloadEnabled, function(v) getgenv().SetAutoReloadEnabled(v) end)
+    createToggle(gunTab, "Weapon Color", false, function(v) getgenv().SetWeaponColorEnabled(v) end)
+    createSlider(gunTab, "Weapon Transparency", 0, 1, 0, function(v) getgenv().SetWeaponTransparency(v) end)
+    createDropdown(gunTab, "Weapon Material", {"Default","ForceField","Neon","SmoothPlastic","Glass","Metal","Wood"}, "Default", function(v) getgenv().SetWeaponMaterial(v) end)
+
+    -- Player
+    createToggle(playerTab, "Noclip", Settings.NoclipEnabled, function(v) getgenv().SetNoclipEnabled(v) end)
+    createToggle(playerTab, "Infinite Jump", Settings.InfiniteJumpEnabled, function(v) getgenv().SetInfiniteJumpEnabled(v) end)
+    createToggle(playerTab, "Infinite Stamina", Settings.InfiniteStamina, function(v) Settings.InfiniteStamina = v end)
+    createToggle(playerTab, "Anti Sit", Settings.AntiSitEnabled, function(v) getgenv().SetAntiSitEnabled(v) end)
+    createToggle(playerTab, "Anti Tase", false, function(v) setAntiTaseEnabled(v) end)
+    createToggle(playerTab, "Invisible (FE)", Settings.InvisibleEnabled, function(v) getgenv().SetInvisibleEnabled(v) end)
+    createToggle(playerTab, "Anti Invisible", Settings.AntiInvisibleEnabled, function(v) getgenv().SetAntiInvisibleEnabled(v) end)
+    createToggle(playerTab, "Headless", false, function(v) getgenv().SetHeadlessEnabled(v) end)
+    createToggle(playerTab, "Korblox", false, function(v) getgenv().SetKorbloxEnabled(v) end)
+
+    -- World
+    createToggle(worldTab, "Hitbox Expander", Settings.HitboxExpanderEnabled, function(v) Settings.HitboxExpanderEnabled = v end)
+    createSlider(worldTab, "Hitbox Size", 1, 20, Settings.HitboxSize, function(v) Settings.HitboxSize = v end)
+    createSlider(worldTab, "Hitbox Transparency", 0, 1, Settings.HitboxTransparency, function(v) Settings.HitboxTransparency = v end)
+    createToggle(worldTab, "Hitbox Team Check", Settings.HitboxTeamCheck, function(v) Settings.HitboxTeamCheck = v end)
+    createToggle(worldTab, "Kill Logs", Settings.KillLogsEnabled, function(v) getgenv().SetKillLogsEnabled(v) end)
+    createToggle(worldTab, "Hit Logs", Settings.HitLogsEnabled, function(v) getgenv().SetHitLogsEnabled(v) end)
+
+    -- Misc
+    createButton(miscTab, "Get Weapons", function() pcall(function() getgenv().GetWeapons() end) end)
+    createToggle(miscTab, "Auto Get Weapons", Settings.AutoGetWeapons, function(v) Settings.AutoGetWeapons = v end)
+    createButton(miscTab, "Flip Vehicle", function() pcall(function() getgenv().FlipVehicle() end) end)
+    createButton(miscTab, "Hide/Show Menu (RightShift)", function()
+        gui.Enabled = not gui.Enabled
+    end)
+
+    selectTab("Aim")
+
+    -- Toggle key
+    UserInputService.InputBegan:Connect(function(input, gp)
+        if gp then return end
+        if input.KeyCode == Enum.KeyCode.RightShift or input.KeyCode == Enum.KeyCode.Insert then
+            gui.Enabled = not gui.Enabled
+        end
+    end)
+
+    -- Simple notification helper compatible with old calls
+    if not Library then
+        Library = {}
     end
-})
-VisualExtras:AddToggle("KillEffectEnabled", {
-    Text = "Kill Effect",
-    Default = Settings.KillEffectEnabled,
-    Callback = function(v) getgenv().SetKillEffectEnabled(v) end
-})
-VisualExtras:AddLabel("Kill Effect Color"):AddColorPicker("KillEffectColor", {
-    Default = Settings.KillEffectColor,
-    Title = "Kill Effect Color",
-    Callback = function(v) getgenv().SetKillEffectColor(v) end
-})
-VisualExtras:AddSlider("KillEffectFadeDuration", {
-    Text = "Kill Effect Fade",
-    Default = Settings.KillEffectFadeDuration,
-    Min = 0.1, Max = 2, Rounding = 2,
-    Callback = function(v) getgenv().SetKillEffectFadeDuration(v) end
-})
+    if type(Library) ~= "table" then Library = {} end
+    function Library:Notify(arg1, arg2)
+        local msg = ""
+        if type(arg1) == "table" then
+            msg = tostring(arg1.Description or arg1.Title or "")
+        else
+            msg = tostring(arg1 or "")
+        end
+        pcall(function()
+            game:GetService("StarterGui"):SetCore("SendNotification", {
+                Title = "Kayen Hub",
+                Text = msg,
+                Duration = tonumber(arg2) or 3,
+            })
+        end)
+    end
 
--- GUN MODS
-local GunBox = Tabs.GunMods:AddLeftGroupbox("Gun Mods")
-GunBox:AddToggle("GunModEnabled", {
-    Text = "Enable Gun Mods",
-    Default = Settings.GunModEnabled,
-    Callback = function(v) getgenv().SetGunModEnabled(v) end
-})
-GunBox:AddToggle("AutoFire", {
-    Text = "Auto Fire",
-    Default = Settings.AutoFire,
-    Callback = function(v) getgenv().SetGunModAutoFire(v) end
-})
-GunBox:AddToggle("FastFirerateEnabled", {
-    Text = "Fast Fire Rate",
-    Default = Settings.FastFirerateEnabled,
-    Callback = function(v) getgenv().SetGunModFastFirerate(v) end
-})
-GunBox:AddSlider("FireRateValue", {
-    Text = "Fire Rate Value",
-    Default = Settings.FireRateValue,
-    Min = 0.01, Max = 0.5, Rounding = 2,
-    Callback = function(v) getgenv().SetGunModFireRate(v) end
-})
-GunBox:AddToggle("AutoReloadEnabled", {
-    Text = "Auto Reload",
-    Default = Settings.AutoReloadEnabled,
-    Callback = function(v) getgenv().SetAutoReloadEnabled(v) end
-})
-
-local GunVisual = Tabs.GunMods:AddRightGroupbox("Weapon Visuals")
-GunVisual:AddToggle("WeaponColorEnabled", {
-    Text = "Weapon Color",
-    Default = false,
-    Callback = function(v) getgenv().SetWeaponColorEnabled(v) end
-})
-GunVisual:AddLabel("Weapon Color"):AddColorPicker("WeaponColorRGB", {
-    Default = Color3.fromRGB(255,255,255),
-    Title = "Weapon Color",
-    Callback = function(v) getgenv().SetWeaponColorRGB(v) end
-})
-GunVisual:AddSlider("WeaponTransparency", {
-    Text = "Weapon Transparency",
-    Default = 0,
-    Min = 0, Max = 1, Rounding = 2,
-    Callback = function(v) getgenv().SetWeaponTransparency(v) end
-})
-GunVisual:AddDropdown("WeaponMaterial", {
-    Text = "Weapon Material",
-    Values = {"Default","ForceField","Neon","SmoothPlastic","Glass","Metal","Wood"},
-    Default = "Default",
-    Callback = function(v) getgenv().SetWeaponMaterial(v) end
-})
-
--- PLAYER
-local PlayerBox = Tabs.Player:AddLeftGroupbox("Local Player")
-PlayerBox:AddToggle("NoclipEnabled", {
-    Text = "Noclip",
-    Default = Settings.NoclipEnabled,
-    Callback = function(v) getgenv().SetNoclipEnabled(v) end
-})
-PlayerBox:AddToggle("InfiniteJumpEnabled", {
-    Text = "Infinite Jump",
-    Default = Settings.InfiniteJumpEnabled,
-    Callback = function(v) getgenv().SetInfiniteJumpEnabled(v) end
-})
-PlayerBox:AddToggle("InfiniteStamina", {
-    Text = "Infinite Stamina",
-    Default = Settings.InfiniteStamina,
-    Callback = function(v) Settings.InfiniteStamina = v end
-})
-PlayerBox:AddToggle("AntiSitEnabled", {
-    Text = "Anti Sit",
-    Default = Settings.AntiSitEnabled,
-    Callback = function(v) getgenv().SetAntiSitEnabled(v) end
-})
-PlayerBox:AddToggle("AntiTaseEnabled", {
-    Text = "Anti Tase",
-    Default = false,
-    Callback = function(v) setAntiTaseEnabled(v) end
-})
-
-local PlayerBox2 = Tabs.Player:AddRightGroupbox("Character")
-PlayerBox2:AddToggle("InvisibleEnabled", {
-    Text = "Invisible (FE)",
-    Default = Settings.InvisibleEnabled,
-    Callback = function(v) getgenv().SetInvisibleEnabled(v) end
-})
-PlayerBox2:AddToggle("AntiInvisibleEnabled", {
-    Text = "Anti Invisible",
-    Default = Settings.AntiInvisibleEnabled,
-    Callback = function(v) getgenv().SetAntiInvisibleEnabled(v) end
-})
-PlayerBox2:AddToggle("HeadlessEnabled", {
-    Text = "Headless",
-    Default = false,
-    Callback = function(v) getgenv().SetHeadlessEnabled(v) end
-})
-PlayerBox2:AddToggle("KorbloxEnabled", {
-    Text = "Korblox",
-    Default = false,
-    Callback = function(v) getgenv().SetKorbloxEnabled(v) end
-})
-
--- WORLD
-local WorldBox = Tabs.World:AddLeftGroupbox("Hitbox / Targets")
-WorldBox:AddToggle("HitboxExpanderEnabled", {
-    Text = "Hitbox Expander",
-    Default = Settings.HitboxExpanderEnabled,
-    Callback = function(v) Settings.HitboxExpanderEnabled = v end
-})
-WorldBox:AddSlider("HitboxSize", {
-    Text = "Hitbox Size",
-    Default = Settings.HitboxSize,
-    Min = 1, Max = 20, Rounding = 0,
-    Callback = function(v) Settings.HitboxSize = v end
-})
-WorldBox:AddSlider("HitboxTransparency", {
-    Text = "Hitbox Transparency",
-    Default = Settings.HitboxTransparency,
-    Min = 0, Max = 1, Rounding = 2,
-    Callback = function(v) Settings.HitboxTransparency = v end
-})
-WorldBox:AddToggle("HitboxTeamCheck", {
-    Text = "Hitbox Team Check",
-    Default = Settings.HitboxTeamCheck,
-    Callback = function(v) Settings.HitboxTeamCheck = v end
-})
-
-local WorldBox2 = Tabs.World:AddRightGroupbox("Logs")
-WorldBox2:AddToggle("KillLogsEnabled", {
-    Text = "Kill Logs",
-    Default = Settings.KillLogsEnabled,
-    Callback = function(v) getgenv().SetKillLogsEnabled(v) end
-})
-WorldBox2:AddToggle("HitLogsEnabled", {
-    Text = "Hit Logs",
-    Default = Settings.HitLogsEnabled,
-    Callback = function(v) getgenv().SetHitLogsEnabled(v) end
-})
-
--- MISC
-local MiscBox = Tabs.Misc:AddLeftGroupbox("Utilities")
-MiscBox:AddButton("Get Weapons", function()
-    pcall(function() getgenv().GetWeapons() end)
-end)
-MiscBox:AddToggle("AutoGetWeapons", {
-    Text = "Auto Get Weapons",
-    Default = Settings.AutoGetWeapons,
-    Callback = function(v) Settings.AutoGetWeapons = v end
-})
-MiscBox:AddButton("Flip Vehicle", function()
-    pcall(function() getgenv().FlipVehicle() end)
-end)
-
-local FeedbackBox = Tabs.Misc:AddRightGroupbox("Feedback")
-FeedbackBox:AddInput("FeedbackText", {
-    Default = "",
-    Numeric = false,
-    Finished = false,
-    Text = "Feedback",
-    Placeholder = "Write feedback here...",
-})
-FeedbackBox:AddButton("Send Feedback", function()
-    local txt = Options.FeedbackText and Options.FeedbackText.Value or ""
-    pcall(function() getgenv().SendFeedback(txt) end)
-end)
-
--- UI SETTINGS
-Library:SetWatermark("Kayen Hub | Prison Life")
-Library:OnUnload(function()
-    pcall(function() screenGui:Destroy() end)
-end)
-
-local MenuGroup = Tabs.UISettings:AddLeftGroupbox("Menu")
-MenuGroup:AddButton("Unload", function() Library:Unload() end)
-MenuGroup:AddLabel("Menu bind"):AddKeyPicker("MenuKeybind", { Default = "End", NoUI = true, Text = "Menu keybind" })
-Library.ToggleKeybind = Options.MenuKeybind
-
-ThemeManager:SetLibrary(Library)
-SaveManager:SetLibrary(Library)
-SaveManager:IgnoreThemeSettings()
-SaveManager:SetIgnoreIndexes({ "MenuKeybind" })
-ThemeManager:SetFolder("KayenHub")
-SaveManager:SetFolder("KayenHub/prisonlife")
-SaveManager:BuildConfigSection(Tabs.UISettings)
-ThemeManager:ApplyToTab(Tabs.UISettings)
-
-SaveManager:LoadAutoloadConfig()
-
-Library:Notify("Kayen Hub loaded. UI ready.", 4)
-end)
-
-if not uiOk then
-    warn("[KayenHub] UI build error: " .. tostring(uiErr))
-    pcall(function() Library:Notify("UI build error: " .. tostring(uiErr), 10) end)
+    print("[KayenHub] UI loaded")
 end
 
+local okUI, errUI = pcall(buildUI)
+if not okUI then
+    warn("[KayenHub] UI failed: " .. tostring(errUI))
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "Kayen Hub",
+            Text = "UI failed: " .. tostring(errUI),
+            Duration = 8,
+        })
+    end)
+end
 local function getDeviceType()
     local device = "PC"
     if UserInputService.TouchEnabled then
