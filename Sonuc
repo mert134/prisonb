@@ -316,8 +316,12 @@ local UI = (function()
             local subtitle = text(page, "VALKYRIE  /  PRISON LIFE", 11, colors.muted)
             subtitle.Position, subtitle.Size = UDim2.fromOffset(18, 39), UDim2.new(1, -36, 0, 17)
             local columns, layouts = {}, {}
+            -- AbsoluteContentSize is in screen pixels; offsets below use unscaled UI units.
+            local function logicalHeight(layout)
+                return math.ceil(layout.AbsoluteContentSize.Y / math.max(scale.Scale, 0.001) - 0.000001)
+            end
             local function updateCanvas()
-                local left, right = layouts[1].AbsoluteContentSize.Y, layouts[2].AbsoluteContentSize.Y
+                local left, right = logicalHeight(layouts[1]), logicalHeight(layouts[2])
                 columns[1].Size = UDim2.new(0.5, -21, 0, left)
                 columns[2].Size = UDim2.new(0.5, -21, 0, right)
                 page.CanvasSize = UDim2.fromOffset(0, math.max(left, right) + 82)
@@ -344,10 +348,11 @@ local UI = (function()
                 pad.PaddingTop, pad.PaddingBottom, pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 5), UDim.new(0, 7), UDim.new(0, 8), UDim.new(0, 8)
                 local groupTitle = text(group, "  " .. tostring(titleText), 12, colors.silver)
                 groupTitle.LayoutOrder, groupTitle.Size = 0, UDim2.new(1, 0, 0, 24)
+                groupTitle.AutomaticSize, groupTitle.TextWrapped, groupTitle.TextTruncate = Enum.AutomaticSize.Y, true, Enum.TextTruncate.None
                 local accent = make("Frame", { BackgroundColor3 = colors.accent, BorderSizePixel = 0, Size = UDim2.new(0, 2, 1, -8), Position = UDim2.fromOffset(0, 4) }, groupTitle)
                 local thisGroup = group
                 local function resizeGroup()
-                    thisGroup.Size = UDim2.new(1, 0, 0, layout.AbsoluteContentSize.Y + 12)
+                    thisGroup.Size = UDim2.new(1, 0, 0, logicalHeight(layout) + 12)
                 end
                 layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(resizeGroup)
                 return group
@@ -359,17 +364,40 @@ local UI = (function()
                 instance.Size = UDim2.new(1, 0, 0, height)
                 return instance
             end
-            local function describe(frame, config, width)
-                if not config.Desc or config.Desc == "" then return end
-                local description = text(frame, config.Desc, 10, colors.muted)
-                description.Position, description.Size = UDim2.fromOffset(4, 26), UDim2.new(width or 0.58, -6, 0, 12)
+            local function textStack(parent, config, width, centered)
+                local stack = make("Frame", {
+                    Name = "TextStack", BackgroundTransparency = 1, BorderSizePixel = 0,
+                    Position = UDim2.fromOffset(4, 4), Size = UDim2.new(width, -8, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                }, parent)
+                local layout = make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }, stack)
+                local label = text(stack, (config.Parent and "  " or "") .. tostring(config.Title or ""), 13)
+                label.Name, label.LayoutOrder = "Title", 1
+                label.Size, label.AutomaticSize = UDim2.new(1, 0, 0, 0), Enum.AutomaticSize.Y
+                label.TextWrapped, label.TextTruncate, label.TextYAlignment = true, Enum.TextTruncate.None, Enum.TextYAlignment.Top
+                if centered then label.TextXAlignment = Enum.TextXAlignment.Center end
+                if config.Desc and config.Desc ~= "" then
+                    local description = text(stack, config.Desc, 10, colors.muted)
+                    description.Name, description.LayoutOrder = "Description", 2
+                    description.Size, description.AutomaticSize = UDim2.new(1, 0, 0, 0), Enum.AutomaticSize.Y
+                    description.TextWrapped, description.TextTruncate, description.TextYAlignment = true, Enum.TextTruncate.None, Enum.TextYAlignment.Top
+                    if centered then description.TextXAlignment = Enum.TextXAlignment.Center end
+                end
+                return label, layout
             end
-            local function row(config, height)
-                local frame = nextItem(make("Frame", { BackgroundTransparency = 1, BorderSizePixel = 0 }, currentGroup()), height)
-                local label = text(frame, (config.Parent and "  " or "") .. tostring(config.Title or ""), 13)
-                label.TextWrapped, label.TextTruncate = true, Enum.TextTruncate.None
-                label.Position, label.Size = UDim2.fromOffset(4, 0), UDim2.new(0.65, -4, 0, 25)
-                describe(frame, config)
+            local function fitRow(frame, layout, minimum, extra, otherHeight)
+                local function resize()
+                    local needed = logicalHeight(layout) + extra
+                    if otherHeight then needed = math.max(needed, otherHeight() + 8) end
+                    frame.Size = UDim2.new(1, 0, 0, math.max(minimum, needed))
+                end
+                layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(resize)
+                return resize
+            end
+            local function row(config, minimum, extra, width)
+                local frame = nextItem(make("Frame", { BackgroundTransparency = 1, BorderSizePixel = 0 }, currentGroup()), minimum)
+                local label, layout = textStack(frame, config, width or 0.65, false)
+                fitRow(frame, layout, minimum, extra or 8)()
                 return frame, label
             end
             function tab:Select() show(page) end
@@ -379,12 +407,9 @@ local UI = (function()
             function tab:Button(config)
                 config = config or {}
                 local b = nextItem(button(currentGroup(), ""), 42)
-                local label = text(b, config.Title or "Button", 15)
-                label.Position, label.Size, label.TextXAlignment = UDim2.fromOffset(6, 2), UDim2.new(1, -12, 0, 21), Enum.TextXAlignment.Center
-                if config.Desc and config.Desc ~= "" then
-                    local description = text(b, config.Desc, 10, colors.muted)
-                    description.Position, description.Size, description.TextXAlignment = UDim2.fromOffset(6, 22), UDim2.new(1, -12, 0, 15), Enum.TextXAlignment.Center
-                end
+                local label, layout = textStack(b, config, 1, true)
+                local resize = fitRow(b, layout, 42, 8)
+                resize()
                 b.Activated:Connect(function() callback(config) end)
                 return { SetText = function(_, value) label.Text = tostring(value) end }
             end
@@ -392,7 +417,7 @@ local UI = (function()
                 config = config or {}
                 local frame = row(config, 44)
                 local switch = button(frame, "")
-                switch.AnchorPoint, switch.Position, switch.Size = Vector2.new(1, 0.5), UDim2.new(1, -3, 0, 22), UDim2.fromOffset(46, 24)
+                switch.AnchorPoint, switch.Position, switch.Size = Vector2.new(1, 0.5), UDim2.new(1, -3, 0.5, 0), UDim2.fromOffset(46, 24)
                 local dot = make("Frame", { BackgroundColor3 = colors.silver, BorderSizePixel = 0, Size = UDim2.fromOffset(18, 18), Position = UDim2.fromOffset(3, 3) }, switch)
                 round(dot, 5)
                 local value = config.Value == true
@@ -416,7 +441,7 @@ local UI = (function()
                 if max < min then min, max = max, min end
                 local step = tonumber(config.Step or spec.Step)
                 if not step or step <= 0 then step = (max - min <= 2 and 0.01) or (max - min <= 10 and 0.1) or 1 end
-                local frame = row(config, 68)
+                local frame = row(config, 68, 28)
                 local box = make("TextBox", {
                     AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -3, 0, 3), Size = UDim2.fromOffset(68, 27),
                     BackgroundColor3 = colors.recess, BorderSizePixel = 0, Font = Enum.Font.Code, TextSize = 14,
@@ -424,7 +449,7 @@ local UI = (function()
                 }, frame)
                 round(box, 5); outline(box)
                 local bar = button(frame, "")
-                bar.Position, bar.Size = UDim2.fromOffset(5, 48), UDim2.new(1, -10, 0, 13)
+                bar.Position, bar.Size = UDim2.new(0, 5, 1, -20), UDim2.new(1, -10, 0, 13)
                 bar.BackgroundColor3 = colors.recess
                 local fill = make("Frame", { BackgroundColor3 = colors.accent, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1) }, bar)
                 round(fill, 6)
@@ -461,12 +486,16 @@ local UI = (function()
                 local outer = nextItem(make("Frame", { BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.Y }, currentGroup()), 0)
                 make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, outer)
                 local header = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 44), LayoutOrder = 1 }, outer)
-                local label = text(header, (config.Parent and "  " or "") .. tostring(config.Title or ""), 13)
-                label.TextWrapped, label.TextTruncate = true, Enum.TextTruncate.None
-                label.Position, label.Size = UDim2.fromOffset(4, 0), UDim2.new(0.49, -4, 0, 25)
-                describe(header, config, 0.49)
+                local label, headerLayout = textStack(header, config, 0.49, false)
                 local choice = button(header, "")
                 choice.AnchorPoint, choice.Position, choice.Size = Vector2.new(1, 0.5), UDim2.new(1, -3, 0.5, 0), UDim2.new(0.49, 0, 0, 28)
+                choice.TextSize, choice.TextWrapped, choice.TextTruncate = 12, true, Enum.TextTruncate.None
+                choice.AutomaticSize = Enum.AutomaticSize.Y
+                local resizeHeader = fitRow(header, headerLayout, 44, 8, function()
+                    return math.ceil(choice.AbsoluteSize.Y / math.max(scale.Scale, 0.001))
+                end)
+                choice:GetPropertyChangedSignal("AbsoluteSize"):Connect(resizeHeader)
+                resizeHeader()
                 local list = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false, LayoutOrder = 2 }, outer)
                 make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, list)
                 local values, value = {}, config.Value
@@ -480,6 +509,8 @@ local UI = (function()
                     for index, item in ipairs(values) do
                         local option = button(list, tostring(item))
                         option.LayoutOrder, option.Size = index, UDim2.new(1, 0, 0, 28)
+                        option.TextSize, option.TextWrapped, option.TextTruncate = 12, true, Enum.TextTruncate.None
+                        option.AutomaticSize = Enum.AutomaticSize.Y
                         option.Activated:Connect(function() list.Visible = false; control:Set(item) end)
                     end
                 end
@@ -490,9 +521,9 @@ local UI = (function()
             end
             function tab:Input(config)
                 config = config or {}
-                local frame = row(config, 44)
+                local frame = row(config, 44, 8, 0.49)
                 local box = make("TextBox", {
-                    AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -3, 0, 22), Size = UDim2.new(0.48, 0, 0, 28),
+                    AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -3, 0.5, 0), Size = UDim2.new(0.48, 0, 0, 28),
                     BackgroundColor3 = colors.recess, BorderSizePixel = 0, Font = Enum.Font.Code,
                     TextSize = 14, TextColor3 = colors.text, PlaceholderColor3 = colors.muted,
                     PlaceholderText = tostring(config.Placeholder or ""), ClearTextOnFocus = false,
