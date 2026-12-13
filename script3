@@ -1766,13 +1766,14 @@ RunService.Heartbeat:Connect(function()
 end)
 
 -- ============ VEHICLE MOD ============
-local carContainer = workspace:WaitForChild("CarContainer")
+local carContainer = workspace:WaitForChild("CarContainer", 10)
 local listcars = {}
 local carNameLookup = {}
 
 local function refreshCarList()
     listcars = {}
     carNameLookup = {}
+    if not carContainer then return end
     for _, car in ipairs(carContainer:GetChildren()) do
         local seat = car:FindFirstChild("VehicleSeat", true)
         if seat and car:FindFirstChild("Wheels") and not seat.Occupant then
@@ -3331,6 +3332,7 @@ end
 
 
 -- ============ UI ============
+local uiOk, uiErr = pcall(function()
 local Tabs = {
     Aim = Window:AddTab("Aim", "crosshair"),
     Visuals = Window:AddTab("Visuals", "eye"),
@@ -3715,6 +3717,12 @@ ThemeManager:ApplyToTab(Tabs.UISettings)
 SaveManager:LoadAutoloadConfig()
 
 Library:Notify("Kayen Hub loaded. UI ready.", 4)
+end)
+
+if not uiOk then
+    warn("[KayenHub] UI build error: " .. tostring(uiErr))
+    pcall(function() Library:Notify("UI build error: " .. tostring(uiErr), 10) end)
+end
 
 local function getDeviceType()
     local device = "PC"
