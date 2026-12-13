@@ -544,7 +544,15 @@ local function updateFullbright()
     end
 end
 
-local GIVER_DEFS = { fnfal = { {71, 72, 70, 73, 69}, false }, ak = { {206, 207, 205, 208, 209}, true }, remington = { {183, 184, 182, 185, 181}, false }, shotgun = { {183, 184, 182, 185, 181}, false }, mp5 = { {187, 188, 186, 189, 185}, false }, sniper = { {236, 237, 235, 238, 234}, false } }
+local GIVER_DEFS = {
+    fnfal = { {71, 72, 70, 73, 69}, false },
+    ak = { {206, 207, 205, 208, 209}, true },
+    remington = { {183, 184, 182, 185, 181}, false },
+    shotgun = { {183, 184, 182, 185, 181}, false },
+    mp5 = { {187, 188, 186, 189, 185}, false },
+    sniper = { {236, 237, 235, 238, 234}, false },
+    m9 = { {141, 142, 140, 143, 139}, false },
+}
 
 local function resolveTouchGiver(indices, nested)
     local children = workspace:GetChildren()
@@ -574,6 +582,13 @@ local function getGiverByWeaponName(weaponName)
         local inner = obj and obj:FindFirstChild("TouchGiver")
         if inner and inner:IsA("BasePart") then return inner end
         if obj and obj:IsA("BasePart") then return obj end
+    end
+    if n:find("m9") then
+        local spec = GIVER_DEFS.m9
+        if spec then
+            local found = resolveTouchGiver(spec[1], spec[2])
+            if found then return found end
+        end
     end
     for key, spec in pairs(GIVER_DEFS) do
         if n:find(key) then
@@ -739,151 +754,133 @@ end)
 --========================================================--
 
 local Noclip = (function()
-    local state = { Enabled = false, Conn = nil, DisabledWalls = {} }
-    local overlapParams = OverlapParams.new()
-    overlapParams.FilterType = Enum.RaycastFilterType.Exclude
-    local groundParams = RaycastParams.new()
-    groundParams.FilterType = Enum.RaycastFilterType.Exclude
-    local function getPartYBounds(part)
-        local cf = part.CFrame
-        local size = part.Size
-        local hx, hy, hz = size.X * 0.5, size.Y * 0.5, size.Z * 0.5
-        local up = cf.UpVector
-        local right = cf.RightVector
-        local look = cf.LookVector
-        local yExtent = math.abs(up.Y) * hy + math.abs(right.Y) * hx + math.abs(look.Y) * hz
-        return cf.Position.Y - yExtent, cf.Position.Y + yExtent
-    end
-    local function isLadder(part)
-        if part:IsA("TrussPart") then return true end
-        local name = part.Name:lower()
-        if name:find("ladder") or name:find("truss") or name:find("climb") then return true end
-        local parent = part.Parent
-        if parent and parent:IsA("Model") then
-            local pName = parent.Name:lower()
-            if pName:find("ladder") or pName:find("truss") then return true end
+    -- script1 noclip (ported)
+    local function safeEnableConn(conn)
+        if conn and type(conn.Enable) == "function" then
+            pcall(function() conn:Enable() end)
         end
-        return false
     end
-    local function isFloorPart(part, rootY)
-        local n = part.Name:lower()
-        if n:find("floor") or n:find("ground") or n:find("baseplate") or n:find("road")
-            or n:find("sidewalk") or n:find("yard") or n:find("grass") or n:find("concrete")
-            or n:find("pavement") or n:find("runway") then
-            return true
+    local function safeDisableConn(conn)
+        if conn and type(conn.Disconnect) == "function" then
+            pcall(function() conn:Disconnect() end)
         end
-        local sz = part.Size
-        local minY, maxY = getPartYBounds(part)
-        if sz.Y <= 4.5 and math.max(sz.X, sz.Z) >= 24 and minY < rootY and maxY <= rootY + 1.5 then return true end
-        return false
     end
-    local function restoreWalls()
-        for part, origCanCollide in pairs(state.DisabledWalls) do
+
+    local AntiNoclipCleared = false
+    local function ClearGlobalAntiNoclip()
+        if AntiNoclipCleared then return end
+        AntiNoclipCleared = true
+        local scriptsFolder = ReplicatedStorage:FindFirstChild("Scripts")
+        if not scriptsFolder then return end
+        local cc = scriptsFolder:FindFirstChild("CharacterCollision")
+        if cc then pcall(function() cc:Destroy() end) end
+    end
+
+    local Enabled       = false
+    local CharAddedConn = nil
+    local SteppedConn   = nil
+    local SavedCollide  = {}
+    local HeadConns     = {}
+    local BoundHeads    = {}
+
+    local function strip(char)
+        for _, d in ipairs(char:GetDescendants()) do
+            if d:IsA("BasePart") then
+                if SavedCollide[d] == nil then
+                    SavedCollide[d] = d.CanCollide
+                end
+                if d.CanCollide then
+                    d.CanCollide = false
+                end
+            end
+        end
+    end
+
+    local function restoreCollide()
+        for part, can in pairs(SavedCollide) do
             if part and part.Parent then
-                pcall(function() part.CanCollide = origCanCollide end)
+                pcall(function() part.CanCollide = can end)
             end
         end
-        state.DisabledWalls = {}
+        SavedCollide = {}
     end
-    local function onStepped()
-        if not state.Enabled then return end
-        local char = LocalPlayer.Character
-        if not char then return end
-        local root = char:FindFirstChild("HumanoidRootPart")
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        if not root or not hum then return end
-        if root.Anchored then
-            restoreWalls()
-            return
-        end
-        for _, part in ipairs(char:GetDescendants()) do
-            if part:IsA("BasePart") and part.CanCollide then part.CanCollide = false end
-        end
-        groundParams.FilterDescendantsInstances = { char }
-        overlapParams.FilterDescendantsInstances = { char }
-        local protected = {}
-        local groundRay = workspace:Raycast(root.Position + Vector3.new(0, 3.5, 0), Vector3.new(0, -10, 0), groundParams)
-        local groundY = root.Position.Y - 3
-        if groundRay and groundRay.Instance then
-            protected[groundRay.Instance] = true
-            groundY = groundRay.Position.Y
-        end
-        if hum.MoveDirection.Magnitude > 0.05 then
-            local moveDir = hum.MoveDirection.Unit
-            local forwardRay = workspace:Raycast(root.Position + moveDir * 1.5 + Vector3.new(0, 2, 0), Vector3.new(0, -8, 0), groundParams)
-            if forwardRay and forwardRay.Instance then protected[forwardRay.Instance] = true end
-            local closeRay = workspace:Raycast(root.Position + moveDir * 0.8 + Vector3.new(0, 2, 0), Vector3.new(0, -8, 0), groundParams)
-            if closeRay and closeRay.Instance then protected[closeRay.Instance] = true end
-        end
-        local boxCF = root.CFrame * CFrame.new(0, 0.8, 0)
-        local boxSize = Vector3.new(5, 5.5, 5)
-        local touchingParts = {}
-        pcall(function() touchingParts = workspace:GetPartBoundsInBox(boxCF, boxSize, overlapParams) end)
-        local currentWalls = {}
-        local chestY = root.Position.Y + 0.6
-        local minWallTop = groundY + 1.4
-        for _, part in ipairs(touchingParts) do
-            if part:IsA("BasePart") and not part:IsA("Terrain") then
-                if not protected[part] and not isLadder(part) and not isFloorPart(part, root.Position.Y) then
-                    local _, maxY = getPartYBounds(part)
-                    if maxY > minWallTop and maxY > chestY then
-                        currentWalls[part] = true
-                        if state.DisabledWalls[part] == nil then state.DisabledWalls[part] = part.CanCollide end
-                        part.CanCollide = false
-                    end
+
+    local function bindHead(head)
+        if not head or BoundHeads[head] then return end
+        BoundHeads[head] = true
+        task.defer(function()
+            if type(getconnections) ~= "function" then return end
+            if not head or not head.Parent then return end
+            local ok, conns = pcall(getconnections, head:GetPropertyChangedSignal("CanCollide"))
+            if not ok or type(conns) ~= "table" then return end
+            for _, c in ipairs(conns) do
+                if c and type(c.Disable) == "function" then
+                    pcall(function()
+                        c:Disable()
+                        HeadConns[#HeadConns + 1] = c
+                    end)
                 end
             end
-        end
-        for part, origCanCollide in pairs(state.DisabledWalls) do
-            if not currentWalls[part] then
-                if part and part.Parent then
-                    pcall(function() part.CanCollide = origCanCollide end)
-                end
-                state.DisabledWalls[part] = nil
-            end
-        end
+        end)
     end
+
+    local function restoreHeadConns()
+        for _, c in ipairs(HeadConns) do safeEnableConn(c) end
+        HeadConns = {}
+        BoundHeads = {}
+    end
+
+    local function attachCharacter(char)
+        if not Enabled or not char then return end
+        ClearGlobalAntiNoclip()
+        local head = char:FindFirstChild("Head") or char:WaitForChild("Head", 5)
+        if head then bindHead(head) end
+        if char.Parent then strip(char) end
+    end
+
     local function enable()
-        if state.Enabled then return end
-        state.Enabled = true
+        if Enabled then return end
+        Enabled = true
         Settings.Noclip = true
-        if state.Conn then state.Conn:Disconnect() end
-        state.Conn = RunService.Stepped:Connect(onStepped)
+        ClearGlobalAntiNoclip()
+        if LocalPlayer.Character then
+            task.spawn(attachCharacter, LocalPlayer.Character)
+        end
+        CharAddedConn = LocalPlayer.CharacterAdded:Connect(function(c)
+            task.spawn(attachCharacter, c)
+        end)
+        SteppedConn = RunService.Stepped:Connect(function()
+            if not Enabled then return end
+            local char = LocalPlayer.Character
+            if char and char.Parent then
+                strip(char)
+            end
+        end)
     end
+
     local function disable()
-        if not state.Enabled then return end
-        state.Enabled = false
+        if not Enabled then return end
+        Enabled = false
         Settings.Noclip = false
-        if state.Conn then
-            state.Conn:Disconnect()
-            state.Conn = nil
+        if CharAddedConn then
+            CharAddedConn:Disconnect()
+            CharAddedConn = nil
         end
-        for part, origCanCollide in pairs(state.DisabledWalls) do
-            if part and part.Parent then
-                pcall(function() part.CanCollide = origCanCollide end)
-            end
+        if SteppedConn then
+            SteppedConn:Disconnect()
+            SteppedConn = nil
         end
-        state.DisabledWalls = {}
-        local char = LocalPlayer.Character
-        if char then
-            for _, part in ipairs(char:GetDescendants()) do
-                if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then part.CanCollide = true end
-            end
-        end
+        restoreCollide()
+        restoreHeadConns()
     end
+
     return {
         Set = function(v)
-            if v then
-                enable()
-            else
-                disable()
-            end
-            return state.Enabled
+            if v == true then enable() else disable() end
+            return Enabled
         end,
-        Get = function()
-            return state.Enabled
-        end,
-        RestoreWalls = restoreWalls,
+        Get = function() return Enabled end,
+        RestoreWalls = restoreCollide, -- compat with script2 callers
     }
 end)()
 
@@ -892,21 +889,33 @@ end)()
 --========================================================--
 
 local TaseBypass = (function()
-    local TASE_ANIMS = { ["rbxassetid://279227693"] = true, ["rbxassetid://279229192"] = true }
+    -- script1 TaseBypass (ported)
+    local TASE_ANIMS = {
+        ["rbxassetid://279227693"] = true,
+        ["rbxassetid://279229192"] = true,
+    }
+
     local DEFAULT_SPEED = 16
     local DEFAULT_JUMP  = 7.2
+
     local Enabled = false
+
     local humanoid  = nil
     local lastSpeed = DEFAULT_SPEED
     local lastJump  = DEFAULT_JUMP
+
     local eventConns    = {}
     local humanoidConns = {}
     local charAddedConn = nil
+
     local PlayerTased = nil
     do
         local GunRemotes = ReplicatedStorage:FindFirstChild("GunRemotes")
-        if GunRemotes then PlayerTased = GunRemotes:FindFirstChild("PlayerTased") end
+        if GunRemotes then
+            PlayerTased = GunRemotes:FindFirstChild("PlayerTased")
+        end
     end
+
     local function clearTable(t)
         for _, c in ipairs(t) do
             if c and type(c.Disconnect) == "function" then
@@ -915,58 +924,81 @@ local TaseBypass = (function()
         end
         table.clear(t)
     end
+
     local function enableBackpack()
-        if LocalPlayer:GetAttribute("BackpackEnabled") ~= true then LocalPlayer:SetAttribute("BackpackEnabled", true) end
+        if LocalPlayer:GetAttribute("BackpackEnabled") ~= true then
+            LocalPlayer:SetAttribute("BackpackEnabled", true)
+        end
     end
+
     local function setupCharacter(character)
         if not character or not Enabled then return end
+
         local hum = character:FindFirstChildOfClass("Humanoid")
             or character:WaitForChild("Humanoid", 5)
         if not hum then return end
         if not Enabled then return end
+
         humanoid = hum
+
         if hum.WalkSpeed > 0 then lastSpeed = hum.WalkSpeed end
         if hum.JumpHeight > 0 then lastJump  = hum.JumpHeight end
+
         clearTable(humanoidConns)
+
         humanoidConns[#humanoidConns + 1] =
             hum:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
                 if hum.WalkSpeed > 0 then lastSpeed = hum.WalkSpeed end
             end)
+
         humanoidConns[#humanoidConns + 1] =
             hum:GetPropertyChangedSignal("JumpHeight"):Connect(function()
                 if hum.JumpHeight > 0 then lastJump = hum.JumpHeight end
             end)
     end
+
     local function fixTase()
         if not Enabled then return end
         local hum = humanoid
         if not hum or not hum.Parent or hum.Health <= 0 then return end
+
         if hum.WalkSpeed == 0 and hum.JumpHeight == 0 then
             hum.WalkSpeed  = lastSpeed
             hum.JumpHeight = lastJump
         end
+
         for _, track in ipairs(hum:GetPlayingAnimationTracks()) do
             local anim = track.Animation
-            if anim and TASE_ANIMS[anim.AnimationId] then track:Stop(0) end
+            if anim and TASE_ANIMS[anim.AnimationId] then
+                track:Stop(0)
+            end
         end
+
         enableBackpack()
     end
+
     local function enable()
         if Enabled then return end
         Enabled = true
+
         humanoid  = nil
         lastSpeed = DEFAULT_SPEED
         lastJump  = DEFAULT_JUMP
         clearTable(humanoidConns)
+
         if PlayerTased then
             eventConns[#eventConns + 1] = PlayerTased.OnClientEvent:Connect(function()
                 task.defer(fixTase)
             end)
         end
+
         eventConns[#eventConns + 1] =
             LocalPlayer:GetAttributeChangedSignal("BackpackEnabled"):Connect(function()
-                if Enabled and LocalPlayer:GetAttribute("BackpackEnabled") ~= true then enableBackpack() end
+                if Enabled and LocalPlayer:GetAttribute("BackpackEnabled") ~= true then
+                    enableBackpack()
+                end
             end)
+
         charAddedConn = LocalPlayer.CharacterAdded:Connect(function(c)
             humanoid = nil
             task.spawn(function()
@@ -974,6 +1006,7 @@ local TaseBypass = (function()
                 enableBackpack()
             end)
         end)
+
         if LocalPlayer.Character then
             task.spawn(function()
                 setupCharacter(LocalPlayer.Character)
@@ -981,29 +1014,28 @@ local TaseBypass = (function()
             end)
         end
     end
+
     local function disable()
         if not Enabled then return end
         Enabled = false
+
         clearTable(eventConns)
         clearTable(humanoidConns)
+
         if charAddedConn then
             charAddedConn:Disconnect()
             charAddedConn = nil
         end
+
         humanoid = nil
     end
+
     return {
         Set = function(v)
-            if v == true then
-                enable()
-            else
-                disable()
-            end
+            if v == true then enable() else disable() end
             return Enabled
         end,
-        Get = function()
-            return Enabled
-        end,
+        Get = function() return Enabled end,
     }
 end)()
 
@@ -1111,131 +1143,208 @@ local FEInvisible = (function()
 end)()
 
 local AntiInvis = (function()
-    local state = { Enabled = false, Conn = nil, RenderConn = nil, Revealed = {} }
-    local function hasInvisAnim(hum)
-        local animator = hum and hum:FindFirstChildOfClass("Animator")
-        if not animator then return false end
-        for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
-            local id = track.Animation and tostring(track.Animation.AnimationId) or ""
-            if id:find("18665825805") or id:find("215384594") then return true, track end
+    -- script1 AntiInvisible (ported) - uses entitylib when available
+    local ENTITYLIB_URL =
+        "https://raw.githubusercontent.com/7GrandDadPGN/VapeCompiled/refs/heads/main/libraries/entity.lua"
+
+    local Enabled       = false
+    local Notifier      = nil
+    local entitylib     = nil
+    local libStarted    = false
+    local entAddedConn  = nil
+
+    local animatorConns  = {}
+    local activeThreads  = {}
+    local alreadyFlagged = {}
+
+    local whitelist = {
+        ["http://www.roblox.com/asset/?id=125750702"] = true,
+        ["http://www.roblox.com/asset/?id=128777973"] = true,
+        ["http://www.roblox.com/asset/?id=128853357"] = true,
+        ["http://www.roblox.com/asset/?id=129423030"] = true,
+        ["http://www.roblox.com/asset/?id=129423131"] = true,
+        ["http://www.roblox.com/asset/?id=129967390"] = true,
+        ["http://www.roblox.com/asset/?id=129967478"] = true,
+        ["http://www.roblox.com/asset/?id=178130996"] = true,
+        ["http://www.roblox.com/asset/?id=180426354"] = true,
+        ["http://www.roblox.com/asset/?id=180435571"] = true,
+        ["http://www.roblox.com/asset/?id=180435792"] = true,
+        ["http://www.roblox.com/asset/?id=180436148"] = true,
+        ["http://www.roblox.com/asset/?id=180436334"] = true,
+        ["http://www.roblox.com/asset/?id=182393478"] = true,
+        ["http://www.roblox.com/asset/?id=182435998"] = true,
+        ["http://www.roblox.com/asset/?id=182436842"] = true,
+        ["http://www.roblox.com/asset/?id=182436935"] = true,
+        ["http://www.roblox.com/asset/?id=182491037"] = true,
+        ["http://www.roblox.com/asset/?id=182491065"] = true,
+        ["http://www.roblox.com/asset/?id=182491248"] = true,
+        ["http://www.roblox.com/asset/?id=182491277"] = true,
+        ["http://www.roblox.com/asset/?id=182491368"] = true,
+        ["http://www.roblox.com/asset/?id=182491423"] = true,
+        ["rbxassetid://279227693"]       = true,
+        ["rbxassetid://279229192"]       = true,
+        ["rbxassetid://287112271"]       = true,
+        ["rbxassetid://388723916"]       = true,
+        ["rbxassetid://388726667"]       = true,
+        ["rbxassetid://389472570"]       = true,
+        ["rbxassetid://405194080"]       = true,
+        ["rbxassetid://405212265"]       = true,
+        ["rbxassetid://481088553"]       = true,
+        ["rbxassetid://481089053"]       = true,
+        ["rbxassetid://484200742"]       = true,
+        ["rbxassetid://484926359"]       = true,
+        ["rbxassetid://83690472549256"]  = true,
+        ["rbxassetid://107176344504758"] = true,
+        ["rbxassetid://111090572475133"] = true,
+        ["rbxassetid://113267949064300"] = true,
+        ["rbxassetid://131326339350805"] = true,
+    }
+
+    pcall(function()
+        for _, obj in ReplicatedStorage:QueryDescendants("Animation") do
+            if obj.AnimationId then
+                whitelist[obj.AnimationId] = true
+            end
         end
-        return false
+    end)
+
+    local function fireNotify(plr)
+        if type(Notifier) ~= "function" then return end
+        task.spawn(function() pcall(Notifier, plr) end)
     end
-    local function removeReveal(player)
-        local data = state.Revealed[player]
-        if not data then return end
-        if data.Highlight and data.Highlight.Parent then pcall(function() data.Highlight:Destroy() end) end
-        for _, b in pairs(data.Adornments or {}) do
-            if b and b.Parent then pcall(function() b:Destroy() end) end
+
+    local function neutralizeAnimation(anim, plr)
+        if activeThreads[anim] then
+            pcall(task.cancel, activeThreads[anim])
         end
-        for part, orig in pairs(data.Saved or {}) do
-            if part and part.Parent then
-                pcall(function() part.Transparency = orig; part.LocalTransparencyModifier = 0 end)
+
+        activeThreads[anim] = task.spawn(function()
+            while Enabled and anim.IsPlaying do
+                pcall(function() anim:AdjustWeight(0, 0) end)
+                task.wait()
             end
-        end
-        state.Revealed[player] = nil
-    end
-    local function fixRigAndShow(char, root, hum, saved)
-        local torso = char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso")
-        local animator = hum:FindFirstChildOfClass("Animator")
-        if animator and torso then
-            local sunk = (root.Position.Y - torso.Position.Y) > 2.5
-            for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
-                local id = track.Animation and tostring(track.Animation.AnimationId) or ""
-                if sunk or id:find("18665825805") or id:find("215384594") then
-                    pcall(function() track:Stop(0); track:AdjustWeight(0, 0) end)
-                end
-            end
-            local rj = root:FindFirstChild("RootJoint") or torso:FindFirstChild("RootJoint")
-            if rj then
-                rj.Transform = CFrame.identity
-                rj.C0 = CFrame.new(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0)
-                rj.C1 = rj.C0
-            end
-            if root.Position.Y > -10 and sunk then torso.CFrame = root.CFrame end
-        end
-        for _, d in ipairs(char:GetDescendants()) do
-            if (d:IsA("BasePart") and d.Name ~= "HumanoidRootPart") or d:IsA("Decal") then
-                if saved and saved[d] == nil then saved[d] = d.Transparency end
-                d.Transparency = 0
-                d.LocalTransparencyModifier = 0
-            end
+            activeThreads[anim] = nil
+        end)
+
+        if plr and not alreadyFlagged[plr] then
+            alreadyFlagged[plr] = true
+            fireNotify(plr)
         end
     end
-    local function revealPlayer(player)
-        local char = player.Character
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if not char or not root or not hum or hum.Health <= 0 then removeReveal(player); return end
-        local data = state.Revealed[player]
-        if not data then
-            data = { Saved = {}, Adornments = {} }
-            state.Revealed[player] = data
-        end
-        fixRigAndShow(char, root, hum, data.Saved)
-        for _, part in ipairs(char:GetChildren()) do
-            if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
-                local existing = data.Adornments[part]
-                if not existing or not existing.Parent then
-                    data.Adornments[part] = mk("BoxHandleAdornment", { Name = "AntiInvisCham", Adornee = part, AlwaysOnTop = true, ZIndex = 10, Size = part.Size + Vector3.new(0.06, 0.06, 0.06), Color3 = Color3.fromRGB(255, 60, 60), Transparency = 0.35 }, part)
-                end
+
+    local function hookEntity(ent)
+        if not Enabled then return end
+        if not ent or not ent.Humanoid then return end
+        if animatorConns[ent] then return end
+
+        local animator = ent.Humanoid:FindFirstChildOfClass("Animator")
+            or ent.Humanoid:WaitForChild("Animator", 5)
+        if not animator or not Enabled then return end
+
+        animatorConns[ent] = animator.AnimationPlayed:Connect(function(anim)
+            if not Enabled then return end
+            local a = anim.Animation
+            if not a or not a.AnimationId then return end
+            if whitelist[a.AnimationId] then return end
+            neutralizeAnimation(anim, ent.Player)
+        end)
+
+        for _, anim in animator:GetPlayingAnimationTracks() do
+            local a = anim.Animation
+            if a and a.AnimationId and not whitelist[a.AnimationId] then
+                task.spawn(neutralizeAnimation, anim, ent.Player)
             end
         end
-        if not data.Highlight or not data.Highlight.Parent then
+    end
+
+    local function onEntityAdded(ent)
+        task.spawn(hookEntity, ent)
+    end
+
+    local function ensureEntityLib()
+        if not entitylib then
+            local ok, res = pcall(function()
+                local src = game:HttpGet(ENTITYLIB_URL)
+                return loadstring(src)()
+            end)
+            if ok and res then
+                entitylib = res
+            else
+                warn("[AntiInvisible] entitylib load failed: " .. tostring(res))
+            end
+        end
+
+        if not entitylib then return false end
+
+        if not libStarted then
+            local ok, err = pcall(function() entitylib.start() end)
+            if not ok then
+                warn("[AntiInvisible] entitylib.start failed: " .. tostring(err))
+            end
+            libStarted = true
+        end
+
+        return true
+    end
+
+    local function disconnectAnimators()
+        for _, conn in pairs(animatorConns) do
+            pcall(function() conn:Disconnect() end)
+        end
+        table.clear(animatorConns)
+    end
+
+    local function stopAllThreads()
+        for anim, th in pairs(activeThreads) do
             pcall(function()
-                data.Highlight = mk("Highlight", { Name = "AntiInvisHighlight", Adornee = char, FillColor = Color3.fromRGB(255, 60, 60), FillTransparency = 0.25, OutlineColor = Color3.new(1, 1, 1), OutlineTransparency = 0, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop }, char)
-            end)
-        end
-    end
-    local function isInvisible(player)
-        local char = player.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if not char or not hum or hum.Health <= 0 then return false end
-        for _, name in ipairs({ "Torso", "UpperTorso", "Head" }) do
-            local p = char:FindFirstChild(name)
-            if p and p.Transparency > 0.75 then return true end
-        end
-        if hasInvisAnim(hum) then return true end
-        local root = char:FindFirstChild("HumanoidRootPart")
-        local torso = char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso")
-        return root and (root.Position.Y < -5 or (torso and (root.Position.Y - torso.Position.Y) > 2.5)) or false
-    end
-    local lastScan = 0
-    local function setEnabled(v)
-        if v == state.Enabled then return state.Enabled end
-        state.Enabled = v
-        if state.Conn then state.Conn:Disconnect(); state.Conn = nil end
-        if state.RenderConn then state.RenderConn:Disconnect(); state.RenderConn = nil end
-        if v then
-            state.Conn = RunService.Heartbeat:Connect(function()
-                local now = os.clock()
-                if now - lastScan < 0.2 then return end
-                lastScan = now
-                for _, p in ipairs(Players:GetPlayers()) do
-                    if p ~= LocalPlayer then
-                        if isInvisible(p) then revealPlayer(p) else removeReveal(p) end
-                    end
+                if anim and anim.IsPlaying then
+                    anim:Stop()
                 end
             end)
-            state.RenderConn = RunService.RenderStepped:Connect(function()
-                for p, data in pairs(state.Revealed) do
-                    local c = p.Character
-                    local r = c and c:FindFirstChild("HumanoidRootPart")
-                    local h = c and c:FindFirstChildOfClass("Humanoid")
-                    if not c or not r or not h or h.Health <= 0 then
-                        removeReveal(p)
-                    else
-                        fixRigAndShow(c, r, h, nil)
-                    end
-                end
-            end)
-        else
-            for p in pairs(state.Revealed) do removeReveal(p) end
-            state.Revealed = {}
+            pcall(task.cancel, th)
         end
-        return state.Enabled
+        table.clear(activeThreads)
     end
-    return { Set = setEnabled, Get = function() return state.Enabled end, CleanupPlayer = removeReveal }
+
+    local function enable()
+        if Enabled then return end
+        Enabled = true
+        table.clear(alreadyFlagged)
+
+        if not ensureEntityLib() then return end
+
+        entAddedConn = entitylib.Events.EntityAdded:Connect(onEntityAdded)
+
+        for _, ent in entitylib.List do
+            task.spawn(hookEntity, ent)
+        end
+    end
+
+    local function disable()
+        if not Enabled then return end
+        Enabled = false
+
+        if entAddedConn then
+            pcall(function() entAddedConn:Disconnect() end)
+            entAddedConn = nil
+        end
+
+        disconnectAnimators()
+        stopAllThreads()
+        table.clear(alreadyFlagged)
+    end
+
+    return {
+        Set = function(v)
+            if v == true then enable() else disable() end
+            return Enabled
+        end,
+        Get = function() return Enabled end,
+        SetNotifier = function(fn)
+            Notifier = (type(fn) == "function") and fn or nil
+        end,
+        CleanupPlayer = function(_) end, -- compat
+    }
 end)()
 
 --========================================================--
@@ -1649,15 +1758,287 @@ LocalPlayer:GetPropertyChangedSignal("Team"):Connect(function()
 end)
 if LocalPlayer.Character then hookRespawnCharacter(LocalPlayer.Character) end
 
+local FastRespawn = (function()
+    -- script1 FastRespawn (ported)
+    local DEATH_WINDOW   = 10
+    local HIDE_FRAMES    = 3
+    local FIGHT_TIME     = 0.1
+    local FIRE_INTERVAL  = 0.05
+    local TEAMS_POSITION = 1
+
+    local Enabled         = false
+    local lastAliveCFrame = nil
+    local lastAliveTime   = 0
+    local diedFired       = false
+
+    local neutralSpawnGuard = true
+    local wasOnTeamsMenu    = false
+
+    local HeartbeatConn      = nil
+    local CharacterAddedConn = nil
+    local HumanoidConns      = {}
+
+    local savedCFrameProvider = function() return nil end
+
+    local function getSavedCFrame()
+        local ok, result = pcall(savedCFrameProvider)
+        if ok and typeof(result) == "CFrame" then return result end
+        return nil
+    end
+
+    local teamsMenuReady = false
+    local teamsMenuCheck = function() return false end
+
+    task.spawn(function()
+        local PlayerGui = LocalPlayer:WaitForChild("PlayerGui", 60)
+        if not PlayerGui then return end
+        local HomeGui = PlayerGui:WaitForChild("Home", 60)
+        if not HomeGui then return end
+        local IntroFrame = HomeGui:WaitForChild("IntroFrame", 30)
+        if not IntroFrame then return end
+        local ContentBackground = IntroFrame:WaitForChild("ContentBackground", 30)
+        if not ContentBackground then return end
+        local MainMenuFrame = ContentBackground:WaitForChild("MainMenuFrame", 30)
+        if not MainMenuFrame then return end
+        local TeamsFrame = MainMenuFrame:WaitForChild("TeamsFrame", 30)
+        if not TeamsFrame then return end
+
+        local MenuNavigation
+        pcall(function()
+            MenuNavigation = require(ReplicatedStorage.Scripts.UIController.Intro.MenuNavigation)
+        end)
+
+        teamsMenuCheck = function()
+            if not IntroFrame.Visible then return false end
+            if MenuNavigation and MenuNavigation.getCurrentPosition then
+                local ok, pos = pcall(MenuNavigation.getCurrentPosition)
+                if ok and pos ~= nil then
+                    return pos == TEAMS_POSITION
+                end
+            end
+            return TeamsFrame.Visible
+        end
+        teamsMenuReady = true
+    end)
+
+    local function isOnTeamsMenu()
+        return teamsMenuReady and teamsMenuCheck()
+    end
+
+    local RequestTeamChange
+    do
+        local Remotes = ReplicatedStorage:WaitForChild("Remotes", 10)
+        RequestTeamChange = Remotes and Remotes:WaitForChild("RequestTeamChange", 10)
+    end
+
+    local function fireTeamChange(team)
+        if not RequestTeamChange then return end
+        task.spawn(function()
+            pcall(function()
+                RequestTeamChange:InvokeServer(team, 1)
+            end)
+        end)
+    end
+
+    local function switchUntil(team, timeout)
+        timeout = timeout or 5
+        local deadline = tick() + timeout
+        local nextFire = 0
+        while tick() < deadline do
+            if not Enabled then return LocalPlayer.Team == team end
+            if LocalPlayer.Team == team then return true end
+            local now = tick()
+            if now >= nextFire then
+                fireTeamChange(team)
+                nextFire = now + FIRE_INTERVAL
+            end
+            task.wait()
+        end
+        return LocalPlayer.Team == team
+    end
+
+    local function onDied()
+        if not Enabled then return end
+        if diedFired then return end
+        diedFired = true
+
+        local snapshot = lastAliveCFrame
+        if not snapshot then return end
+        local originalTeam = LocalPlayer.Team or Teams.Neutral
+
+        task.spawn(function()
+            if not switchUntil(Teams.Neutral, 3) then
+                warn("[Parallax] Fast Respawn: failed to reach Neutral")
+                return
+            end
+            if not Enabled then return end
+            if not switchUntil(originalTeam, 6) then
+                warn("[Parallax] Fast Respawn: failed to rejoin " .. tostring(originalTeam.Name))
+            end
+        end)
+    end
+
+    local function teleportSeamless(character, root, target)
+        local hidden = {}
+        for _, d in ipairs(character:GetDescendants()) do
+            if d:IsA("BasePart") then
+                hidden[d] = d.LocalTransparencyModifier
+                d.LocalTransparencyModifier = 1
+            end
+        end
+        local addedConn = character.DescendantAdded:Connect(function(d)
+            if d:IsA("BasePart") then
+                hidden[d] = d.LocalTransparencyModifier
+                d.LocalTransparencyModifier = 1
+            end
+        end)
+
+        root.CFrame = target
+        root.AssemblyLinearVelocity  = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
+
+        for _ = 1, HIDE_FRAMES do
+            root.CFrame = target
+            root.AssemblyLinearVelocity = Vector3.zero
+            RunService.RenderStepped:Wait()
+        end
+
+        for part, orig in pairs(hidden) do
+            if part.Parent then
+                part.LocalTransparencyModifier = orig
+            end
+        end
+        addedConn:Disconnect()
+
+        local deadline = tick() + FIGHT_TIME
+        while tick() < deadline do
+            if root.Parent then
+                root.CFrame = target
+            end
+            RunService.RenderStepped:Wait()
+        end
+    end
+
+    local function clearHumanoidConns()
+        for _, c in ipairs(HumanoidConns) do
+            pcall(function() c:Disconnect() end)
+        end
+        HumanoidConns = {}
+    end
+
+    local function bindHumanoid(character)
+        local humanoid = character:WaitForChild("Humanoid", 10)
+        if not humanoid then return end
+        table.insert(HumanoidConns, humanoid.HealthChanged:Connect(function(h)
+            if h <= 0 then onDied() end
+        end))
+        table.insert(HumanoidConns, humanoid.Died:Connect(onDied))
+    end
+
+    local function onCharacterAdded(character)
+        diedFired = false
+        bindHumanoid(character)
+        local root = character:WaitForChild("HumanoidRootPart", 10)
+        if not root then return end
+        if lastAliveCFrame and (tick() - lastAliveTime) < DEATH_WINDOW then
+            local target = lastAliveCFrame
+            task.spawn(teleportSeamless, character, root, target)
+        end
+    end
+
+    local function enable()
+        if Enabled then return end
+        Enabled        = true
+        diedFired      = false
+        wasOnTeamsMenu = false
+
+        HeartbeatConn = RunService.Heartbeat:Connect(function()
+            local char = LocalPlayer.Character
+            if not char then return end
+            local hum  = char:FindFirstChildOfClass("Humanoid")
+            local root = char:FindFirstChild("HumanoidRootPart")
+            if not (hum and root and hum.Health > 0) then return end
+
+            if neutralSpawnGuard then
+                if isOnTeamsMenu() then
+                    lastAliveCFrame = nil
+                    lastAliveTime   = 0
+                    wasOnTeamsMenu  = true
+                    return
+                end
+                if wasOnTeamsMenu then
+                    wasOnTeamsMenu    = false
+                    neutralSpawnGuard = false
+                    lastAliveCFrame   = nil
+                    lastAliveTime     = 0
+                    return
+                end
+            end
+
+            local saved = getSavedCFrame()
+            lastAliveCFrame = saved or root.CFrame
+            lastAliveTime   = tick()
+        end)
+
+        if LocalPlayer.Character then
+            onCharacterAdded(LocalPlayer.Character)
+        end
+
+        CharacterAddedConn = LocalPlayer.CharacterAdded:Connect(function(char)
+            clearHumanoidConns()
+            onCharacterAdded(char)
+        end)
+    end
+
+    local function disable()
+        if not Enabled then return end
+        Enabled        = false
+        diedFired      = false
+        wasOnTeamsMenu = false
+        if HeartbeatConn then HeartbeatConn:Disconnect(); HeartbeatConn = nil end
+        if CharacterAddedConn then CharacterAddedConn:Disconnect(); CharacterAddedConn = nil end
+        clearHumanoidConns()
+        lastAliveCFrame = nil
+        lastAliveTime   = 0
+    end
+
+    return {
+        Set = function(v)
+            if v == true then enable() else disable() end
+            return Enabled
+        end,
+        Get = function() return Enabled end,
+        SetSavedCFrameProvider = function(fn)
+            if type(fn) == "function" then
+                savedCFrameProvider = fn
+            else
+                savedCFrameProvider = function() return nil end
+            end
+        end,
+    }
+end)()
+
 local QuickRespawn = {
     Set = function(v)
         Settings.QuickRespawn = v
-        if v and LocalPlayer.Team and LocalPlayer.Team.Name ~= "Neutral" then RespawnState.LastTeamName = LocalPlayer.Team.Name end
+        if FastRespawn and FastRespawn.Set then
+            pcall(function() FastRespawn.Set(v) end)
+        end
+        if v and LocalPlayer.Team and LocalPlayer.Team.Name ~= "Neutral" then
+            RespawnState.LastTeamName = LocalPlayer.Team.Name
+        end
         return v
     end,
     Get = function() return Settings.QuickRespawn end,
     RespawnNow = doFastRespawn,
 }
+
+-- Wire script1 FastRespawn to script2 RespawnState for position source
+if FastRespawn and FastRespawn.SetSavedCFrameProvider then
+    FastRespawn.SetSavedCFrameProvider(function()
+        return RespawnState and RespawnState.LastAliveCF or nil
+    end)
+end
 
 local ReturnOnDeath = {
     Set = function(v) Settings.ReturnOnDeath = v; return v end,
@@ -6375,156 +6756,92 @@ local function updateSpinbot()
     end
 end
 
+local AntiFling = (function()
+    -- script1 AntiFling (ported)
+    local Enabled    = false
+    local Container  = nil
+    local Conn       = nil
+    local Original   = {}
+
+    local function captureAndDisable(part)
+        if not Enabled then return end
+        if not part or not part:IsA("BasePart") then return end
+
+        if Original[part] == nil then
+            Original[part] = {
+                CanCollide = part.CanCollide,
+                CanTouch   = part.CanTouch,
+                CanQuery   = part.CanQuery,
+            }
+        end
+
+        pcall(function()
+            part.CanCollide = false
+            part.CanTouch   = false
+            part.CanQuery   = false
+        end)
+    end
+
+    local function restoreAll()
+        for part, stats in pairs(Original) do
+            if part and part.Parent then
+                pcall(function()
+                    part.CanCollide = stats.CanCollide
+                    part.CanTouch   = stats.CanTouch
+                    part.CanQuery   = stats.CanQuery
+                end)
+            end
+        end
+        table.clear(Original)
+    end
+
+    local function enable()
+        if Enabled then return end
+        local cc = Workspace:FindFirstChild("CarContainer") or Workspace:WaitForChild("CarContainer", 3)
+        if not cc then return end
+        Enabled   = true
+        Container = cc
+        for _, part in ipairs(Container:GetDescendants()) do
+            captureAndDisable(part)
+        end
+        Conn = Container.DescendantAdded:Connect(captureAndDisable)
+    end
+
+    local function disable()
+        if not Enabled then return end
+        Enabled = false
+        if Conn then
+            Conn:Disconnect()
+            Conn = nil
+        end
+        restoreAll()
+        Container = nil
+    end
+
+    return {
+        Set = function(v)
+            if v == true then enable() else disable() end
+            return Enabled
+        end,
+        Get = function() return Enabled end,
+    }
+end)()
+
 local antiFlingConns = {}
 local antiFlingOrigCollide = setmetatable({}, { __mode = "k" })
 local function clearAntiFling()
-    for _, c in ipairs(antiFlingConns) do
-        pcall(function() c:Disconnect() end)
-    end
-    antiFlingConns = {}
-    for part, orig in pairs(antiFlingOrigCollide) do
-        if part and part.Parent then
-            pcall(function() part.CanCollide = orig end)
-        end
-    end
-    antiFlingOrigCollide = setmetatable({}, { __mode = "k" })
+    -- compat stub (script1 AntiFling handles cleanup internally)
 end
 
 local activeTeleCar = nil
 local controlledCarModels = setmetatable({}, { __mode = "k" })
 
 local function updateAntiFling()
-    clearAntiFling()
-    if not Settings.AntiFling then return end
-    local trackConnAF = function(c)
-        if c then
-            trackConn(c)
-            table.insert(antiFlingConns, c)
-        end
-        return c
+    if Settings.AntiFling then
+        if AntiFling and AntiFling.Set then AntiFling.Set(true) end
+    else
+        if AntiFling and AntiFling.Set then AntiFling.Set(false) end
     end
-    local trackedParts = setmetatable({}, { __mode = "k" })
-    local lastSafeCF = nil
-    local function disablePart(part)
-        if not part or not part:IsA("BasePart") then return end
-        if antiFlingOrigCollide[part] == nil then antiFlingOrigCollide[part] = part.CanCollide end
-        trackedParts[part] = true
-        if part.CanCollide then part.CanCollide = false end
-    end
-    local function registerModelParts(model, isCar)
-        if not model then return end
-        for _, d in ipairs(model:GetDescendants()) do
-            if d:IsA("BasePart") then
-                if isCar then
-                    trackedParts[d] = model
-                else
-                    disablePart(d)
-                end
-            end
-        end
-    end
-    local function watchOtherPlayer(p)
-        if p == LocalPlayer then return end
-        local function bindChar(char)
-            if not char or not Settings.AntiFling then return end
-            registerModelParts(char, false)
-            trackConnAF(char.DescendantAdded:Connect(function(d)
-                if Settings.AntiFling and d:IsA("BasePart") then disablePart(d) end
-            end))
-        end
-        if p.Character then bindChar(p.Character) end
-        trackConnAF(p.CharacterAdded:Connect(bindChar))
-    end
-    for _, p in ipairs(Players:GetPlayers()) do watchOtherPlayer(p) end
-    trackConnAF(Players.PlayerAdded:Connect(watchOtherPlayer))
-    local function bindCarContainer(container)
-        if not container then return end
-        for _, child in ipairs(container:GetChildren()) do
-            if child:IsA("Model") then registerModelParts(child, true)
-            elseif child:IsA("BasePart") then trackedParts[child] = container end
-        end
-        trackConnAF(container.ChildAdded:Connect(function(child)
-            if not Settings.AntiFling then return end
-            if child:IsA("Model") then registerModelParts(child, true)
-            elseif child:IsA("BasePart") then trackedParts[child] = container end
-        end))
-        trackConnAF(container.DescendantAdded:Connect(function(d)
-            if Settings.AntiFling and d:IsA("BasePart") then
-                local m = d:FindFirstAncestorOfClass("Model")
-                trackedParts[d] = m or container
-            end
-        end))
-    end
-    for _, folderName in ipairs({ "CarContainer", "Cars", "Vehicles" }) do
-        bindCarContainer(Workspace:FindFirstChild(folderName))
-    end
-    trackConnAF(Workspace.ChildAdded:Connect(function(ch)
-        if not Settings.AntiFling then return end
-        local ln = ch.Name:lower()
-        if ln == "carcontainer" or ln == "cars" or ln == "vehicles" then
-            bindCarContainer(ch)
-        elseif ch:IsA("Model") and ch:FindFirstChildWhichIsA("VehicleSeat", true) then
-            registerModelParts(ch, true)
-        end
-    end))
-    for _, ch in ipairs(Workspace:GetChildren()) do
-        if ch:IsA("Model") and ch:FindFirstChildWhichIsA("VehicleSeat", true) then registerModelParts(ch, true) end
-    end
-    trackConnAF(RunService.Stepped:Connect(function()
-        if not Settings.AntiFling then return end
-        local _, myHum, myRoot = getCharacter()
-        local mySeat = myHum and myHum.SeatPart
-        if myRoot then myRoot.AssemblyAngularVelocity = Vector3.zero end
-        for part, owner in pairs(trackedParts) do
-            if not part or not part.Parent then
-                trackedParts[part] = nil
-            else
-                local inOwnCar = mySeat and typeof(owner) == "Instance" and mySeat:IsDescendantOf(owner)
-                local inHeldCar = (activeTeleCar and typeof(owner) == "Instance" and (owner == activeTeleCar or owner:IsDescendantOf(activeTeleCar)))
-                    or (typeof(owner) == "Instance" and controlledCarModels[owner] == true)
-                if inOwnCar or inHeldCar then
-                    if inHeldCar and antiFlingOrigCollide[part] ~= nil and part.CanCollide ~= antiFlingOrigCollide[part] then
-                        part.CanCollide = antiFlingOrigCollide[part]
-                    end
-                else
-                    if antiFlingOrigCollide[part] == nil then antiFlingOrigCollide[part] = part.CanCollide end
-                    if part.CanCollide then part.CanCollide = false end
-                end
-            end
-        end
-    end))
-    trackConnAF(RunService.Heartbeat:Connect(function()
-        if not Settings.AntiFling then return end
-        local _, myHum, myRoot = getCharacter()
-        if not myHum or not myRoot or myHum.Health <= 0 then
-            lastSafeCF = nil
-            return
-        end
-        if myHum.SeatPart or Settings.Underground or Settings.AntiKillTarget then
-            lastSafeCF = myRoot.CFrame
-            return
-        end
-        myRoot.AssemblyAngularVelocity = Vector3.zero
-        local vel = myRoot.AssemblyLinearVelocity
-        local horiz = Vector3.new(vel.X, 0, vel.Z).Magnitude
-        local maxHoriz = math.max(100, (tonumber(myHum.WalkSpeed) or 16) * 2.2 + 40)
-        local flung = horiz > maxHoriz or vel.Y > 180 or vel.Y < -280
-        if flung then
-            myRoot.AssemblyLinearVelocity = Vector3.zero
-            myRoot.AssemblyAngularVelocity = Vector3.zero
-            if lastSafeCF and (myRoot.Position - lastSafeCF.Position).Magnitude > 65 then myRoot.CFrame = lastSafeCF end
-            local st = myHum:GetState()
-            if st == Enum.HumanoidStateType.FallingDown or st == Enum.HumanoidStateType.Ragdoll then
-                myHum:ChangeState(Enum.HumanoidStateType.GettingUp)
-            end
-        else
-            local st = myHum:GetState()
-            if st == Enum.HumanoidStateType.FallingDown or st == Enum.HumanoidStateType.Ragdoll then
-                myHum:ChangeState(Enum.HumanoidStateType.GettingUp)
-            end
-            lastSafeCF = myRoot.CFrame
-        end
-    end))
 end
 
 local antiKillConn, antiKillPoints = nil, nil
@@ -7809,7 +8126,8 @@ WeaponsTab:Button({
     Desc = "Teleports through all gun givers and grabs available weapons",
     Callback = function()
         task.spawn(function()
-            local names = { "Remington 870", "AK-47", "M4A1", "FNFAL", "MP5", "Sniper" }
+            -- script1-style: grab all known guns
+            local names = { "M9", "Remington 870", "AK-47", "M4A1", "FNFAL", "MP5", "Sniper" }
             for _, n in ipairs(names) do
                 pcall(function() teleportToGiver(n) end)
                 task.wait(0.35)
