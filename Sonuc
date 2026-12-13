@@ -70,7 +70,7 @@ local Settings = {
     TaseBypass = false,
     AmmoHUD = true,
     ReloadHUD = true,
-    RedBullets = true,
+    RedBullets = false,
     InfJump = false,
     AutoSprint = false,
     Underground = false,
@@ -8609,14 +8609,6 @@ Controls.AutoReload = WeaponsTab:Toggle({
     end,
 })
 
-Controls.AutoShoot = WeaponsTab:Toggle({
-    Title = "Auto Shoot",
-    Desc = "Automatically fires while a gun is equipped",
-    Value = false,
-    Callback = function(State)
-        if AutoShoot and AutoShoot.Set then AutoShoot.Set(State) end
-    end,
-})
 
 Controls.GunSwitch = WeaponsTab:Toggle({
     Title = "Gun Switch",
@@ -8841,7 +8833,6 @@ end
 do
 EffectsTab:Section({ Title = "Combat Effects" })
 
-Controls.RedBullets = EffectsTab:Toggle({ Title = "Red Bullets", Icon = "bullets", Desc = "Recolors bullet tracers and muzzle flashes to red", Value = Settings.RedBullets, Callback = function(State) Settings.RedBullets = State end })
 
 Controls.CustomCrosshair = EffectsTab:Toggle({ Title = "Custom Crosshair", Icon = "crosshair-reticle", Desc = "Draws dynamic NightFall crosshair at aim position", Value = false, Callback = function(State) Settings.CustomCrosshair = State end })
 
@@ -9022,7 +9013,7 @@ Controls.KillfeedNotify = SettingsTab:Toggle({ Title = "Killfeed Notifications",
             EspVisual = true, TeamColors = true, Highlight = true, HighlightTransparency = 0.65,
             AmmoHUD = true, ReloadHUD = true, DamageNumbers = true,
             ESPBoxes = true, ESPHealthBars = true, ESPWeapon = false, Tracers = false, TracerOrigin = "Bottom", SilentTargetSnap = false, Fullbright = false,
-            RedBullets = true, CustomCrosshair = true, CrosshairStyle = "Cross", CrosshairGap = 5, Hitmarker = true,
+            RedBullets = false, CustomCrosshair = true, CrosshairStyle = "Cross", CrosshairGap = 5, Hitmarker = true,
             KillEffect = false, KillEffectStyle = "Shatter", DeathEffect = false, DeathEffectStyle = "Shadow Dissolve", RespawnEffect = false, PlayerTrail = false,
             NoFog = false, WorldTint = false, WorldTintColor = "Red", CustomSky = false, SkyPreset = "Red Galaxy", CustomFOV = false, CameraFOV = 90,
             KillfeedNotify = true,
@@ -9045,7 +9036,7 @@ Controls.KillfeedNotify = SettingsTab:Toggle({ Title = "Killfeed Notifications",
             EspVisual = true, TeamColors = true, Highlight = true, HighlightTransparency = 0.35,
             AmmoHUD = true, ReloadHUD = true, DamageNumbers = true,
             ESPBoxes = true, ESPHealthBars = true, ESPWeapon = true, Tracers = true, TracerOrigin = "Cursor", SilentTargetSnap = true, Fullbright = true,
-            RedBullets = true, CustomCrosshair = true, CrosshairStyle = "T-Cross", CrosshairGap = 4, Hitmarker = true,
+            RedBullets = false, CustomCrosshair = true, CrosshairStyle = "T-Cross", CrosshairGap = 4, Hitmarker = true,
             KillEffect = true, KillEffectStyle = "Shatter", DeathEffect = true, DeathEffectStyle = "Orbital Strike", RespawnEffect = true, PlayerTrail = true,
             NoFog = true, WorldTint = true, WorldTintColor = "Red", CustomSky = true, SkyPreset = "Red Galaxy", CustomFOV = true, CameraFOV = 110,
             KillfeedNotify = true,
@@ -9062,12 +9053,12 @@ Controls.KillfeedNotify = SettingsTab:Toggle({ Title = "Killfeed Notifications",
         "TargetKillerWeapon", "TargetAntiAimbot",
         "SpinSpeed", "SpinMode", "Spinbot",
         "AntiFling", "AntiKillFreecamSpeed", "AntiKillFreecam", "AntiKillTarget", "AntiInvis", "TaseBypass", "ArrestAura",
-        "AlwaysSprint", "GunMods", "GunFireRate", "GunNoSpread", "GunFullAuto", "AutoReload", "AutoShoot", "GunSwitch", "GunSwitchDelay", "GunSwitchCycleAll", "WeaponSkinEnabled", "WeaponSkinMaterial", "WeaponSkinTransparency", "WeaponTextureEnabled", "WeaponTexture", "BulletColorEnabled", "WeaponSoundPack", "HitSoundEnabled", "HitSound", "KillSoundEnabled", "KillSound",
+        "AlwaysSprint", "GunMods", "GunFireRate", "GunNoSpread", "GunFullAuto", "AutoReload", "GunSwitch", "GunSwitchDelay", "GunSwitchCycleAll", "WeaponSkinEnabled", "WeaponSkinMaterial", "WeaponSkinTransparency", "WeaponTextureEnabled", "WeaponTexture", "BulletColorEnabled", "WeaponSoundPack", "HitSoundEnabled", "HitSound", "KillSoundEnabled", "KillSound",
         "AimAssist", "AimAssistFOV", "AimAssistSmooth", "TriggerBot", "TriggerBotFOV", "TriggerBotRange", "ExpandReach", "ExpandReachSize", "AutoHeal",
         "HighlightTransparency", "TeamColors", "Highlight", "EspVisual",
         "AmmoHUD", "ReloadHUD", "DamageNumbers",
         "ESPHealthBars", "ESPWeapon", "ESPBoxes", "TracerOrigin", "Tracers", "SilentTargetSnap", "Fullbright",
-        "RedBullets", "CrosshairStyle", "CrosshairGap", "CustomCrosshair", "Hitmarker",
+        "CrosshairStyle", "CrosshairGap", "CustomCrosshair", "Hitmarker",
         "KillEffectStyle", "KillEffect", "DeathEffectStyle", "DeathEffect", "RespawnEffect", "PlayerTrail",
         "NoFog", "WorldTintColor", "WorldTint", "SkyPreset", "CustomSky", "CameraFOV", "CustomFOV",
         "KillfeedNotify",
@@ -9335,7 +9326,7 @@ SettingsTab:Button({
         for _, k in ipairs({
             "ESP", "SilentAim", "SilentAimTeamCheck", "SilentAimWallCheck",
             "AntiJump", "AntiAFK", "AntiFling",
-            "AntiKillTarget", "AntiKillFreecam", "CarFly", "CarTelekinesis", "CarHighlight", "CarTornado", "TaseBypass", "AmmoHUD", "ReloadHUD", "RedBullets",
+            "AntiKillTarget", "AntiKillFreecam", "CarFly", "CarTelekinesis", "CarHighlight", "CarTornado", "TaseBypass", "AmmoHUD", "ReloadHUD",
             "InfJump", "AutoSprint", "QuickRespawn", "ReturnOnDeath", "Noclip", "Spinbot",
         }) do
             Settings[k] = false
