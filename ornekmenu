@@ -1,0 +1,1872 @@
+Players = game:GetService("Players")
+UIS = game:GetService("UserInputService")
+RunService = game:GetService("RunService")
+TweenService = game:GetService("TweenService")
+Lighting = game:GetService("Lighting")
+local teamsOk; teamsOk, Teams = pcall(function() return game:GetService("Teams") end)
+if not teamsOk then Teams = nil end
+local mouseOk; mouseOk, Mouse = pcall(function() return Players.LocalPlayer:GetMouse() end)
+if not mouseOk then Mouse = nil end
+
+player = Players.LocalPlayer
+playerGui = player:FindFirstChildOfClass("PlayerScreenGui")
+	or player:FindFirstChild("PlayerGui")
+	or player:WaitForChild("PlayerGui", 10)
+	or player:FindFirstChildWhichIsA("BasePlayerGui")
+
+camera = workspace.CurrentCamera
+if not camera then
+	local camWait = 0
+	repeat task.wait(0.1); camWait = camWait + 0.1; camera = workspace.CurrentCamera until camera or camWait > 5
+end
+if not camera then camera = Instance.new("Camera") end
+
+originalBrightness = Lighting.Brightness
+originalClockTime = Lighting.ClockTime
+originalFogEnd = Lighting.FogEnd
+originalGlobalShadows = Lighting.GlobalShadows
+originalCameraFOV = camera and camera.FieldOfView or 70
+
+CORRECT_KEY = "VALKYFREE-5tL$4xP#9k#2v#7z"
+FRIEND_KEY = "cokcokgizligiriskey"
+DISCORD_LINK = "https://discord.gg/AKrjsJKYFh"
+YOUTUBE_LINK = "https://www.youtube.com/@ege-u5i2z"
+
+WhitelistTable = {}
+AllowedTeamsTable = {}
+
+local function IsWhitelisted(plr)
+	return WhitelistTable[plr] == true or AllowedTeamsTable[plr.Team] == true
+end
+
+do
+	local _old = (playerGui or game:GetService("CoreGui")):FindFirstChild("VALKYRIE_UI")
+	if _old then _old:Destroy() end
+end
+
+gui = Instance.new("ScreenGui")
+gui.Name = "VALKYRIE_UI"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 999999
+gui.Parent = playerGui or game:GetService("CoreGui")
+
+gui.IgnoreGuiInset = true
+
+local _overlaySG = nil
+
+local keyOverlay = Instance.new("Frame")
+keyOverlay.Size = UDim2.new(1, 0, 1, 0)
+keyOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+keyOverlay.BackgroundTransparency = 0
+keyOverlay.BorderSizePixel = 0
+keyOverlay.ZIndex = 1
+keyOverlay.Parent = gui
+
+local snowCanvas = Instance.new("Frame")
+snowCanvas.Size = UDim2.new(1, 0, 1, 0)
+snowCanvas.BackgroundTransparency = 1
+snowCanvas.BorderSizePixel = 0
+snowCanvas.ZIndex = 2
+snowCanvas.ClipsDescendants = false
+snowCanvas.Parent = gui
+
+keyFrame = Instance.new("Frame")
+keyFrame.Name = "KeySystemFrame"
+keyFrame.Size = UDim2.new(0, 440, 0, 280)
+keyFrame.Position = UDim2.new(0.5, -220, 0.5, -140)
+keyFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+keyFrame.BorderSizePixel = 0
+keyFrame.Active = true
+keyFrame.Draggable = true
+keyFrame.ZIndex = 100
+keyFrame.Parent = gui
+
+local _kc = Instance.new("UICorner"); _kc.CornerRadius = UDim.new(0,10); _kc.Parent = keyFrame
+local _ks = Instance.new("UIStroke"); _ks.Color = Color3.fromRGB(160,15,15); _ks.Thickness = 1.5; _ks.Parent = keyFrame
+
+local kHeader = Instance.new("Frame")
+kHeader.Size = UDim2.new(1, 0, 0, 52)
+kHeader.BackgroundColor3 = Color3.fromRGB(18, 7, 7)
+kHeader.BorderSizePixel = 0
+kHeader.ZIndex = 101
+kHeader.Parent = keyFrame
+local _khc = Instance.new("UICorner"); _khc.CornerRadius = UDim.new(0,10); _khc.Parent = kHeader
+local _khp = Instance.new("Frame")
+_khp.Size = UDim2.new(1,0,0,12); _khp.Position = UDim2.new(0,0,1,-12)
+_khp.BackgroundColor3 = Color3.fromRGB(18,7,7); _khp.BorderSizePixel = 0; _khp.ZIndex = 101; _khp.Parent = kHeader
+
+local keyLogo = Instance.new("TextLabel")
+keyLogo.Size = UDim2.new(1,-20,0,28); keyLogo.Position = UDim2.new(0,16,0,5)
+keyLogo.BackgroundTransparency = 1; keyLogo.BorderSizePixel = 0
+keyLogo.Font = Enum.Font.GothamBold; keyLogo.TextSize = 16
+keyLogo.Text = "VALKYRIE"
+keyLogo.TextColor3 = Color3.fromRGB(255,255,255)
+keyLogo.TextXAlignment = Enum.TextXAlignment.Left
+keyLogo.ZIndex = 102; keyLogo.Parent = kHeader
+
+local keySub = Instance.new("TextLabel")
+keySub.Size = UDim2.new(1,-20,0,16); keySub.Position = UDim2.new(0,17,0,32)
+keySub.BackgroundTransparency = 1; keySub.BorderSizePixel = 0
+keySub.Font = Enum.Font.Gotham; keySub.TextSize = 11
+keySub.Text = "key authentication"
+keySub.TextColor3 = Color3.fromRGB(130,50,50)
+keySub.TextXAlignment = Enum.TextXAlignment.Left
+keySub.ZIndex = 102; keySub.Parent = kHeader
+
+local _sep = Instance.new("Frame")
+_sep.Size = UDim2.new(1,-32,0,1); _sep.Position = UDim2.new(0,16,0,56)
+_sep.BackgroundColor3 = Color3.fromRGB(45,15,15); _sep.BorderSizePixel = 0; _sep.ZIndex = 101; _sep.Parent = keyFrame
+
+local _lbl = Instance.new("TextLabel")
+_lbl.Size = UDim2.new(0,100,0,14); _lbl.Position = UDim2.new(0,16,0,70)
+_lbl.BackgroundTransparency = 1; _lbl.BorderSizePixel = 0
+_lbl.Font = Enum.Font.GothamBold; _lbl.TextSize = 10
+_lbl.Text = "LICENSE KEY"; _lbl.TextColor3 = Color3.fromRGB(150,45,45)
+_lbl.TextXAlignment = Enum.TextXAlignment.Left; _lbl.ZIndex = 101; _lbl.Parent = keyFrame
+
+keyBox = Instance.new("TextBox")
+keyBox.Size = UDim2.new(1,-32,0,38); keyBox.Position = UDim2.new(0,16,0,88)
+keyBox.PlaceholderText = "Enter license key..."; keyBox.Text = ""
+keyBox.Font = Enum.Font.Code; keyBox.TextSize = 12
+keyBox.TextColor3 = Color3.fromRGB(230,230,230)
+keyBox.PlaceholderColor3 = Color3.fromRGB(75,75,75)
+keyBox.BackgroundColor3 = Color3.fromRGB(20,20,26)
+keyBox.BorderSizePixel = 0; keyBox.ZIndex = 102; keyBox.ClearTextOnFocus = false
+keyBox.Parent = keyFrame
+local _kbc = Instance.new("UICorner"); _kbc.CornerRadius = UDim.new(0,6); _kbc.Parent = keyBox
+local _kbs = Instance.new("UIStroke"); _kbs.Color = Color3.fromRGB(65,20,20); _kbs.Thickness = 1; _kbs.Parent = keyBox
+local _kbp = Instance.new("UIPadding"); _kbp.PaddingLeft = UDim.new(0,10); _kbp.Parent = keyBox
+
+submitBtn = Instance.new("TextButton")
+submitBtn.Size = UDim2.new(1,-32,0,38); submitBtn.Position = UDim2.new(0,16,0,140)
+submitBtn.Text = "AUTHENTICATE"; submitBtn.Font = Enum.Font.GothamBold; submitBtn.TextSize = 13
+submitBtn.TextColor3 = Color3.fromRGB(255,255,255)
+submitBtn.BackgroundColor3 = Color3.fromRGB(135,12,12)
+submitBtn.BorderSizePixel = 0; submitBtn.ZIndex = 102; submitBtn.Parent = keyFrame
+local _sbc = Instance.new("UICorner"); _sbc.CornerRadius = UDim.new(0,6); _sbc.Parent = submitBtn
+submitBtn.MouseEnter:Connect(function() TweenService:Create(submitBtn,TweenInfo.new(0.12),{BackgroundColor3=Color3.fromRGB(185,18,18)}):Play() end)
+submitBtn.MouseLeave:Connect(function() TweenService:Create(submitBtn,TweenInfo.new(0.12),{BackgroundColor3=Color3.fromRGB(135,12,12)}):Play() end)
+
+getKeyBtn = Instance.new("TextButton")
+getKeyBtn.Size = UDim2.new(1,-32,0,30); getKeyBtn.Position = UDim2.new(0,16,0,190)
+getKeyBtn.Text = "GET KEY - DISCORD"; getKeyBtn.Font = Enum.Font.Gotham; getKeyBtn.TextSize = 11
+getKeyBtn.TextColor3 = Color3.fromRGB(150,150,170)
+getKeyBtn.BackgroundColor3 = Color3.fromRGB(22,22,30)
+getKeyBtn.BorderSizePixel = 0; getKeyBtn.ZIndex = 102; getKeyBtn.Parent = keyFrame
+local _gkc = Instance.new("UICorner"); _gkc.CornerRadius = UDim.new(0,6); _gkc.Parent = getKeyBtn
+local _gks = Instance.new("UIStroke"); _gks.Color = Color3.fromRGB(45,45,65); _gks.Thickness = 1; _gks.Parent = getKeyBtn
+getKeyBtn.MouseEnter:Connect(function() TweenService:Create(getKeyBtn,TweenInfo.new(0.12),{BackgroundColor3=Color3.fromRGB(30,30,42)}):Play() end)
+getKeyBtn.MouseLeave:Connect(function() TweenService:Create(getKeyBtn,TweenInfo.new(0.12),{BackgroundColor3=Color3.fromRGB(22,22,30)}):Play() end)
+
+statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1,-32,0,20); statusLabel.Position = UDim2.new(0,16,0,245)
+statusLabel.Text = ""; statusLabel.Font = Enum.Font.Gotham; statusLabel.TextSize = 11
+statusLabel.TextColor3 = Color3.fromRGB(255,65,65)
+statusLabel.BackgroundTransparency = 1; statusLabel.BorderSizePixel = 0
+statusLabel.ZIndex = 102; statusLabel.Parent = keyFrame
+
+local SNOW_COUNT = 60
+local SNOW_CHARS = {"❄"}
+local snowFlakes = {}
+
+local function _resetFlake(d, screenW, initialDelay)
+	d.startXpx   = math.random(0, math.max(1, screenW))
+	d.fallSpeed  = math.random(55, 130)
+	d.spinSpeed  = math.random(8, 35) * (math.random(0,1)==0 and 1 or -1)
+	d.hasDrift   = (math.random(1, 100) <= 15)
+	d.driftAmp   = math.random(18, 45)
+	d.driftFreq  = math.random(4, 10) / 10
+	d.driftDir   = math.random(0,1)==0 and 1 or -1
+	d.elapsed    = initialDelay and (-math.random(0, 400)/100) or 0
+	d.rawY       = -math.random(5, 60)
+	d.flake.Rotation = math.random(0, 360)
+	local sz = math.random(11, 20)
+	d.flake.TextSize = sz
+	d.flake.Size = UDim2.new(0, sz+2, 0, sz+2)
+	d.flake.Text = SNOW_CHARS[math.random(1, #SNOW_CHARS)]
+	d.flake.TextTransparency = math.random(15, 50) / 100
+end
+
+for i = 1, SNOW_COUNT do
+	local flake = Instance.new("TextLabel")
+	flake.BackgroundTransparency = 1
+	flake.BorderSizePixel         = 0
+	flake.Font                    = Enum.Font.GothamBold
+	flake.TextColor3              = Color3.fromRGB(215, 230, 255)
+	flake.TextXAlignment          = Enum.TextXAlignment.Center
+	flake.TextYAlignment          = Enum.TextYAlignment.Center
+	flake.ZIndex                  = 2
+	flake.Parent                  = snowCanvas
+
+	local d = { flake = flake }
+	_resetFlake(d, 1920, true)
+	snowFlakes[i] = d
+end
+
+local snowConn
+snowConn = RunService.RenderStepped:Connect(function(dt)
+	if not keyFrame or not keyFrame.Parent then
+		snowConn:Disconnect()
+		for _, d in ipairs(snowFlakes) do
+			if d.flake and d.flake.Parent then d.flake:Destroy() end
+		end
+		if keyOverlay and keyOverlay.Parent then keyOverlay:Destroy() end
+		if snowCanvas and snowCanvas.Parent then snowCanvas:Destroy() end
+		return
+	end
+
+	local vp = camera and camera.ViewportSize or Vector2.new(1920, 1080)
+	local sw, sh = vp.X, vp.Y
+
+	for _, d in ipairs(snowFlakes) do
+		d.elapsed = d.elapsed + dt
+		if d.elapsed < 0 then continue end
+
+		d.rawY = d.rawY + d.fallSpeed * dt
+
+		local xPx = d.startXpx
+		if d.hasDrift then
+			xPx = xPx + math.sin(d.elapsed * d.driftFreq * math.pi * 2) * d.driftAmp * d.driftDir
+		end
+
+		d.flake.Rotation = (d.flake.Rotation + d.spinSpeed * dt) % 360
+		d.flake.Position = UDim2.new(0, xPx, 0, d.rawY)
+
+		if d.rawY > sh + 20 or xPx < -40 or xPx > sw + 40 then
+			_resetFlake(d, sw, false)
+		end
+	end
+end)
+
+ESP_ENABLED = true
+UI_VISIBLE = true
+TARGET_ENABLED = true
+
+ESP_RENDER_DISTANCE = 300
+ESP_RENDER_INFINITE = true
+
+AIM_KEY_MODE = "M2"
+MENU_KEY_MODE = "T"
+MENU_REBINDING = false
+MENU_REBIND_DONE = nil
+MENU_IGNORE_UNTIL = 0
+MENU_LAST_TOGGLE = 0
+_topBarRef = nil
+waitingForBind = false
+
+LOCK_RANGE = 120
+CLICK_TP_MAX_RANGE = 150
+SMOOTHNESS = 5
+FOV_SIZE = 150
+CURRENT_HITBOX = "BODY"
+AIM_VERTICAL_OFFSET = 0
+
+WALL_CHECK = false
+TEAM_CHECK = false
+
+THIRD_AIM_ENABLED = false
+THIRD_CAM_FOLLOW  = 0.8
+THIRD_ACC_X = 0
+THIRD_ACC_Y = 0
+VK_THIRD_LAST = nil
+VK_GAIN = 1
+VK_CMD_X = 0
+VK_CMD_Y = 0
+VK_LAST_MX = nil
+VK_LAST_MY = nil
+VK_PREV_PART = nil
+VK_PREV_POS = nil
+VK_THIRD_PART = nil
+THIRD_SPIN_LIMIT = 0.1
+THIRD_FORCE_LOCK = true
+VK_ENGAGED = nil
+VK_PREV_LOOK = nil
+VK_LOCK_POS = nil
+VK_PM_X = nil
+VK_PM_Y = nil
+VK_UVX = 0
+VK_UVY = 0
+
+TRACERS_ENABLED = false
+SKELETON_ESP_ENABLED = false
+BOX_ESP_ENABLED = false
+HEALTHBAR_ENABLED = false
+TEAM_NAME_ESP_ENABLED = false
+DISTANCE_ESP_ENABLED = false
+
+RUNTIME_TARGET_MODE = "PLAYER"
+
+TRIGGERBOT_ENABLED = false
+TRIGGERBOT_SHOOT_DELAY = 0.1
+TRIGGERBOT_TEAM_CHECK = false
+TRIGGERBOT_WORK_TIME = "ALWAYS"
+TRIGGERBOT_BUTTON_KEY = nil
+TRIGGERBOT_CLICK_TIME = "ALWAYS"
+waitingForTriggerBind = false
+
+FORCE_THIRD_PERSON = false
+FORCE_THIRD_KEY = nil
+waitingForThirdPersonBind = false
+
+FLY_ENABLED = false
+FLY_SPEED = 50
+NOCLIP_ENABLED = false
+CLICK_TP_ENABLED = false
+SPINBOT_ENABLED = false
+SPINBOT_SPEED = 20
+FLING_ENABLED = false
+fKeyHeld = false
+
+FULLBRIGHT_ENABLED = false
+INFINITE_JUMP_ENABLED = false
+CAMERA_FOV_VALUE = nil
+
+SKY_CHANGER_ENABLED = false
+skyChangerIndex = 1
+skyChangerModes = {"DEFAULT", "NIGHT", "SUNSET", "CYBERPUNK", "PURPLE", "COSMIC", "NEON_DREAM", "BLUE_SKY"}
+customSkyObj = Lighting:FindFirstChildOfClass("Sky")
+if not customSkyObj then
+	customSkyObj = Instance.new("Sky")
+	customSkyObj.Parent = Lighting
+end
+originalStarCount = customSkyObj.StarCount
+originalAmbient = Lighting.Ambient
+originalOutdoorAmbient = Lighting.OutdoorAmbient
+
+SKY_LOCK_ENABLED = false
+lockedSkySettings = nil
+
+WORLD_COLOR_ENABLED = false
+worldColorIndex = 1
+worldColorModes = {"DEFAULT", "BLOOD_MOON", "MATRIX", "TOXIC", "GOLDEN", "MIDNIGHT_BLUE"}
+
+WEATHER_ENABLED = false
+weatherIndex = 1
+weatherModes = {"DEFAULT", "RAIN", "SNOW"}
+weatherFolder = nil
+weatherParticleCache = {}
+
+RAIN_DENSITY = 150
+RAIN_SPEED = 120
+SNOW_DENSITY = 120
+SNOW_SPEED = 15
+
+snowColorNames = {"WHITE", "RED", "YELLOW", "BLUE", "GREEN", "RAINBOW"}
+snowColorList = {
+	Color3.fromRGB(255, 255, 255),
+	Color3.fromRGB(255, 60, 60),
+	Color3.fromRGB(255, 255, 60),
+	Color3.fromRGB(60, 60, 255),
+	Color3.fromRGB(60, 220, 60),
+	"RAINBOW"
+}
+snowColorIndex = 1
+currentSnowColor = Color3.fromRGB(255, 255, 255)
+isSnowRainbow = false
+
+WALK_SPEED = 16
+JUMP_POWER = 50
+currentTab = "Aiming"
+spectatedPlayer = nil
+
+themeList = {"DEFAULT", "RED", "GREEN", "YELLOW", "RAINBOW"}
+outerThemeIndex = 1
+currentOuterColor = Color3.fromRGB(255, 0, 0)
+innerThemeIndex = 1
+currentInnerColor = Color3.fromRGB(20, 20, 20)
+transparencyLevels = {0, 0.15, 0.3, 0.5, 0.7}
+currentTransIndex = 1
+
+colorNames = {"RED", "GREEN", "BLUE", "YELLOW", "RAINBOW"}
+espColorList = {
+	Color3.fromRGB(255, 50, 50), Color3.fromRGB(50, 255, 50),
+	Color3.fromRGB(50, 50, 255), Color3.fromRGB(255, 255, 50), "RAINBOW"
+}
+currentEspColorIndex = 1
+currentEspColor = Color3.fromRGB(255, 50, 50)
+isEspRainbow = false
+
+hittableColorNames = {"GREEN", "BLUE", "RED", "YELLOW", "WHITE", "RAINBOW"}
+hittableColorList = {
+	Color3.fromRGB(46, 204, 113), Color3.fromRGB(50, 50, 255),
+	Color3.fromRGB(255, 50, 50), Color3.fromRGB(255, 255, 50),
+	Color3.fromRGB(255, 255, 255), "RAINBOW"
+}
+currentHittableColorIndex = 1
+currentHittableColor = Color3.fromRGB(46, 204, 113)
+isHittableRainbow = false
+
+boxColorList = {
+	Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 50, 50),
+	Color3.fromRGB(50, 255, 50), Color3.fromRGB(50, 50, 255),
+	Color3.fromRGB(255, 255, 50), "RAINBOW"
+}
+boxColorNames = {"WHITE", "RED", "GREEN", "BLUE", "YELLOW", "RAINBOW"}
+currentBoxColorIndex = 1
+currentBoxColor = Color3.fromRGB(255, 255, 255)
+isBoxRainbow = false
+
+skelColorList = {
+	Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 50, 50),
+	Color3.fromRGB(50, 255, 50), Color3.fromRGB(50, 50, 255),
+	Color3.fromRGB(255, 255, 50), "RAINBOW"
+}
+skelColorNames = {"WHITE", "RED", "GREEN", "BLUE", "YELLOW", "RAINBOW"}
+currentSkelColorIndex = 1
+currentSkelColor = Color3.fromRGB(255, 255, 255)
+isSkelRainbow = false
+
+healthHighColorNames = {"GREEN", "RED", "BLUE", "YELLOW", "CYAN", "PURPLE", "WHITE", "RAINBOW"}
+healthHighColorList = {
+	Color3.fromRGB(40, 210, 40), Color3.fromRGB(255, 50, 50),
+	Color3.fromRGB(50, 150, 255), Color3.fromRGB(255, 255, 50),
+	Color3.fromRGB(0, 229, 255), Color3.fromRGB(170, 50, 255),
+	Color3.fromRGB(255, 255, 255), "RAINBOW"
+}
+currentHealthHighColorIndex = 1
+currentHealthHighColor = Color3.fromRGB(40, 210, 40)
+isHealthHighRainbow = false
+
+healthLowColorNames = {"RED", "GREEN", "BLUE", "YELLOW", "CYAN", "PURPLE", "WHITE", "RAINBOW"}
+healthLowColorList = {
+	Color3.fromRGB(255, 50, 50), Color3.fromRGB(40, 210, 40),
+	Color3.fromRGB(50, 150, 255), Color3.fromRGB(255, 255, 50),
+	Color3.fromRGB(0, 229, 255), Color3.fromRGB(170, 50, 255),
+	Color3.fromRGB(255, 255, 255), "RAINBOW"
+}
+currentHealthLowColorIndex = 1
+currentHealthLowColor = Color3.fromRGB(255, 50, 50)
+isHealthLowRainbow = false
+
+fovColorNames = {"WHITE", "RED", "GREEN", "BLUE", "YELLOW", "RAINBOW"}
+fovColorList = {
+	Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 50, 50),
+	Color3.fromRGB(50, 255, 50), Color3.fromRGB(50, 50, 255),
+	Color3.fromRGB(255, 255, 50), "RAINBOW"
+}
+currentFovColorIndex = 1
+
+lockedTarget = nil
+lockedTargetPlayer = nil
+isAimingActive = false
+systemActive = false
+
+COLOR_ON = Color3.fromRGB(46, 204, 113)
+COLOR_OFF = Color3.fromRGB(255, 65, 65)
+COLOR_VALUE = Color3.fromRGB(0, 229, 255)
+GRAY_COLOR = Color3.fromRGB(128, 128, 128)
+TWEEN_INFO = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+fovCircle = nil; fpsCounterLabel = nil; mainDashboardFrame = nil
+serverListBox = nil; teamsContainerList = nil
+
+activeTracers = {}
+activeBoxes = {}
+activeHealthbars = {}
+activeSkeletons = {}
+activeTeamNameTags = {}
+activeDistanceTags = {}
+playerCache = {}
+
+noclipPartsCache = {}
+
+ToggleESP = nil; ToggleTarget = nil; ToggleFOV = nil; RefreshServerList = nil
+
+local function RemovePlayerDrawings(plr)
+	if activeTracers[plr] then activeTracers[plr]:Remove(); activeTracers[plr] = nil end
+	if activeBoxes[plr] then activeBoxes[plr]:Remove(); activeBoxes[plr] = nil end
+	if activeSkeletons[plr] then
+		for _, line in pairs(activeSkeletons[plr]) do line:Remove() end
+		activeSkeletons[plr] = nil
+	end
+end
+
+local function CleanupHealthBar(character)
+	if not character then return end
+	head = character:FindFirstChild("Head")
+	if head then
+		tag = head:FindFirstChild("CustomHealthTag")
+		if tag then tag:Destroy() end
+	end
+end
+
+local function CleanupTeamNameTag(character)
+	if not character then return end
+	head = character:FindFirstChild("Head")
+	if head then
+		tag = head:FindFirstChild("CustomTeamNameTag")
+		if tag then tag:Destroy() end
+	end
+end
+
+local function CleanupDistanceTag(character)
+	if not character then return end
+	head = character:FindFirstChild("Head")
+	if head then
+		tag = head:FindFirstChild("CustomDistanceTag")
+		if tag then tag:Destroy() end
+	end
+end
+
+local function CreateTeamNameTag(character)
+	local p = Players:GetPlayerFromCharacter(character)
+	if p == player then return end
+	head = character:FindFirstChild("Head")
+	if not head then return end
+	existing = head:FindFirstChild("CustomTeamNameTag")
+	if existing then existing:Destroy() end
+
+	billboard = Instance.new("BillboardGui")
+	billboard.Name = "CustomTeamNameTag"
+	billboard.Size = UDim2.new(0, 200, 0, 40)
+	billboard.StudsOffset = Vector3.new(0, 3.2, 0)
+	billboard.AlwaysOnTop = true
+	billboard.Adornee = head
+	billboard.Enabled = TEAM_NAME_ESP_ENABLED
+
+	local function GetTeamNameTagColor()
+		if IsWhitelisted(p) or (TEAM_CHECK and (p.Team == player.Team or AllowedTeamsTable[p.Team])) then
+			return GRAY_COLOR
+		end
+		return p.Team and p.Team.TeamColor.Color or Color3.fromRGB(255, 255, 255)
+	end
+
+	textLabel = Instance.new("TextLabel")
+	textLabel.Size = UDim2.new(1, 0, 1, 0)
+	textLabel.BackgroundTransparency = 1
+	textLabel.Font = Enum.Font.Code
+	textLabel.TextSize = 13
+	textLabel.TextColor3 = GetTeamNameTagColor()
+	textLabel.TextStrokeTransparency = 0
+	textLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	textLabel.Text = p.Team and ("[" .. p.Team.Name .. "] " .. p.Name) or ("[NO TEAM] " .. p.Name)
+	textLabel.Parent = billboard
+
+	p:GetPropertyChangedSignal("Team"):Connect(function()
+		if textLabel and textLabel.Parent then
+			textLabel.TextColor3 = GetTeamNameTagColor()
+			textLabel.Text = p.Team and ("[" .. p.Team.Name .. "] " .. p.Name) or ("[NO TEAM] " .. p.Name)
+		end
+	end)
+
+	billboard.Parent = head
+	activeTeamNameTags[p] = billboard
+end
+
+local function CreateDistanceTag(character)
+	local p = Players:GetPlayerFromCharacter(character)
+	if p == player then return end
+	head = character:FindFirstChild("Head")
+	if not head then return end
+	existing = head:FindFirstChild("CustomDistanceTag")
+	if existing then existing:Destroy() end
+
+	billboard = Instance.new("BillboardGui")
+	billboard.Name = "CustomDistanceTag"
+	billboard.Size = UDim2.new(0, 80, 0, 20)
+	billboard.StudsOffset = Vector3.new(0, 2.0, 0)
+	billboard.AlwaysOnTop = true
+	billboard.Adornee = head
+	billboard.Enabled = DISTANCE_ESP_ENABLED
+
+	textLabel = Instance.new("TextLabel")
+	textLabel.Size = UDim2.new(1, 0, 1, 0)
+	textLabel.BackgroundTransparency = 1
+	textLabel.Font = Enum.Font.Code
+	textLabel.TextSize = 11
+	textLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	textLabel.TextStrokeTransparency = 0
+	textLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	textLabel.Text = "0m"
+	textLabel.Parent = billboard
+
+	billboard.Parent = head
+	activeDistanceTags[p] = billboard
+end
+
+local function CreateHealthBar(character)
+	local p = Players:GetPlayerFromCharacter(character)
+	if p == player then return end
+	humanoid = character:FindFirstChild("Humanoid")
+	head = character:FindFirstChild("Head")
+	if not humanoid or not head then return end
+	existing = head:FindFirstChild("CustomHealthTag")
+	if existing then existing:Destroy() end
+
+	billboard = Instance.new("BillboardGui")
+	billboard.Name = "CustomHealthTag"
+	billboard.Size = UDim2.new(0, 5, 0, 36)
+	billboard.StudsOffset = Vector3.new(-2.5, 0.5, 0)
+	billboard.AlwaysOnTop = true
+	billboard.Adornee = head
+	billboard.Enabled = HEALTHBAR_ENABLED
+
+	background = Instance.new("Frame")
+	background.Size = UDim2.new(1, 0, 1, 0)
+	background.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+	background.BorderSizePixel = 0
+	background.Parent = billboard
+
+	bgCorner = Instance.new("UICorner")
+	bgCorner.CornerRadius = UDim.new(0, 1)
+	bgCorner.Parent = background
+
+	bgStroke = Instance.new("UIStroke")
+	bgStroke.Color = Color3.fromRGB(0, 0, 0)
+	bgStroke.Thickness = 1
+	bgStroke.Parent = background
+
+	barContainer = Instance.new("Frame")
+	barContainer.Size = UDim2.new(1, -2, 1, -2)
+	barContainer.Position = UDim2.new(0, 1, 0, 1)
+	barContainer.BackgroundTransparency = 1
+	barContainer.ClipsDescendants = true
+	barContainer.Parent = background
+
+	bar = Instance.new("Frame")
+	bar.Name = "Bar"
+	healthPercent = math.clamp(humanoid.Health / humanoid.MaxHealth, 0, 1)
+	bar.Size = UDim2.new(1, 0, healthPercent, 0)
+	bar.Position = UDim2.new(0, 0, 1 - healthPercent, 0)
+	bar.BackgroundColor3 = Color3.fromRGB(40, 210, 40)
+	bar.BorderSizePixel = 0
+	bar.Parent = barContainer
+
+	barCorner = Instance.new("UICorner")
+	barCorner.CornerRadius = UDim.new(0, 1)
+	barCorner.Parent = bar
+
+	local function updateBarColor()
+		local maxH = humanoid.MaxHealth
+		if not maxH or maxH <= 0 then maxH = 100 end
+		currentPercent = math.clamp(humanoid.Health / maxH, 0, 1)
+		hasFF = character:FindFirstChildOfClass("ForceField") ~= nil
+		if hasFF then
+			bar.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+		else
+			cNow = os.clock()
+			rbw = Color3.fromHSV(cNow % 5 / 5, 1, 1)
+			hCol = isHealthHighRainbow and rbw or currentHealthHighColor
+			lCol = isHealthLowRainbow and rbw or currentHealthLowColor
+			bar.BackgroundColor3 = lCol:Lerp(hCol, currentPercent)
+		end
+	end
+
+	humanoid.HealthChanged:Connect(function()
+		local maxH = humanoid.MaxHealth
+		if not maxH or maxH <= 0 then maxH = 100 end
+		pct = math.clamp(humanoid.Health / maxH, 0, 1)
+		bar.Size = UDim2.new(1, 0, pct, 0)
+		bar.Position = UDim2.new(0, 0, 1 - pct, 0)
+		updateBarColor()
+		if humanoid.Health <= 0 then billboard:Destroy() end
+	end)
+
+	character.ChildAdded:Connect(function(child)
+		if child:IsA("ForceField") then updateBarColor() end
+	end)
+	character.ChildRemoved:Connect(function(child)
+		if child:IsA("ForceField") then updateBarColor() end
+	end)
+
+	updateBarColor()
+	billboard.Parent = head
+	activeHealthbars[p] = billboard
+end
+
+local function ShutdownSystem()
+	systemActive = false
+	pcall(function() camera.FieldOfView = originalCameraFOV end)
+	if weatherFolder then pcall(function() weatherFolder:Destroy() end); weatherFolder = nil end
+	if fovCircle then pcall(function() fovCircle:Destroy() end) end
+	if gui then gui:Destroy() end
+end
+
+raycastParams = RaycastParams.new()
+raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+raycastParams.IgnoreWater = true
+filterTable = {nil, camera}
+
+local function IsPartVisible(targetPart)
+	local character = player.Character
+	if not character or not targetPart then return false end
+	filterTable[1] = character
+	raycastParams.FilterDescendantsInstances = filterTable
+	origin = camera.CFrame.Position
+	direction = targetPart.Position - origin
+	result = workspace:Raycast(origin, direction, raycastParams)
+	if not result then return true end
+	return result.Instance:IsDescendantOf(targetPart.Parent)
+end
+
+local function GetPartVisibilityThrottled(plrData, part)
+	local now = os.clock()
+	if now - plrData.LastVisibleCheck > 0.1 then
+		plrData.IsVisible = IsPartVisible(part)
+		plrData.LastVisibleCheck = now
+	end
+	return plrData.IsVisible
+end
+
+local function UpdateWeather(mode)
+	if weatherFolder then weatherFolder:Destroy(); weatherFolder = nil end
+	weatherParticleCache = {}
+	if mode == "RAIN" then
+		weatherFolder = Instance.new("Folder")
+		weatherFolder.Name = "ValkyrieRainFolder"
+		weatherFolder.Parent = workspace
+		for i = 1, RAIN_DENSITY do
+			p = Instance.new("Part")
+			p.Name = "RainDrop"
+			p.Size = Vector3.new(0.08, 1.2, 0.08)
+			p.Color = Color3.fromRGB(170, 200, 255)
+			p.Material = Enum.Material.Glass
+			p.Transparency = 0.4
+			p.CanCollide = false
+			p.Anchored = false
+			xOff = math.random(-60, 60)
+			zOff = math.random(-60, 60)
+			p.Position = camera.CFrame.Position + Vector3.new(xOff, math.random(-25, 50), zOff)
+			bv = Instance.new("BodyVelocity")
+			bv.Velocity = Vector3.new(0, -RAIN_SPEED * (0.8 + math.random() * 0.4), 0)
+			bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+			bv.Parent = p
+			p.Parent = weatherFolder
+		end
+		weatherParticleCache = weatherFolder:GetChildren()
+	elseif mode == "SNOW" then
+		weatherFolder = Instance.new("Folder")
+		weatherFolder.Name = "ValkyrieSnowFolder"
+		weatherFolder.Parent = workspace
+		for i = 1, SNOW_DENSITY do
+			p = Instance.new("Part")
+			p.Name = "SnowFlake"
+			flakeSize = math.random(15, 40) / 100
+			p.Size = Vector3.new(flakeSize, flakeSize, flakeSize)
+			p.Shape = Enum.PartType.Ball
+			if isSnowRainbow then
+				p.Color = Color3.fromHSV(math.random(), 1, 1)
+			else
+				p.Color = currentSnowColor
+			end
+			p.Material = Enum.Material.Neon
+			p.Transparency = 0.2
+			p.CanCollide = false
+			p.Anchored = false
+			xOff = math.random(-60, 60)
+			zOff = math.random(-60, 60)
+			p.Position = camera.CFrame.Position + Vector3.new(xOff, math.random(-25, 50), zOff)
+			bv = Instance.new("BodyVelocity")
+			bv.Velocity = Vector3.new(math.random(-40, 40) / 10, -SNOW_SPEED * (0.7 + math.random() * 0.6), math.random(-40, 40) / 10)
+			bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+			bv.Parent = p
+			p.Parent = weatherFolder
+		end
+		weatherParticleCache = weatherFolder:GetChildren()
+	end
+end
+
+RefreshServerList = function()
+	if not serverListBox or not teamsContainerList then return end
+	task.spawn(function()
+		for _, child in ipairs(teamsContainerList:GetChildren()) do
+			if child:IsA("Frame") then child:Destroy() end
+		end
+		for _, child in ipairs(serverListBox:GetChildren()) do
+			if child:IsA("Frame") then child:Destroy() end
+		end
+
+		teamsList = Teams and Teams:GetTeams() or {}
+		tYOffset = 6
+		for _, team in ipairs(teamsList) do
+			local teamItem = Instance.new("Frame")
+			teamItem.Size = UDim2.new(1, -12, 0, 30)
+			teamItem.Position = UDim2.new(0, 6, 0, tYOffset)
+			teamItem.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+			teamItem.BorderColor3 = Color3.fromRGB(50, 50, 50)
+			teamItem.BorderSizePixel = 1
+			teamItem.ZIndex = 11
+			teamItem.Parent = teamsContainerList
+
+			local tNameLabel = Instance.new("TextLabel")
+			tNameLabel.Size = UDim2.new(1, -100, 1, 0)
+			tNameLabel.Position = UDim2.new(0, 10, 0, 0)
+			tNameLabel.Text = team.Name
+			tNameLabel.Font = Enum.Font.Code
+			tNameLabel.TextSize = 11
+			tNameLabel.TextColor3 = team.TeamColor.Color or Color3.fromRGB(240, 240, 250)
+			tNameLabel.TextXAlignment = Enum.TextXAlignment.Left
+			tNameLabel.BackgroundTransparency = 1
+			tNameLabel.ZIndex = 12
+			tNameLabel.Parent = teamItem
+
+			local tToggleBtn = Instance.new("TextButton")
+			tToggleBtn.Size = UDim2.new(0, 80, 0, 20)
+			tToggleBtn.Position = UDim2.new(1, -86, 0.5, -10)
+			tToggleBtn.Text = AllowedTeamsTable[team] and "ALLOWED" or "BLOCKED"
+			tToggleBtn.Font = Enum.Font.Code
+			tToggleBtn.TextSize = 10
+			tToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			tToggleBtn.BackgroundColor3 = AllowedTeamsTable[team] and Color3.fromRGB(46, 204, 113) or Color3.fromRGB(210, 50, 50)
+			tToggleBtn.BorderSizePixel = 0
+			tToggleBtn.ZIndex = 12
+			tToggleBtn.Parent = teamItem
+
+			tToggleBtn.MouseButton1Click:Connect(function()
+				if AllowedTeamsTable[team] then
+					AllowedTeamsTable[team] = nil
+					tToggleBtn.BackgroundColor3 = Color3.fromRGB(210, 50, 50)
+					tToggleBtn.Text = "BLOCKED"
+				else
+					AllowedTeamsTable[team] = true
+					tToggleBtn.BackgroundColor3 = Color3.fromRGB(46, 204, 113)
+					tToggleBtn.Text = "ALLOWED"
+				end
+			end)
+			tYOffset = tYOffset + 34
+		end
+		teamsContainerList.CanvasSize = UDim2.new(0, 0, 0, tYOffset + 5)
+
+		playersList = Players:GetPlayers()
+		yOffset = 6
+		for _, p in ipairs(playersList) do
+			if p ~= player then
+				local itemFrame = Instance.new("Frame")
+				itemFrame.Size = UDim2.new(1, -12, 0, 36)
+				itemFrame.Position = UDim2.new(0, 6, 0, yOffset)
+				itemFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+				itemFrame.BorderColor3 = Color3.fromRGB(50, 50, 50)
+				itemFrame.BorderSizePixel = 1
+				itemFrame.ZIndex = 11
+				itemFrame.Parent = serverListBox
+
+				local nameLabel = Instance.new("TextLabel")
+				nameLabel.Size = UDim2.new(0, 120, 1, 0)
+				nameLabel.Position = UDim2.new(0, 10, 0, 0)
+				nameLabel.Text = p.Name
+				nameLabel.Font = Enum.Font.Code
+				nameLabel.TextSize = 11
+				nameLabel.TextColor3 = Color3.fromRGB(240, 240, 250)
+				nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+				nameLabel.BackgroundTransparency = 1
+				nameLabel.ZIndex = 12
+				nameLabel.Parent = itemFrame
+
+				local tpBtn = Instance.new("TextButton")
+				tpBtn.Size = UDim2.new(0, 50, 0, 22)
+				tpBtn.Position = UDim2.new(0, 125, 0.5, -11)
+				tpBtn.Text = "TP"
+				tpBtn.Font = Enum.Font.Code
+				tpBtn.TextSize = 10
+				tpBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+				tpBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+				tpBtn.BorderColor3 = Color3.fromRGB(0, 229, 255)
+				tpBtn.BorderSizePixel = 1
+				tpBtn.ZIndex = 12
+				tpBtn.Parent = itemFrame
+
+				tpBtn.MouseButton1Click:Connect(function()
+					if p.Character and p.Character:FindFirstChild("HumanoidRootPart") and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+						player.Character.HumanoidRootPart.CFrame = p.Character.HumanoidRootPart.CFrame + Vector3.new(0, 3, 0)
+					end
+				end)
+
+				local specBtn = Instance.new("TextButton")
+				specBtn.Size = UDim2.new(0, 55, 0, 22)
+				specBtn.Position = UDim2.new(0, 180, 0.5, -11)
+				specBtn.Text = "SPEC"
+				specBtn.Font = Enum.Font.Code
+				specBtn.TextSize = 10
+				specBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+				specBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+				specBtn.BorderColor3 = Color3.fromRGB(255, 140, 0)
+				specBtn.BorderSizePixel = 1
+				specBtn.ZIndex = 12
+				specBtn.Parent = itemFrame
+
+				specBtn.MouseButton1Click:Connect(function()
+					if spectatedPlayer == p then
+						spectatedPlayer = nil
+						camera.CameraSubject = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+						specBtn.Text = "SPEC"
+					else
+						spectatedPlayer = p
+						specBtn.Text = "STOP"
+					end
+				end)
+
+				local wlBtn = Instance.new("TextButton")
+				wlBtn.Size = UDim2.new(0, 75, 0, 22)
+				wlBtn.Position = UDim2.new(0, 240, 0.5, -11)
+				wlBtn.Text = IsWhitelisted(p) and "UN-WL" or "ADD WL"
+				wlBtn.Font = Enum.Font.Code
+				wlBtn.TextSize = 10
+				wlBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+				wlBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+				wlBtn.BorderColor3 = Color3.fromRGB(140, 50, 220)
+				wlBtn.BorderSizePixel = 1
+				wlBtn.ZIndex = 12
+				wlBtn.Parent = itemFrame
+
+				wlBtn.MouseButton1Click:Connect(function()
+					if WhitelistTable[p] then
+						WhitelistTable[p] = nil
+						wlBtn.Text = "ADD WL"
+					else
+						WhitelistTable[p] = true
+						wlBtn.Text = "UN-WL"
+					end
+				end)
+				yOffset = yOffset + 42
+			end
+		end
+		serverListBox.CanvasSize = UDim2.new(0, 0, 0, yOffset + 10)
+	end)
+end
+
+local function MakeGroupBox(titleText, posX, posY, sizeX, sizeY, parent)
+	local box = Instance.new("Frame")
+	box.Size = UDim2.new(0, sizeX, 0, sizeY)
+	box.Position = UDim2.new(0, posX, 0, posY)
+	box.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+	box.BorderColor3 = Color3.fromRGB(50, 50, 50)
+	box.BorderSizePixel = 1
+	box.ZIndex = 7
+	box.Parent = parent
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(0, titleText:len() * 7 + 10, 0, 15)
+	title.Position = UDim2.new(0, 10, 0, -8)
+	title.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+	title.BorderColor3 = Color3.fromRGB(255, 0, 0)
+	title.BorderSizePixel = 1
+	title.Text = " " .. titleText .. " "
+	title.Font = Enum.Font.Code
+	title.TextSize = 10
+	title.TextColor3 = Color3.fromRGB(255, 255, 255)
+	title.ZIndex = 8
+	title.Parent = box
+	return box
+end
+
+local colorPickerGui = nil
+
+local function OpenColorPicker(titleText, startColor, onConfirm)
+	if colorPickerGui then colorPickerGui:Destroy(); colorPickerGui = nil end
+
+	local curH, curS, curV = startColor:ToHSV()
+	if curS == 0 and curV == 0 then curH, curS, curV = 0, 1, 1 end
+
+	local W, H = 440, 360
+	local connections = {}
+
+	local backdrop = Instance.new("TextButton")
+	backdrop.Name = "ColorPickerBackdrop"
+	backdrop.Size = UDim2.new(1, 0, 1, 0)
+	backdrop.Position = UDim2.new(0, 0, 0, 0)
+	backdrop.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	backdrop.BackgroundTransparency = 0.5
+	backdrop.BorderSizePixel = 0
+	backdrop.Text = ""
+	backdrop.ZIndex = 500
+	backdrop.Active = true
+	backdrop.Parent = gui
+	colorPickerGui = backdrop
+
+	local W2, H2 = W, H
+	local modal = Instance.new("Frame")
+	modal.Name = "ColorPickerModal"
+	modal.Size = UDim2.new(0, W2, 0, H2)
+	modal.Position = UDim2.new(0.5, -W2/2, 0.5, -H2/2)
+	modal.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+	modal.BorderColor3 = Color3.fromRGB(90, 60, 130)
+	modal.BorderSizePixel = 2
+	modal.Active = true
+	modal.ZIndex = 501
+	modal.Parent = backdrop
+
+	local titleBar = Instance.new("TextButton")
+	titleBar.Size = UDim2.new(1, 0, 0, 34)
+	titleBar.BackgroundColor3 = Color3.fromRGB(12, 12, 18)
+	titleBar.BorderSizePixel = 0
+	titleBar.Text = ""
+	titleBar.ZIndex = 502
+	titleBar.Parent = modal
+
+	local titleLbl = Instance.new("TextLabel")
+	titleLbl.Size = UDim2.new(1, -50, 1, 0)
+	titleLbl.Position = UDim2.new(0, 10, 0, 0)
+	titleLbl.BackgroundTransparency = 1
+	titleLbl.Text = "Color Picker — " .. titleText
+	titleLbl.Font = Enum.Font.GothamBold
+	titleLbl.TextSize = 14
+	titleLbl.TextColor3 = Color3.fromRGB(220, 220, 255)
+	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	titleLbl.ZIndex = 503
+	titleLbl.Parent = titleBar
+
+	local closeBtn = Instance.new("TextButton")
+	closeBtn.Size = UDim2.new(0, 34, 0, 34)
+	closeBtn.Position = UDim2.new(1, -34, 0, 0)
+	closeBtn.BackgroundTransparency = 1
+	closeBtn.Text = "X"
+	closeBtn.Font = Enum.Font.GothamBold
+	closeBtn.TextSize = 14
+	closeBtn.TextColor3 = Color3.fromRGB(180, 100, 100)
+	closeBtn.ZIndex = 503
+	closeBtn.Parent = titleBar
+
+	local dragDragging = false
+	local dragStart, frameStart
+	connections[#connections+1] = titleBar.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragDragging = true
+			dragStart = inp.Position
+			frameStart = modal.Position
+		end
+	end)
+	connections[#connections+1] = UIS.InputChanged:Connect(function(inp)
+		if dragDragging and inp.UserInputType == Enum.UserInputType.MouseMovement then
+			local delta = inp.Position - dragStart
+			modal.Position = UDim2.new(
+				frameStart.X.Scale, frameStart.X.Offset + delta.X,
+				frameStart.Y.Scale, frameStart.Y.Offset + delta.Y
+			)
+		end
+	end)
+	connections[#connections+1] = UIS.InputEnded:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 then dragDragging = false end
+	end)
+
+	local PAD   = 12
+	local SQ_Y  = 34 + PAD
+	local SQ_W, SQ_H = 230, 210
+	local SQ_X  = PAD
+	local HUE_X = SQ_X + SQ_W + PAD
+	local HUE_W = 24
+	local PREV_X = HUE_X + HUE_W + PAD
+	local PREV_W = W2 - PREV_X - PAD
+	local BTN_Y = H2 - 50
+
+	local function colorToHex(c)
+		return string.format("%02X%02X%02X",
+			math.floor(c.R*255+0.5), math.floor(c.G*255+0.5), math.floor(c.B*255+0.5))
+	end
+	local function mk(cls, props, parent)
+		local i = Instance.new(cls)
+		for k,v in pairs(props) do i[k] = v end
+		i.Parent = parent
+		return i
+	end
+
+	local svFrame = mk("Frame", {
+		Size = UDim2.new(0, SQ_W, 0, SQ_H),
+		Position = UDim2.new(0, SQ_X, 0, SQ_Y),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 502,
+		ClipsDescendants = true,
+	}, modal)
+
+	local svHueLayer = mk("Frame", {
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundColor3 = Color3.fromHSV(curH, 1, 1),
+		BorderSizePixel = 0,
+		ZIndex = 502,
+	}, svFrame)
+
+	local svWhiteLayer = mk("Frame", {
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundColor3 = Color3.new(1,1,1),
+		BorderSizePixel = 0,
+		ZIndex = 503,
+	}, svFrame)
+	mk("UIGradient", {
+		Rotation = 0,
+		Transparency = NumberSequence.new{
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(1, 1),
+		},
+	}, svWhiteLayer)
+
+	local svBlackLayer = mk("Frame", {
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundColor3 = Color3.new(0,0,0),
+		BorderSizePixel = 0,
+		ZIndex = 504,
+	}, svFrame)
+	mk("UIGradient", {
+		Rotation = 90,
+		Transparency = NumberSequence.new{
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(1, 0),
+		},
+	}, svBlackLayer)
+
+	local svCursor = mk("Frame", {
+		Size = UDim2.new(0, 12, 0, 12),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(curS, 0, 1-curV, 0),
+		BackgroundColor3 = Color3.new(1,1,1),
+		BackgroundTransparency = 1,
+		BorderColor3 = Color3.new(1,1,1),
+		BorderSizePixel = 2,
+		ZIndex = 510,
+	}, svFrame)
+	mk("UICorner", {CornerRadius = UDim.new(1,0)}, svCursor)
+
+	local hueBar = mk("Frame", {
+		Size = UDim2.new(0, HUE_W, 0, SQ_H),
+		Position = UDim2.new(0, HUE_X, 0, SQ_Y),
+		BorderSizePixel = 0,
+		ZIndex = 502,
+	}, modal)
+	mk("UIGradient", {
+		Rotation = 270,
+		Color = ColorSequence.new{
+			ColorSequenceKeypoint.new(0,    Color3.fromHSV(0,    1, 1)),
+			ColorSequenceKeypoint.new(0.17, Color3.fromHSV(0.17, 1, 1)),
+			ColorSequenceKeypoint.new(0.33, Color3.fromHSV(0.33, 1, 1)),
+			ColorSequenceKeypoint.new(0.50, Color3.fromHSV(0.50, 1, 1)),
+			ColorSequenceKeypoint.new(0.67, Color3.fromHSV(0.67, 1, 1)),
+			ColorSequenceKeypoint.new(0.83, Color3.fromHSV(0.83, 1, 1)),
+			ColorSequenceKeypoint.new(1,    Color3.fromHSV(1,    1, 1)),
+		},
+	}, hueBar)
+
+	local hueCursor = mk("Frame", {
+		Size = UDim2.new(1, 6, 0, 4),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, -3, curH, 0),
+		BackgroundColor3 = Color3.new(1,1,1),
+		BorderColor3 = Color3.fromRGB(50,50,50),
+		BorderSizePixel = 1,
+		ZIndex = 510,
+	}, hueBar)
+
+	local prevBox = mk("Frame", {
+		Size = UDim2.new(0, PREV_W, 0, 54),
+		Position = UDim2.new(0, PREV_X, 0, SQ_Y),
+		BackgroundColor3 = Color3.fromHSV(curH, curS, curV),
+		BorderColor3 = Color3.fromRGB(70, 70, 80),
+		BorderSizePixel = 1,
+		ZIndex = 502,
+	}, modal)
+
+	mk("TextLabel", {
+		Size = UDim2.new(0, 18, 0, 26),
+		Position = UDim2.new(0, PREV_X, 0, SQ_Y + 62),
+		BackgroundTransparency = 1,
+		Text = "#",
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+		TextColor3 = Color3.fromRGB(160,160,160),
+		ZIndex = 502,
+	}, modal)
+	local hexBox = mk("TextBox", {
+		Size = UDim2.new(0, PREV_W - 20, 0, 26),
+		Position = UDim2.new(0, PREV_X + 20, 0, SQ_Y + 62),
+		BackgroundColor3 = Color3.fromRGB(30, 30, 38),
+		BorderColor3 = Color3.fromRGB(70, 70, 80),
+		BorderSizePixel = 1,
+		Font = Enum.Font.GothamBold,
+		TextSize = 13,
+		TextColor3 = Color3.fromRGB(220,220,220),
+		Text = colorToHex(Color3.fromHSV(curH, curS, curV)),
+		ClearTextOnFocus = false,
+		ZIndex = 502,
+	}, modal)
+
+	local cancelBtn = mk("TextButton", {
+		Size = UDim2.new(0, (W2/2)-18, 0, 36),
+		Position = UDim2.new(0, PAD, 0, BTN_Y),
+		BackgroundColor3 = Color3.fromRGB(45, 45, 55),
+		BorderSizePixel = 0,
+		Text = "Cancel",
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+		TextColor3 = Color3.fromRGB(200,200,200),
+		ZIndex = 502,
+	}, modal)
+	mk("UICorner", {CornerRadius = UDim.new(0, 8)}, cancelBtn)
+
+	local confirmBtn = mk("TextButton", {
+		Size = UDim2.new(0, (W2/2)-18, 0, 36),
+		Position = UDim2.new(0, W2/2 + 6, 0, BTN_Y),
+		BackgroundColor3 = Color3.fromRGB(120, 50, 210),
+		BorderSizePixel = 0,
+		Text = "Apply",
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+		TextColor3 = Color3.fromRGB(255,255,255),
+		ZIndex = 502,
+	}, modal)
+	mk("UICorner", {CornerRadius = UDim.new(0, 8)}, confirmBtn)
+
+	local function updateAll()
+		local c = Color3.fromHSV(curH, curS, curV)
+		svHueLayer.BackgroundColor3 = Color3.fromHSV(curH, 1, 1)
+		svCursor.Position = UDim2.new(curS, 0, 1 - curV, 0)
+		hueCursor.Position = UDim2.new(0, -3, curH, 0)
+		prevBox.BackgroundColor3 = c
+		hexBox.Text = colorToHex(c)
+	end
+
+	local svDragging = false
+	local function svFromMouse(inp)
+		local ap = svFrame.AbsolutePosition
+		local as = svFrame.AbsoluteSize
+		curS = math.clamp((inp.Position.X - ap.X) / as.X, 0, 1)
+		curV = 1 - math.clamp((inp.Position.Y - ap.Y) / as.Y, 0, 1)
+		updateAll()
+	end
+	connections[#connections+1] = svFrame.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+			svDragging = true; svFromMouse(inp)
+		end
+	end)
+	connections[#connections+1] = svBlackLayer.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+			svDragging = true; svFromMouse(inp)
+		end
+	end)
+	connections[#connections+1] = UIS.InputChanged:Connect(function(inp)
+		if svDragging and inp.UserInputType == Enum.UserInputType.MouseMovement then
+			svFromMouse(inp)
+		end
+	end)
+
+	local hueDragging = false
+	local function hueFromMouse(inp)
+		local ap = hueBar.AbsolutePosition
+		local as = hueBar.AbsoluteSize
+		curH = math.clamp((inp.Position.Y - ap.Y) / as.Y, 0, 0.9999)
+		updateAll()
+	end
+	connections[#connections+1] = hueBar.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+			hueDragging = true; hueFromMouse(inp)
+		end
+	end)
+	connections[#connections+1] = UIS.InputChanged:Connect(function(inp)
+		if hueDragging and inp.UserInputType == Enum.UserInputType.MouseMovement then
+			hueFromMouse(inp)
+		end
+	end)
+
+	connections[#connections+1] = UIS.InputEnded:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+			svDragging = false; hueDragging = false
+		end
+	end)
+
+	hexBox.FocusLost:Connect(function()
+		local hex = hexBox.Text:gsub("[^%x]",""):upper()
+		if #hex == 6 then
+			local r = tonumber(hex:sub(1,2),16)
+			local g = tonumber(hex:sub(3,4),16)
+			local b = tonumber(hex:sub(5,6),16)
+			if r and g and b then
+				curH, curS, curV = Color3.fromRGB(r,g,b):ToHSV()
+				updateAll()
+			end
+		end
+	end)
+
+	local function cleanup()
+		for _, c in ipairs(connections) do c:Disconnect() end
+		connections = {}
+		if colorPickerGui then colorPickerGui:Destroy(); colorPickerGui = nil end
+	end
+
+	closeBtn.MouseButton1Click:Connect(cleanup)
+	cancelBtn.MouseButton1Click:Connect(cleanup)
+	confirmBtn.MouseButton1Click:Connect(function()
+		local chosen = Color3.fromHSV(curH, curS, curV)
+		cleanup()
+		onConfirm(chosen)
+	end)
+end
+
+local function MakeColorPickerRow(labelText, yPos, startColor, isRainbowInit, parentContainer, onColorChosen, _unused)
+	local rbwActive = isRainbowInit
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -88, 0, 24)
+	btn.Position = UDim2.new(0, 10, 0, yPos)
+	btn.Text = "  " .. labelText
+	btn.Font = Enum.Font.Code
+	btn.TextSize = 11
+	btn.TextColor3 = Color3.fromRGB(200, 200, 200)
+	btn.TextXAlignment = Enum.TextXAlignment.Left
+	btn.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+	btn.BorderColor3 = Color3.fromRGB(60, 60, 60)
+	btn.BorderSizePixel = 1
+	btn.ZIndex = 10
+	btn.Parent = parentContainer
+
+	local preview = Instance.new("Frame")
+	preview.Size = UDim2.new(0, 24, 0, 24)
+	preview.Position = UDim2.new(1, -36, 0, yPos)
+	preview.BackgroundColor3 = rbwActive and Color3.fromRGB(180, 60, 220) or startColor
+	preview.BorderColor3 = Color3.fromRGB(100, 100, 100)
+	preview.BorderSizePixel = 1
+	preview.ZIndex = 10
+	preview.Parent = parentContainer
+
+	local rbwBtn = Instance.new("TextButton")
+	rbwBtn.Size = UDim2.new(0, 36, 0, 24)
+	rbwBtn.Position = UDim2.new(1, -74, 0, yPos)
+	rbwBtn.Text = "RGB"
+	rbwBtn.Font = Enum.Font.GothamBold
+	rbwBtn.TextSize = 9
+	rbwBtn.TextColor3 = rbwActive and Color3.fromRGB(255,255,255) or Color3.fromRGB(120,120,120)
+	rbwBtn.BackgroundColor3 = rbwActive and Color3.fromRGB(130, 60, 220) or Color3.fromRGB(40, 40, 40)
+	rbwBtn.BorderColor3 = Color3.fromRGB(80, 80, 80)
+	rbwBtn.BorderSizePixel = 1
+	rbwBtn.ZIndex = 10
+	rbwBtn.Parent = parentContainer
+
+	local function updatePreviewColor()
+		if rbwActive then
+			preview.BackgroundColor3 = Color3.fromRGB(180, 60, 220)
+			rbwBtn.BackgroundColor3 = Color3.fromRGB(130, 60, 220)
+			rbwBtn.TextColor3 = Color3.fromRGB(255,255,255)
+		else
+			preview.BackgroundColor3 = startColor
+			rbwBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+			rbwBtn.TextColor3 = Color3.fromRGB(120,120,120)
+		end
+	end
+
+	btn.MouseButton1Click:Connect(function()
+		OpenColorPicker(labelText, startColor, function(chosen)
+			startColor = chosen
+			rbwActive = false
+			updatePreviewColor()
+			onColorChosen(chosen)
+		end)
+	end)
+
+	rbwBtn.MouseButton1Click:Connect(function()
+		rbwActive = not rbwActive
+		updatePreviewColor()
+		if onColorChosen then
+			onColorChosen(rbwActive and "RAINBOW" or startColor)
+		end
+	end)
+
+	return btn, preview, rbwBtn
+end
+
+local function MakeDashBtn(text, yPos, defaultColor, parentContainer)
+	local button = Instance.new("TextButton")
+	button.Size = UDim2.new(1, -20, 0, 24)
+	button.Position = UDim2.new(0, 10, 0, yPos)
+	button.Text = "  " .. text
+	button.Font = Enum.Font.Code
+	button.TextSize = 11
+	button.TextColor3 = Color3.fromRGB(200, 200, 200)
+	button.TextXAlignment = Enum.TextXAlignment.Left
+	button.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+	button.BorderColor3 = Color3.fromRGB(60, 60, 60)
+	button.BorderSizePixel = 1
+	button.ZIndex = 10
+	button.Parent = parentContainer
+
+	local dot = Instance.new("Frame")
+	dot.Name = "StatusDot"
+	dot.Size = UDim2.new(0, 8, 0, 8)
+	dot.Position = UDim2.new(1, -15, 0.5, -4)
+	dot.BackgroundColor3 = defaultColor or COLOR_OFF
+	dot.BorderSizePixel = 0
+	dot.ZIndex = 11
+	dot.Parent = button
+
+	local function AnimateColor(targetColor)
+		TweenService:Create(dot, TWEEN_INFO, {BackgroundColor3 = targetColor}):Play()
+	end
+
+	return button, dot, button, AnimateColor
+end
+
+local function MakeSlider(text, yPos, minVal, maxVal, currentVal, parentContainer, callback)
+	local container = Instance.new("Frame")
+	container.Size = UDim2.new(1, -20, 0, 38)
+	container.Position = UDim2.new(0, 10, 0, yPos)
+	container.BackgroundTransparency = 1
+	container.ZIndex = 10
+	container.Parent = parentContainer
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, 0, 0, 16)
+	label.Position = UDim2.new(0, 0, 0, 0)
+	label.Text = string.format("  %s: %s", text, tostring(currentVal))
+	label.Font = Enum.Font.Code
+	label.TextSize = 11
+	label.TextColor3 = Color3.fromRGB(200, 200, 200)
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.BackgroundTransparency = 1
+	label.ZIndex = 11
+	label.Parent = container
+
+	local sliderBg = Instance.new("Frame")
+	sliderBg.Size = UDim2.new(1, 0, 0, 12)
+	sliderBg.Position = UDim2.new(0, 0, 0, 20)
+	sliderBg.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+	sliderBg.BorderColor3 = Color3.fromRGB(60, 60, 60)
+	sliderBg.BorderSizePixel = 1
+	sliderBg.ZIndex = 11
+	sliderBg.Parent = container
+
+	local fillBar = Instance.new("Frame")
+	fillBar.Size = UDim2.new(math.clamp((currentVal - minVal) / (maxVal - minVal), 0, 1), 0, 1, 0)
+	fillBar.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+	fillBar.BorderSizePixel = 0
+	fillBar.ZIndex = 12
+	fillBar.Parent = sliderBg
+
+	local draggingSlider = false
+
+	local function updateValue(inputPos)
+		local pct = math.clamp((inputPos.X - sliderBg.AbsolutePosition.X) / sliderBg.AbsoluteSize.X, 0, 1)
+		local newVal = math.floor(minVal + (maxVal - minVal) * pct)
+		fillBar.Size = UDim2.new(pct, 0, 1, 0)
+		label.Text = string.format("  %s: %s", text, tostring(newVal))
+		callback(newVal)
+	end
+
+	sliderBg.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			draggingSlider = true
+			updateValue(input.Position)
+		end
+	end)
+	UIS.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then draggingSlider = false end
+	end)
+	UIS.InputChanged:Connect(function(input)
+		if draggingSlider and input.UserInputType == Enum.UserInputType.MouseMovement then
+			updateValue(input.Position)
+		end
+	end)
+
+	return container, label, fillBar
+end
+
+local function MakeDropdown(options, defaultIndex, posX, posY, width, zBase, parent, onSelect)
+	local numOptions = #options
+	local ddFrame = Instance.new("Frame")
+	ddFrame.Size = UDim2.new(0, width, 0, numOptions * 24)
+	ddFrame.Position = UDim2.new(0, posX, 0, posY)
+	ddFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+	ddFrame.BorderColor3 = Color3.fromRGB(0, 229, 255)
+	ddFrame.BorderSizePixel = 1
+	ddFrame.Visible = false
+	ddFrame.ZIndex = zBase
+	ddFrame.Parent = parent
+
+	for i, optName in ipairs(options) do
+		local optBtn = Instance.new("TextButton")
+		optBtn.Size = UDim2.new(1, 0, 0, 24)
+		optBtn.Position = UDim2.new(0, 0, 0, (i - 1) * 24)
+		optBtn.Text = "  " .. optName
+		optBtn.Font = Enum.Font.Code
+		optBtn.TextSize = 11
+		optBtn.TextColor3 = (i == defaultIndex) and Color3.fromRGB(0, 229, 255) or Color3.fromRGB(200, 200, 200)
+		optBtn.TextXAlignment = Enum.TextXAlignment.Left
+		optBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+		optBtn.BorderSizePixel = 0
+		optBtn.ZIndex = zBase + 1
+		optBtn.Parent = ddFrame
+
+		optBtn.MouseButton1Click:Connect(function()
+			ddFrame.Visible = false
+			for _, child in ipairs(ddFrame:GetChildren()) do
+				if child:IsA("TextButton") then
+					child.TextColor3 = Color3.fromRGB(200, 200, 200)
+				end
+			end
+			optBtn.TextColor3 = Color3.fromRGB(0, 229, 255)
+			onSelect(i, optName)
+		end)
+	end
+	return ddFrame
+end
+
+FPS_BOOST_ENABLED = false
+XRAY_ENABLED = false
+CAMERA_UNLOCK_ENABLED = false
+_xrayOriginals = {}
+_xrayApplied = false
+
+VK_UI = {
+	ACCENT   = Color3.fromRGB(200, 25, 35),
+	SIDE_BG  = Color3.fromRGB(14, 10, 12),
+	SIDE_W   = 170,
+	TOP_H    = 38,
+	WIN_W    = 830,
+	WIN_H    = 600,
+	TAB_ORDER = {"Aiming", "Player", "World", "Whitelist", "Others", "Info"},
+	tabs     = {},
+	contents = {},
+}
+
+function VK_UI.BuildFov()
+	fovCircle = Instance.new("Frame")
+	fovCircle.Name = "FOV_CIRCLE"
+	fovCircle.AnchorPoint = Vector2.new(0.5, 0.5)
+	fovCircle.Position = UDim2.new(0.5, 0, 0.5, 0)
+	fovCircle.Size = UDim2.new(0, FOV_SIZE, 0, FOV_SIZE)
+	fovCircle.BackgroundTransparency = 1
+	fovCircle.BorderSizePixel = 0
+	fovCircle.ZIndex = 1
+	fovCircle.Visible = true
+	fovCircle.Parent = gui
+
+	local circleCorner = Instance.new("UICorner")
+	circleCorner.CornerRadius = UDim.new(1, 0)
+	circleCorner.Parent = fovCircle
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 255, 255)
+	stroke.Thickness = 1.5
+	stroke.Parent = fovCircle
+end
+
+function VK_UI.BuildFrame()
+	mainDashboardFrame = Instance.new("Frame")
+	mainDashboardFrame.Name = "MainDashboard"
+	mainDashboardFrame.Size = UDim2.new(0, VK_UI.WIN_W, 0, VK_UI.WIN_H)
+	mainDashboardFrame.Position = UDim2.new(0.5, -VK_UI.WIN_W / 2, 0.5, -VK_UI.WIN_H / 2)
+	mainDashboardFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+	mainDashboardFrame.BorderColor3 = Color3.fromRGB(255, 0, 0)
+	mainDashboardFrame.BorderSizePixel = 1
+	mainDashboardFrame.Active = true
+	mainDashboardFrame.ZIndex = 5
+	mainDashboardFrame.Visible = true
+	mainDashboardFrame.Parent = gui
+
+	local topBar = Instance.new("TextLabel")
+	topBar.Size = UDim2.new(1, 0, 0, VK_UI.TOP_H)
+	topBar.BackgroundColor3 = Color3.fromRGB(12, 8, 10)
+	topBar.BorderSizePixel = 0
+	topBar.Font = Enum.Font.GothamBold
+	topBar.Text = "  VALKYRIE | [" .. MENU_KEY_MODE .. "] Toggle Menu"
+	_topBarRef = topBar
+	topBar.TextColor3 = Color3.fromRGB(235, 225, 225)
+	topBar.TextSize = 13
+	topBar.TextXAlignment = Enum.TextXAlignment.Left
+	topBar.ZIndex = 6
+	topBar.Parent = mainDashboardFrame
+
+	local topPad = Instance.new("UIPadding")
+	topPad.PaddingLeft = UDim.new(0, 44)
+	topPad.Parent = topBar
+
+	local topLine = Instance.new("Frame")
+	topLine.Size = UDim2.new(1, 0, 0, 1)
+	topLine.Position = UDim2.new(0, 0, 0, VK_UI.TOP_H - 1)
+	topLine.BackgroundColor3 = Color3.fromRGB(70, 18, 24)
+	topLine.BorderSizePixel = 0
+	topLine.ZIndex = 7
+	topLine.Parent = mainDashboardFrame
+
+	local topLogo = Instance.new("ImageLabel")
+	topLogo.Name = "ValkLogo"
+	topLogo.Size = UDim2.new(0, 24, 0, 24)
+	topLogo.Position = UDim2.new(0, 14, 0, (VK_UI.TOP_H - 24) / 2)
+	topLogo.BackgroundTransparency = 1
+	topLogo.BorderSizePixel = 0
+	topLogo.ScaleType = Enum.ScaleType.Fit
+	topLogo.Image = "rbxthumb://type=Asset&id=100969753210820&w=420&h=420"
+	topLogo.ZIndex = 8
+	topLogo.Parent = mainDashboardFrame
+
+	fpsCounterLabel = Instance.new("TextLabel")
+	fpsCounterLabel.Size = UDim2.new(0, 100, 0, VK_UI.TOP_H)
+	fpsCounterLabel.Position = UDim2.new(0, 250, 0, 0)
+	fpsCounterLabel.Text = "| FPS: 60"
+	fpsCounterLabel.Font = Enum.Font.Code
+	fpsCounterLabel.TextSize = 11
+	fpsCounterLabel.TextColor3 = Color3.fromRGB(0, 229, 255)
+	fpsCounterLabel.TextXAlignment = Enum.TextXAlignment.Left
+	fpsCounterLabel.BackgroundTransparency = 1
+	fpsCounterLabel.ZIndex = 7
+	fpsCounterLabel.Parent = topBar
+
+	local closeButton = Instance.new("TextButton")
+	closeButton.Size = UDim2.new(0, VK_UI.TOP_H, 0, VK_UI.TOP_H)
+	closeButton.Position = UDim2.new(1, -VK_UI.TOP_H, 0, 0)
+	closeButton.Text = "×"
+	closeButton.Font = Enum.Font.GothamBold
+	closeButton.TextSize = 20
+	closeButton.TextColor3 = Color3.fromRGB(220, 200, 200)
+	closeButton.BackgroundColor3 = Color3.fromRGB(12, 8, 10)
+	closeButton.BorderSizePixel = 0
+	closeButton.ZIndex = 10
+	closeButton.Parent = topBar
+	closeButton.MouseEnter:Connect(function() closeButton.BackgroundColor3 = Color3.fromRGB(180, 30, 30) end)
+	closeButton.MouseLeave:Connect(function() closeButton.BackgroundColor3 = Color3.fromRGB(12, 8, 10) end)
+	closeButton.MouseButton1Click:Connect(function() ShutdownSystem() end)
+
+	local dragging, dragInput, dragStart, startPos
+	topBar.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true; dragStart = input.Position; startPos = mainDashboardFrame.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then dragging = false end
+			end)
+		end
+	end)
+	topBar.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end
+	end)
+	UIS.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			local delta = input.Position - dragStart
+			mainDashboardFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		end
+	end)
+end
+
+function VK_UI.BuildSidebar()
+	local sidebar = Instance.new("Frame")
+	sidebar.Name = "Sidebar"
+	sidebar.Size = UDim2.new(0, VK_UI.SIDE_W, 1, -VK_UI.TOP_H)
+	sidebar.Position = UDim2.new(0, 0, 0, VK_UI.TOP_H)
+	sidebar.BackgroundColor3 = VK_UI.SIDE_BG
+	sidebar.BorderSizePixel = 0
+	sidebar.ZIndex = 8
+	sidebar.Parent = mainDashboardFrame
+
+	local divider = Instance.new("Frame")
+	divider.Size = UDim2.new(0, 1, 1, 0)
+	divider.Position = UDim2.new(1, -1, 0, 0)
+	divider.BackgroundColor3 = Color3.fromRGB(45, 15, 18)
+	divider.BorderSizePixel = 0
+	divider.ZIndex = 9
+	divider.Parent = sidebar
+
+	tabBarContainer = Instance.new("ScrollingFrame")
+	tabBarContainer.Name = "TabList"
+	tabBarContainer.Size = UDim2.new(1, -1, 1, -68)
+	tabBarContainer.BackgroundTransparency = 1
+	tabBarContainer.BorderSizePixel = 0
+	tabBarContainer.ScrollBarThickness = 2
+	tabBarContainer.ScrollBarImageColor3 = VK_UI.ACCENT
+	tabBarContainer.ScrollingDirection = Enum.ScrollingDirection.Y
+	tabBarContainer.CanvasSize = UDim2.new(0, 0, 0, #VK_UI.TAB_ORDER * 42 + 20)
+	tabBarContainer.ZIndex = 9
+	tabBarContainer.Parent = sidebar
+
+	local list = Instance.new("UIListLayout")
+	list.Padding = UDim.new(0, 4)
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = tabBarContainer
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 10)
+	pad.PaddingLeft = UDim.new(0, 8)
+	pad.PaddingRight = UDim.new(0, 8)
+	pad.Parent = tabBarContainer
+
+	local card = Instance.new("Frame")
+	card.Size = UDim2.new(1, -17, 0, 48)
+	card.Position = UDim2.new(0, 8, 1, -56)
+	card.BackgroundColor3 = Color3.fromRGB(24, 15, 18)
+	card.BorderSizePixel = 0
+	card.ZIndex = 9
+	card.Parent = sidebar
+	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
+
+	local avatar = Instance.new("ImageLabel")
+	avatar.Size = UDim2.new(0, 34, 0, 34)
+	avatar.Position = UDim2.new(0, 8, 0, 7)
+	avatar.BackgroundColor3 = Color3.fromRGB(40, 25, 28)
+	avatar.BorderSizePixel = 0
+	avatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(player.UserId) .. "&w=100&h=100"
+	avatar.ZIndex = 10
+	avatar.Parent = card
+	Instance.new("UICorner", avatar).CornerRadius = UDim.new(1, 0)
+
+	local nameLbl = Instance.new("TextLabel")
+	nameLbl.Size = UDim2.new(1, -56, 0, 18)
+	nameLbl.Position = UDim2.new(0, 50, 0, 7)
+	nameLbl.BackgroundTransparency = 1
+	nameLbl.Font = Enum.Font.GothamBold
+	nameLbl.TextSize = 12
+	nameLbl.TextColor3 = Color3.fromRGB(240, 235, 235)
+	nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+	nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	nameLbl.Text = player.DisplayName
+	nameLbl.ZIndex = 10
+	nameLbl.Parent = card
+
+	local subLbl = Instance.new("TextLabel")
+	subLbl.Size = UDim2.new(1, -56, 0, 14)
+	subLbl.Position = UDim2.new(0, 50, 0, 25)
+	subLbl.BackgroundTransparency = 1
+	subLbl.Font = Enum.Font.Gotham
+	subLbl.TextSize = 10
+	subLbl.TextColor3 = Color3.fromRGB(130, 110, 112)
+	subLbl.TextXAlignment = Enum.TextXAlignment.Left
+	subLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	subLbl.Text = "@" .. player.Name
+	subLbl.ZIndex = 10
+	subLbl.Parent = card
+end
+
+function VK_UI.AddTab(name, order)
+	local btn = Instance.new("TextButton")
+	btn.Name = name
+	btn.Size = UDim2.new(1, 0, 0, 38)
+	btn.LayoutOrder = order
+	btn.AutoButtonColor = false
+	btn.Text = ""
+	btn.BackgroundColor3 = Color3.fromRGB(45, 15, 20)
+	btn.BackgroundTransparency = 1
+	btn.BorderSizePixel = 0
+	btn.ZIndex = 10
+	btn.Parent = tabBarContainer
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.new(0, 3, 0, 18)
+	bar.Position = UDim2.new(0, 0, 0.5, -9)
+	bar.BackgroundColor3 = VK_UI.ACCENT
+	bar.BorderSizePixel = 0
+	bar.Visible = false
+	bar.ZIndex = 12
+	bar.Parent = btn
+	Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+
+	local dot = Instance.new("Frame")
+	dot.Size = UDim2.new(0, 8, 0, 8)
+	dot.Position = UDim2.new(0, 16, 0.5, -4)
+	dot.BackgroundColor3 = Color3.fromRGB(90, 60, 64)
+	dot.BorderSizePixel = 0
+	dot.ZIndex = 11
+	dot.Parent = btn
+	Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, -44, 1, 0)
+	label.Position = UDim2.new(0, 36, 0, 0)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamMedium
+	label.TextSize = 13
+	label.TextColor3 = Color3.fromRGB(165, 150, 152)
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.Text = name
+	label.ZIndex = 11
+	label.Parent = btn
+
+	btn.MouseEnter:Connect(function()
+		if currentTab ~= name then btn.BackgroundTransparency = 0.65 end
+	end)
+	btn.MouseLeave:Connect(function()
+		if currentTab ~= name then btn.BackgroundTransparency = 1 end
+	end)
+
+	VK_UI.tabs[name] = {btn = btn, bar = bar, dot = dot, label = label}
+	return btn
+end
+
+function VK_UI.MakeContent(canvasH, scroll)
+	local f = Instance.new(scroll and "ScrollingFrame" or "Frame")
+	f.Size = UDim2.new(1, -VK_UI.SIDE_W, 1, -VK_UI.TOP_H)
+	f.Position = UDim2.new(0, VK_UI.SIDE_W, 0, VK_UI.TOP_H)
+	f.BackgroundTransparency = 1
+	f.BorderSizePixel = 0
+	f.Visible = false
+	f.ZIndex = 6
+	if scroll then
+		f.CanvasSize = UDim2.new(0, 0, 0, canvasH)
+		f.ScrollBarThickness = 4
+		f.ScrollBarImageColor3 = VK_UI.ACCENT
+		f.ScrollingDirection = Enum.ScrollingDirection.Y
+	end
+	f.Parent = mainDashboardFrame
+	return f
+end
+
+function VK_UI.SwitchTab(tabName)
+	currentTab = tabName
+	for name, frame in pairs(VK_UI.contents) do
+		frame.Visible = (name == tabName)
+	end
+	for name, t in pairs(VK_UI.tabs) do
+		local on = (name == tabName)
+		t.btn.BackgroundTransparency = on and 0.1 or 1
+		t.bar.Visible = on
+		t.label.TextColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(165, 150, 152)
+		t.dot.BackgroundColor3 = on and VK_UI.ACCENT or Color3.fromRGB(90, 60, 64)
+	end
+	if tabName ~= "Aiming" and hitboxDropdownRef then
+		hitboxDropdownRef.Visible = false
+	end
+end
+
+function VK_UI.WireTabs()
+	for i, name in ipairs(VK_UI.TAB_ORDER) do
+		local btn = VK_UI.AddTab(name, i)
+		btn.MouseButton1Click:Connect(function()
+			VK_UI.SwitchTab(name)
+			if name == "Whitelist" and RefreshServerList then RefreshServerList() end
+		end)
+	end
+end
+
+local function BuildMainDashboard()
+	VK_UI.BuildFov()
+	VK_UI.BuildFrame()
+	VK_UI.BuildSidebar()
+
+	aimbotContent = VK_UI.MakeContent(790, true)
+	playerContent = VK_UI.MakeContent(430, true)
+	worldContent  = VK_UI.MakeContent(690, true)
+	serverContent = VK_UI.MakeContent(0, false)
+	local othersContent = VK_UI.MakeContent(530, true)
+	local infoContent   = VK_UI.MakeContent(500, true)
+
+	VK_UI.contents = {
+		Aiming = aimbotContent, Player = playerContent, World = worldContent,
+		Whitelist = serverContent, Others = othersContent, Info = infoContent,
+	}
+
+	VK_UI.WireTabs()
+	VK_UI.SwitchTab("Aiming")
+end
+
+do
+	local _genv = (getgenv and getgenv()) or _G
+	if _genv.VK_MENU_CONN then pcall(function() _genv.VK_MENU_CONN:Disconnect() end) end
+	_genv.VK_MENU_CONN = UIS.InputBegan:Connect(function(input)
+		if not systemActive then return end
+		if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+		local keyName = input.KeyCode.Name
+		if keyName == "Unknown" then return end
+		local now = os.clock()
+
+		if MENU_REBINDING then
+			MENU_KEY_MODE = keyName
+			MENU_REBINDING = false
+			MENU_IGNORE_UNTIL = now + 0.4
+			if MENU_REBIND_DONE then MENU_REBIND_DONE(keyName) end
+			return
+		end
+
+		if keyName == MENU_KEY_MODE and now >= MENU_IGNORE_UNTIL and (now - MENU_LAST_TOGGLE) > 0.15 then
+			MENU_LAST_TOGGLE = now
+			if mainDashboardFrame then mainDashboardFrame.Visible = not mainDashboardFrame.Visible end
+		end
+	end)
+end
+
+if keyOverlay and keyOverlay.Parent then keyOverlay:Destroy() end
+if snowCanvas and snowCanvas.Parent then snowCanvas:Destroy() end
+if keyFrame and keyFrame.Parent then keyFrame:Destroy() end
+BuildMainDashboard()
+systemActive = true
