@@ -49,25 +49,41 @@ local function buildValkyrieUI()
     local UI = {}
     local currentWindow = nil
 
+    local THEME = {
+        Window    = Color3.fromRGB(10, 10, 11),
+        Top       = Color3.fromRGB(15, 15, 17),
+        Side      = Color3.fromRGB(12, 12, 14),
+        Panel     = Color3.fromRGB(18, 18, 20),
+        Panel2    = Color3.fromRGB(24, 24, 27),
+        Stroke    = Color3.fromRGB(45, 45, 50),
+        StrokeDim = Color3.fromRGB(34, 34, 38),
+        Text      = Color3.fromRGB(240, 240, 242),
+        Muted     = Color3.fromRGB(150, 150, 156),
+        Dim       = Color3.fromRGB(100, 100, 106),
+        Accent    = Color3.fromRGB(210, 45, 45),
+        AccentSoft= Color3.fromRGB(120, 30, 30),
+        Live      = Color3.fromRGB(80, 210, 140),
+    }
+
     local function corner(parent, r)
         local c = Instance.new("UICorner")
-        c.CornerRadius = UDim.new(0, r or 8)
+        c.CornerRadius = UDim.new(0, r or 6)
         c.Parent = parent
         return c
     end
     local function stroke(parent, color, thickness, transparency)
         local s = Instance.new("UIStroke")
-        s.Color = color or Color3.fromRGB(50, 50, 50)
+        s.Color = color or THEME.Stroke
         s.Thickness = thickness or 1
         s.Transparency = transparency or 0
         s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
         s.Parent = parent
         return s
     end
-    local function pad(parent, l, r, t, b)
+    local function pad(parent, l, rgt, t, b)
         local p = Instance.new("UIPadding")
         p.PaddingLeft = UDim.new(0, l or 0)
-        p.PaddingRight = UDim.new(0, r or 0)
+        p.PaddingRight = UDim.new(0, rgt or 0)
         p.PaddingTop = UDim.new(0, t or 0)
         p.PaddingBottom = UDim.new(0, b or 0)
         p.Parent = parent
@@ -90,16 +106,16 @@ local function buildValkyrieUI()
         local frame = Instance.new("Frame")
         frame.Size = UDim2.new(0, 300, 0, 74)
         frame.Position = UDim2.new(1, -320, 1, -100)
-        frame.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+        frame.BackgroundColor3 = THEME.Panel
         frame.BorderSizePixel = 0
         frame.Parent = notifyGui
         corner(frame, 8)
-        stroke(frame, Color3.fromRGB(160, 15, 15), 1.5, 0)
+        stroke(frame, THEME.Stroke, 1, 0)
 
         local accent = Instance.new("Frame")
-        accent.Size = UDim2.new(0, 3, 1, -16)
+        accent.Size = UDim2.new(0, 2, 1, -16)
         accent.Position = UDim2.new(0, 8, 0, 8)
-        accent.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+        accent.BackgroundColor3 = THEME.Accent
         accent.BorderSizePixel = 0
         accent.Parent = frame
         corner(accent, 2)
@@ -111,8 +127,8 @@ local function buildValkyrieUI()
         title.Font = Enum.Font.GothamBold
         title.TextSize = 13
         title.TextXAlignment = Enum.TextXAlignment.Left
-        title.TextColor3 = Color3.fromRGB(240, 235, 235)
-        title.Text = tostring(opts.Title or "TestMenu")
+        title.TextColor3 = THEME.Text
+        title.Text = tostring(opts.Title or "Valkyrie")
         title.Parent = frame
 
         local body = Instance.new("TextLabel")
@@ -124,7 +140,7 @@ local function buildValkyrieUI()
         body.TextWrapped = true
         body.TextXAlignment = Enum.TextXAlignment.Left
         body.TextYAlignment = Enum.TextYAlignment.Top
-        body.TextColor3 = Color3.fromRGB(165, 150, 152)
+        body.TextColor3 = THEME.Muted
         body.Text = tostring(opts.Content or "")
         body.Parent = frame
 
@@ -165,7 +181,7 @@ local function buildValkyrieUI()
         local tabBarContainer = nil
 
         -- =========================================================
-        -- KEY SYSTEM (same as ornekmenu)
+        -- KEY SYSTEM
         -- =========================================================
         local keyOverlay = Instance.new("Frame")
         keyOverlay.Size = UDim2.new(1, 0, 1, 0)
@@ -187,26 +203,26 @@ local function buildValkyrieUI()
         keyFrame.Name = "KeySystemFrame"
         keyFrame.Size = UDim2.new(0, 440, 0, 280)
         keyFrame.Position = UDim2.new(0.5, -220, 0.5, -140)
-        keyFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+        keyFrame.BackgroundColor3 = THEME.Window
         keyFrame.BorderSizePixel = 0
         keyFrame.Active = true
         keyFrame.Draggable = true
         keyFrame.ZIndex = 110
         keyFrame.Parent = gui
-        corner(keyFrame, 10)
-        stroke(keyFrame, Color3.fromRGB(160, 15, 15), 1.5, 0)
+        corner(keyFrame, 8)
+        stroke(keyFrame, THEME.Stroke, 1, 0)
 
         local kHeader = Instance.new("Frame")
         kHeader.Size = UDim2.new(1, 0, 0, 52)
-        kHeader.BackgroundColor3 = Color3.fromRGB(18, 7, 7)
+        kHeader.BackgroundColor3 = THEME.Top
         kHeader.BorderSizePixel = 0
         kHeader.ZIndex = 111
         kHeader.Parent = keyFrame
-        corner(kHeader, 10)
+        corner(kHeader, 8)
         local khp = Instance.new("Frame")
         khp.Size = UDim2.new(1, 0, 0, 12)
         khp.Position = UDim2.new(0, 0, 1, -12)
-        khp.BackgroundColor3 = Color3.fromRGB(18, 7, 7)
+        khp.BackgroundColor3 = THEME.Top
         khp.BorderSizePixel = 0
         khp.ZIndex = 111
         khp.Parent = kHeader
@@ -218,8 +234,8 @@ local function buildValkyrieUI()
         keyLogo.BorderSizePixel = 0
         keyLogo.Font = Enum.Font.GothamBold
         keyLogo.TextSize = 16
-        keyLogo.Text = "TESTMENU"
-        keyLogo.TextColor3 = Color3.fromRGB(255, 255, 255)
+        keyLogo.Text = "VALKYRIE"
+        keyLogo.TextColor3 = THEME.Text
         keyLogo.TextXAlignment = Enum.TextXAlignment.Left
         keyLogo.ZIndex = 112
         keyLogo.Parent = kHeader
@@ -229,10 +245,10 @@ local function buildValkyrieUI()
         keySub.Position = UDim2.new(0, 17, 0, 32)
         keySub.BackgroundTransparency = 1
         keySub.BorderSizePixel = 0
-        keySub.Font = Enum.Font.Gotham
+        keySub.Font = Enum.Font.Code
         keySub.TextSize = 11
-        keySub.Text = "test menu"
-        keySub.TextColor3 = Color3.fromRGB(130, 50, 50)
+        keySub.Text = "key authentication"
+        keySub.TextColor3 = THEME.Dim
         keySub.TextXAlignment = Enum.TextXAlignment.Left
         keySub.ZIndex = 112
         keySub.Parent = kHeader
@@ -240,7 +256,7 @@ local function buildValkyrieUI()
         local sep = Instance.new("Frame")
         sep.Size = UDim2.new(1, -32, 0, 1)
         sep.Position = UDim2.new(0, 16, 0, 56)
-        sep.BackgroundColor3 = Color3.fromRGB(45, 15, 15)
+        sep.BackgroundColor3 = THEME.StrokeDim
         sep.BorderSizePixel = 0
         sep.ZIndex = 111
         sep.Parent = keyFrame
@@ -250,10 +266,10 @@ local function buildValkyrieUI()
         lblKey.Position = UDim2.new(0, 16, 0, 70)
         lblKey.BackgroundTransparency = 1
         lblKey.BorderSizePixel = 0
-        lblKey.Font = Enum.Font.GothamBold
+        lblKey.Font = Enum.Font.Code
         lblKey.TextSize = 10
         lblKey.Text = "LICENSE KEY"
-        lblKey.TextColor3 = Color3.fromRGB(150, 45, 45)
+        lblKey.TextColor3 = THEME.Muted
         lblKey.TextXAlignment = Enum.TextXAlignment.Left
         lblKey.ZIndex = 111
         lblKey.Parent = keyFrame
@@ -265,15 +281,15 @@ local function buildValkyrieUI()
         keyBox.Text = ""
         keyBox.Font = Enum.Font.Code
         keyBox.TextSize = 12
-        keyBox.TextColor3 = Color3.fromRGB(230, 230, 230)
-        keyBox.PlaceholderColor3 = Color3.fromRGB(75, 75, 75)
-        keyBox.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+        keyBox.TextColor3 = THEME.Text
+        keyBox.PlaceholderColor3 = THEME.Dim
+        keyBox.BackgroundColor3 = Color3.fromRGB(18, 18, 20)
         keyBox.BorderSizePixel = 0
         keyBox.ZIndex = 112
         keyBox.ClearTextOnFocus = false
         keyBox.Parent = keyFrame
         corner(keyBox, 6)
-        stroke(keyBox, Color3.fromRGB(65, 20, 20), 1, 0)
+        stroke(keyBox, THEME.StrokeDim, 1, 0)
         pad(keyBox, 10, 10, 0, 0)
 
         local submitBtn = Instance.new("TextButton")
@@ -282,36 +298,37 @@ local function buildValkyrieUI()
         submitBtn.Text = "AUTHENTICATE"
         submitBtn.Font = Enum.Font.GothamBold
         submitBtn.TextSize = 13
-        submitBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-        submitBtn.BackgroundColor3 = Color3.fromRGB(135, 12, 12)
+        submitBtn.TextColor3 = THEME.Text
+        submitBtn.BackgroundColor3 = Color3.fromRGB(28, 28, 32)
         submitBtn.BorderSizePixel = 0
         submitBtn.ZIndex = 112
         submitBtn.Parent = keyFrame
         corner(submitBtn, 6)
-        submitBtn.MouseEnter:Connect(function() TweenService:Create(submitBtn, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(185, 18, 18)}):Play() end)
-        submitBtn.MouseLeave:Connect(function() TweenService:Create(submitBtn, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(135, 12, 12)}):Play() end)
+        stroke(submitBtn, THEME.Stroke, 1, 0)
+        submitBtn.MouseEnter:Connect(function() TweenService:Create(submitBtn, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(38, 38, 44)}):Play() end)
+        submitBtn.MouseLeave:Connect(function() TweenService:Create(submitBtn, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(28, 28, 32)}):Play() end)
 
         local getKeyBtn = Instance.new("TextButton")
         getKeyBtn.Size = UDim2.new(1, -32, 0, 30)
         getKeyBtn.Position = UDim2.new(0, 16, 0, 190)
         getKeyBtn.Text = "GET KEY - DISCORD"
-        getKeyBtn.Font = Enum.Font.Gotham
+        getKeyBtn.Font = Enum.Font.Code
         getKeyBtn.TextSize = 11
-        getKeyBtn.TextColor3 = Color3.fromRGB(150, 150, 170)
-        getKeyBtn.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
+        getKeyBtn.TextColor3 = THEME.Muted
+        getKeyBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 20)
         getKeyBtn.BorderSizePixel = 0
         getKeyBtn.ZIndex = 112
         getKeyBtn.Parent = keyFrame
         corner(getKeyBtn, 6)
-        stroke(getKeyBtn, Color3.fromRGB(45, 45, 65), 1, 0)
-        getKeyBtn.MouseEnter:Connect(function() TweenService:Create(getKeyBtn, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(30, 30, 42)}):Play() end)
-        getKeyBtn.MouseLeave:Connect(function() TweenService:Create(getKeyBtn, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(22, 22, 30)}):Play() end)
+        stroke(getKeyBtn, THEME.StrokeDim, 1, 0)
+        getKeyBtn.MouseEnter:Connect(function() TweenService:Create(getKeyBtn, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(26, 26, 30)}):Play() end)
+        getKeyBtn.MouseLeave:Connect(function() TweenService:Create(getKeyBtn, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(18, 18, 20)}):Play() end)
 
         local statusLabel = Instance.new("TextLabel")
         statusLabel.Size = UDim2.new(1, -32, 0, 20)
         statusLabel.Position = UDim2.new(0, 16, 0, 245)
         statusLabel.Text = ""
-        statusLabel.Font = Enum.Font.Gotham
+        statusLabel.Font = Enum.Font.Code
         statusLabel.TextSize = 11
         statusLabel.TextColor3 = Color3.fromRGB(255, 65, 65)
         statusLabel.BackgroundTransparency = 1
@@ -387,81 +404,100 @@ local function buildValkyrieUI()
                 end
             end
         end)
-
         -- =========================================================
-        -- MAIN MENU (exact style requested by user)
+        -- MAIN MENU (dark-glass style inspired by testmenu)
         -- =========================================================
-        local VK_UI = {
-            ACCENT   = Color3.fromRGB(200, 25, 35),
-            SIDE_BG  = Color3.fromRGB(14, 10, 12),
-            SIDE_W   = 170,
-            TOP_H    = 38,
-            WIN_W    = 830,
-            WIN_H    = 600,
-        }
-
         local function BuildMainDashboard()
             mainDashboardFrame = Instance.new("Frame")
             mainDashboardFrame.Name = "MainDashboard"
-            mainDashboardFrame.Size = UDim2.new(0, VK_UI.WIN_W, 0, VK_UI.WIN_H)
-            mainDashboardFrame.Position = UDim2.new(0.5, -VK_UI.WIN_W / 2, 0.5, -VK_UI.WIN_H / 2)
-            mainDashboardFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-            mainDashboardFrame.BorderColor3 = Color3.fromRGB(255, 0, 0)
-            mainDashboardFrame.BorderSizePixel = 1
+            mainDashboardFrame.Size = UDim2.new(0, 860, 0, 580)
+            mainDashboardFrame.Position = UDim2.new(0.5, -430, 0.5, -290)
+            mainDashboardFrame.BackgroundColor3 = THEME.Window
+            mainDashboardFrame.BorderSizePixel = 0
             mainDashboardFrame.Active = true
+            mainDashboardFrame.ClipsDescendants = false
             mainDashboardFrame.ZIndex = 5
             mainDashboardFrame.Visible = false
             mainDashboardFrame.Parent = gui
+            corner(mainDashboardFrame, 8)
+            stroke(mainDashboardFrame, THEME.Stroke, 1, 0)
 
-            local topBar = Instance.new("TextLabel")
-            topBar.Size = UDim2.new(1, 0, 0, VK_UI.TOP_H)
-            topBar.BackgroundColor3 = Color3.fromRGB(12, 8, 10)
+            local topBar = Instance.new("Frame")
+            topBar.Name = "TopBar"
+            topBar.Size = UDim2.new(1, 0, 0, 34)
+            topBar.BackgroundColor3 = THEME.Top
             topBar.BorderSizePixel = 0
-            topBar.Font = Enum.Font.GothamBold
-            topBar.Text = "  TESTMENU | [" .. MENU_KEY_MODE .. "] Toggle Menu"
-            _topBarRef = topBar
-            topBar.TextColor3 = Color3.fromRGB(235, 225, 225)
-            topBar.TextSize = 13
-            topBar.TextXAlignment = Enum.TextXAlignment.Left
             topBar.ZIndex = 6
             topBar.Parent = mainDashboardFrame
+            corner(topBar, 8)
+            local topFix = Instance.new("Frame")
+            topFix.Size = UDim2.new(1, 0, 0, 10)
+            topFix.Position = UDim2.new(0, 0, 1, -10)
+            topFix.BackgroundColor3 = THEME.Top
+            topFix.BorderSizePixel = 0
+            topFix.ZIndex = 6
+            topFix.Parent = topBar
 
-            local topPad = Instance.new("UIPadding")
-            topPad.PaddingLeft = UDim.new(0, 44)
-            topPad.Parent = topBar
+            local topSep = Instance.new("Frame")
+            topSep.Size = UDim2.new(1, -24, 0, 1)
+            topSep.Position = UDim2.new(0.5, 0, 1, 0)
+            topSep.AnchorPoint = Vector2.new(0.5, 0)
+            topSep.BackgroundColor3 = Color3.fromRGB(90, 90, 98)
+            topSep.BorderSizePixel = 0
+            topSep.ZIndex = 8
+            topSep.Parent = topBar
+            local topSepG = Instance.new("UIGradient")
+            topSepG.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1),
+                NumberSequenceKeypoint.new(0.5, 0.72),
+                NumberSequenceKeypoint.new(1, 1),
+            })
+            topSepG.Parent = topSep
 
-            local topLine = Instance.new("Frame")
-            topLine.Size = UDim2.new(1, 0, 0, 1)
-            topLine.Position = UDim2.new(0, 0, 0, VK_UI.TOP_H - 1)
-            topLine.BackgroundColor3 = Color3.fromRGB(70, 18, 24)
-            topLine.BorderSizePixel = 0
-            topLine.ZIndex = 7
-            topLine.Parent = mainDashboardFrame
+            local logoChip = Instance.new("Frame")
+            logoChip.Size = UDim2.new(0, 20, 0, 20)
+            logoChip.Position = UDim2.new(0, 10, 0.5, -10)
+            logoChip.BackgroundColor3 = THEME.Accent
+            logoChip.BorderSizePixel = 0
+            logoChip.ZIndex = 8
+            logoChip.Parent = topBar
+            corner(logoChip, 10)
+            local logoLetter = Instance.new("TextLabel")
+            logoLetter.BackgroundTransparency = 1
+            logoLetter.Size = UDim2.new(1, 0, 1, 0)
+            logoLetter.Font = Enum.Font.GothamBold
+            logoLetter.Text = "V"
+            logoLetter.TextSize = 12
+            logoLetter.TextColor3 = THEME.Text
+            logoLetter.ZIndex = 9
+            logoLetter.Parent = logoChip
 
-            local topLogo = Instance.new("ImageLabel")
-            topLogo.Name = "ValkLogo"
-            topLogo.Size = UDim2.new(0, 24, 0, 24)
-            topLogo.Position = UDim2.new(0, 14, 0, (VK_UI.TOP_H - 24) / 2)
-            topLogo.BackgroundTransparency = 1
-            topLogo.BorderSizePixel = 0
-            topLogo.ScaleType = Enum.ScaleType.Fit
-            topLogo.Image = "rbxthumb://type=Asset&id=100969753210820&w=420&h=420"
-            topLogo.ZIndex = 8
-            topLogo.Parent = mainDashboardFrame
+            local titleLbl = Instance.new("TextLabel")
+            titleLbl.Size = UDim2.new(1, -120, 1, 0)
+            titleLbl.Position = UDim2.new(0, 38, 0, 0)
+            titleLbl.BackgroundTransparency = 1
+            titleLbl.Font = Enum.Font.Code
+            titleLbl.TextSize = 14
+            titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+            titleLbl.TextColor3 = THEME.Text
+            titleLbl.Text = "Valkyrie  |  Prison Life"
+            titleLbl.ZIndex = 8
+            titleLbl.Parent = topBar
+            _topBarRef = titleLbl
 
             local closeButton = Instance.new("TextButton")
-            closeButton.Size = UDim2.new(0, VK_UI.TOP_H, 0, VK_UI.TOP_H)
-            closeButton.Position = UDim2.new(1, -VK_UI.TOP_H, 0, 0)
+            closeButton.Size = UDim2.new(0, 34, 0, 34)
+            closeButton.Position = UDim2.new(1, -34, 0, 0)
             closeButton.Text = "×"
             closeButton.Font = Enum.Font.GothamBold
-            closeButton.TextSize = 20
-            closeButton.TextColor3 = Color3.fromRGB(220, 200, 200)
-            closeButton.BackgroundColor3 = Color3.fromRGB(12, 8, 10)
+            closeButton.TextSize = 18
+            closeButton.TextColor3 = THEME.Muted
+            closeButton.BackgroundTransparency = 1
             closeButton.BorderSizePixel = 0
             closeButton.ZIndex = 10
             closeButton.Parent = topBar
-            closeButton.MouseEnter:Connect(function() closeButton.BackgroundColor3 = Color3.fromRGB(180, 30, 30) end)
-            closeButton.MouseLeave:Connect(function() closeButton.BackgroundColor3 = Color3.fromRGB(12, 8, 10) end)
+            closeButton.MouseEnter:Connect(function() closeButton.TextColor3 = THEME.Text end)
+            closeButton.MouseLeave:Connect(function() closeButton.TextColor3 = THEME.Muted end)
             closeButton.MouseButton1Click:Connect(function()
                 mainDashboardFrame.Visible = false
             end)
@@ -485,34 +521,38 @@ local function buildValkyrieUI()
                 end
             end)
 
+            local body = Instance.new("Frame")
+            body.Name = "Body"
+            body.Size = UDim2.new(1, -16, 1, -50)
+            body.Position = UDim2.new(0, 8, 0, 42)
+            body.BackgroundTransparency = 1
+            body.BorderSizePixel = 0
+            body.ZIndex = 6
+            body.Parent = mainDashboardFrame
+
             local sidebar = Instance.new("Frame")
             sidebar.Name = "Sidebar"
-            sidebar.Size = UDim2.new(0, VK_UI.SIDE_W, 1, -VK_UI.TOP_H)
-            sidebar.Position = UDim2.new(0, 0, 0, VK_UI.TOP_H)
-            sidebar.BackgroundColor3 = VK_UI.SIDE_BG
+            sidebar.Size = UDim2.new(0, 170, 1, 0)
+            sidebar.Position = UDim2.new(0, 0, 0, 0)
+            sidebar.BackgroundColor3 = THEME.Side
             sidebar.BorderSizePixel = 0
-            sidebar.ZIndex = 8
-            sidebar.Parent = mainDashboardFrame
-
-            local divider = Instance.new("Frame")
-            divider.Size = UDim2.new(0, 1, 1, 0)
-            divider.Position = UDim2.new(1, -1, 0, 0)
-            divider.BackgroundColor3 = Color3.fromRGB(45, 15, 18)
-            divider.BorderSizePixel = 0
-            divider.ZIndex = 9
-            divider.Parent = sidebar
+            sidebar.ZIndex = 7
+            sidebar.Parent = body
+            corner(sidebar, 6)
+            stroke(sidebar, THEME.StrokeDim, 1, 0)
 
             tabBarContainer = Instance.new("ScrollingFrame")
             tabBarContainer.Name = "TabList"
-            tabBarContainer.Size = UDim2.new(1, -1, 1, -68)
+            tabBarContainer.Size = UDim2.new(1, -8, 1, -16)
+            tabBarContainer.Position = UDim2.new(0, 4, 0, 8)
             tabBarContainer.BackgroundTransparency = 1
             tabBarContainer.BorderSizePixel = 0
             tabBarContainer.ScrollBarThickness = 2
-            tabBarContainer.ScrollBarImageColor3 = VK_UI.ACCENT
+            tabBarContainer.ScrollBarImageColor3 = Color3.fromRGB(90, 90, 98)
             tabBarContainer.ScrollingDirection = Enum.ScrollingDirection.Y
             tabBarContainer.CanvasSize = UDim2.new(0, 0, 0, 0)
             tabBarContainer.AutomaticCanvasSize = Enum.AutomaticSize.None
-            tabBarContainer.ZIndex = 9
+            tabBarContainer.ZIndex = 8
             tabBarContainer.Parent = sidebar
 
             local list = Instance.new("UIListLayout")
@@ -520,59 +560,21 @@ local function buildValkyrieUI()
             list.SortOrder = Enum.SortOrder.LayoutOrder
             list.Parent = tabBarContainer
 
-            local padInst = Instance.new("UIPadding")
-            padInst.PaddingTop = UDim.new(0, 10)
-            padInst.PaddingLeft = UDim.new(0, 8)
-            padInst.PaddingRight = UDim.new(0, 8)
-            padInst.Parent = tabBarContainer
+            local pageHost = Instance.new("Frame")
+            pageHost.Name = "PageHost"
+            pageHost.Size = UDim2.new(1, -182, 1, 0)
+            pageHost.Position = UDim2.new(0, 182, 0, 0)
+            pageHost.BackgroundColor3 = THEME.Panel
+            pageHost.BorderSizePixel = 0
+            pageHost.ZIndex = 7
+            pageHost.Parent = body
+            corner(pageHost, 6)
+            stroke(pageHost, THEME.StrokeDim, 1, 0)
 
-            local card = Instance.new("Frame")
-            card.Size = UDim2.new(1, -17, 0, 48)
-            card.Position = UDim2.new(0, 8, 1, -56)
-            card.BackgroundColor3 = Color3.fromRGB(24, 15, 18)
-            card.BorderSizePixel = 0
-            card.ZIndex = 9
-            card.Parent = sidebar
-            Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
-
-            local avatar = Instance.new("ImageLabel")
-            avatar.Size = UDim2.new(0, 34, 0, 34)
-            avatar.Position = UDim2.new(0, 8, 0, 7)
-            avatar.BackgroundColor3 = Color3.fromRGB(40, 25, 28)
-            avatar.BorderSizePixel = 0
-            avatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(player.UserId) .. "&w=100&h=100"
-            avatar.ZIndex = 10
-            avatar.Parent = card
-            Instance.new("UICorner", avatar).CornerRadius = UDim.new(1, 0)
-
-            local nameLbl = Instance.new("TextLabel")
-            nameLbl.Size = UDim2.new(1, -56, 0, 18)
-            nameLbl.Position = UDim2.new(0, 50, 0, 7)
-            nameLbl.BackgroundTransparency = 1
-            nameLbl.Font = Enum.Font.GothamBold
-            nameLbl.TextSize = 12
-            nameLbl.TextColor3 = Color3.fromRGB(240, 235, 235)
-            nameLbl.TextXAlignment = Enum.TextXAlignment.Left
-            nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
-            nameLbl.Text = player.DisplayName
-            nameLbl.ZIndex = 10
-            nameLbl.Parent = card
-
-            local subLbl = Instance.new("TextLabel")
-            subLbl.Size = UDim2.new(1, -56, 0, 14)
-            subLbl.Position = UDim2.new(0, 50, 0, 25)
-            subLbl.BackgroundTransparency = 1
-            subLbl.Font = Enum.Font.Gotham
-            subLbl.TextSize = 10
-            subLbl.TextColor3 = Color3.fromRGB(130, 110, 112)
-            subLbl.TextXAlignment = Enum.TextXAlignment.Left
-            subLbl.TextTruncate = Enum.TextTruncate.AtEnd
-            subLbl.Text = "@" .. player.Name
-            subLbl.ZIndex = 10
-            subLbl.Parent = card
+            return pageHost
         end
 
-        BuildMainDashboard()
+        local pageHost = BuildMainDashboard()
 
         local tabsByName = {}
         local tabOrder = 0
@@ -585,8 +587,8 @@ local function buildValkyrieUI()
                 local box = Instance.new("TextLabel")
                 box.Size = UDim2.new(0, 520, 0, 56)
                 box.Position = UDim2.new(0.5, -260, 0, 46 + ((uiErrorCount - 1) % 8) * 60)
-                box.BackgroundColor3 = Color3.fromRGB(80, 10, 10)
-                box.BackgroundTransparency = 0.05
+                box.BackgroundColor3 = Color3.fromRGB(60, 10, 10)
+                box.BackgroundTransparency = 0.1
                 box.BorderSizePixel = 0
                 box.TextColor3 = Color3.fromRGB(255, 180, 180)
                 box.Font = Enum.Font.Code
@@ -609,10 +611,11 @@ local function buildValkyrieUI()
             for n, t in pairs(tabsByName) do
                 local on = (n == name)
                 pcall(function() t.Page.Visible = on end)
-                pcall(function() t.Button.BackgroundTransparency = on and 0.1 or 1 end)
+                pcall(function() t.Button.BackgroundColor3 = on and Color3.fromRGB(28, 28, 32) or THEME.Side end)
+                pcall(function() t.Button.BackgroundTransparency = on and 0 or 1 end)
                 pcall(function() t.Bar.Visible = on end)
-                pcall(function() t.Label.TextColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(165, 150, 152) end)
-                pcall(function() t.Dot.BackgroundColor3 = on and VK_UI.ACCENT or Color3.fromRGB(90, 60, 64) end)
+                pcall(function() t.Label.TextColor3 = on and THEME.Text or THEME.Muted end)
+                pcall(function() t.Dot.BackgroundColor3 = on and THEME.Accent or Color3.fromRGB(80, 80, 86) end)
             end
         end
 
@@ -629,69 +632,68 @@ local function buildValkyrieUI()
             local okBuild, buildErr = pcall(function()
                 local btn = Instance.new("TextButton")
                 btn.Name = name
-                btn.Size = UDim2.new(1, 0, 0, 38)
+                btn.Size = UDim2.new(1, -4, 0, 32)
                 btn.LayoutOrder = tabOrder
                 btn.AutoButtonColor = false
                 btn.Text = ""
-                btn.BackgroundColor3 = Color3.fromRGB(45, 15, 20)
+                btn.BackgroundColor3 = THEME.Side
                 btn.BackgroundTransparency = 1
                 btn.BorderSizePixel = 0
                 btn.ZIndex = 10
                 btn.Parent = tabBarContainer
-                Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+                corner(btn, 6)
 
                 local bar = Instance.new("Frame")
-                bar.Size = UDim2.new(0, 3, 0, 18)
-                bar.Position = UDim2.new(0, 0, 0.5, -9)
-                bar.BackgroundColor3 = VK_UI.ACCENT
+                bar.Size = UDim2.new(0, 2, 0, 14)
+                bar.Position = UDim2.new(0, 4, 0.5, -7)
+                bar.BackgroundColor3 = THEME.Accent
                 bar.BorderSizePixel = 0
                 bar.Visible = false
                 bar.ZIndex = 12
                 bar.Parent = btn
-                Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+                corner(bar, 2)
 
                 local dot = Instance.new("Frame")
-                dot.Size = UDim2.new(0, 8, 0, 8)
-                dot.Position = UDim2.new(0, 16, 0.5, -4)
-                dot.BackgroundColor3 = Color3.fromRGB(90, 60, 64)
+                dot.Size = UDim2.new(0, 6, 0, 6)
+                dot.Position = UDim2.new(0, 14, 0.5, -3)
+                dot.BackgroundColor3 = Color3.fromRGB(80, 80, 86)
                 dot.BorderSizePixel = 0
                 dot.ZIndex = 11
                 dot.Parent = btn
-                Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+                corner(dot, 3)
 
                 local label = Instance.new("TextLabel")
-                label.Size = UDim2.new(1, -44, 1, 0)
-                label.Position = UDim2.new(0, 36, 0, 0)
+                label.Size = UDim2.new(1, -34, 1, 0)
+                label.Position = UDim2.new(0, 30, 0, 0)
                 label.BackgroundTransparency = 1
-                label.Font = Enum.Font.GothamMedium
+                label.Font = Enum.Font.Code
                 label.TextSize = 13
-                label.TextColor3 = Color3.fromRGB(165, 150, 152)
+                label.TextColor3 = THEME.Muted
                 label.TextXAlignment = Enum.TextXAlignment.Left
                 label.Text = name
                 label.ZIndex = 11
                 label.Parent = btn
 
                 btn.MouseEnter:Connect(function()
-                    if currentTab ~= name then btn.BackgroundTransparency = 0.65 end
+                    if currentTab ~= name then btn.BackgroundTransparency = 0; btn.BackgroundColor3 = Color3.fromRGB(22, 22, 25) end
                 end)
                 btn.MouseLeave:Connect(function()
-                    if currentTab ~= name then btn.BackgroundTransparency = 1 end
+                    if currentTab ~= name then btn.BackgroundTransparency = 1; btn.BackgroundColor3 = THEME.Side end
                 end)
 
                 local page = Instance.new("ScrollingFrame")
                 page.Name = name .. "_Page"
-                page.Size = UDim2.new(1, -VK_UI.SIDE_W, 1, -VK_UI.TOP_H)
-                page.Position = UDim2.new(0, VK_UI.SIDE_W, 0, VK_UI.TOP_H)
+                page.Size = UDim2.new(1, 0, 1, 0)
                 page.BackgroundTransparency = 1
                 page.BorderSizePixel = 0
-                page.ScrollBarThickness = 4
-                page.ScrollBarImageColor3 = VK_UI.ACCENT
+                page.ScrollBarThickness = 3
+                page.ScrollBarImageColor3 = Color3.fromRGB(90, 90, 98)
                 page.ScrollingDirection = Enum.ScrollingDirection.Y
                 page.CanvasSize = UDim2.new(0, 0, 0, 0)
                 page.AutomaticCanvasSize = Enum.AutomaticSize.Y
                 page.Visible = false
-                page.ZIndex = 6
-                page.Parent = mainDashboardFrame
+                page.ZIndex = 8
+                page.Parent = pageHost
 
                 local pageLayout = Instance.new("UIListLayout")
                 pageLayout.Padding = UDim.new(0, 8)
@@ -729,7 +731,7 @@ local function buildValkyrieUI()
                         local line = Instance.new("Frame")
                         line.Size = UDim2.new(1, 0, 0, 1)
                         line.Position = UDim2.new(0, 0, 0.5, 0)
-                        line.BackgroundColor3 = Color3.fromRGB(55, 20, 22)
+                        line.BackgroundColor3 = THEME.StrokeDim
                         line.BorderSizePixel = 0
                         line.Parent = holder
 
@@ -737,13 +739,13 @@ local function buildValkyrieUI()
                         title.AutomaticSize = Enum.AutomaticSize.X
                         title.Size = UDim2.new(0, 0, 0, 20)
                         title.Position = UDim2.new(0, 8, 0, 2)
-                        title.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+                        title.BackgroundColor3 = THEME.Panel
                         title.BorderSizePixel = 0
                         title.Font = Enum.Font.Code
                         title.TextSize = 11
-                        title.TextColor3 = Color3.fromRGB(255, 90, 90)
+                        title.TextColor3 = THEME.Muted
                         title.Text = "  " .. tostring(opt.Title or "Section") .. "  "
-                        title.ZIndex = 8
+                        title.ZIndex = 9
                         title.Parent = holder
                         return holder
                     end)
@@ -756,18 +758,18 @@ local function buildValkyrieUI()
                     local okB, result = pcall(function()
                         local b = Instance.new("TextButton")
                         b.Size = UDim2.new(1, 0, 0, 34)
-                        b.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+                        b.BackgroundColor3 = Color3.fromRGB(20, 20, 23)
                         b.BorderSizePixel = 0
                         b.AutoButtonColor = false
                         b.Font = Enum.Font.Code
                         b.TextSize = 12
                         b.TextXAlignment = Enum.TextXAlignment.Left
-                        b.TextColor3 = Color3.fromRGB(240, 235, 235)
+                        b.TextColor3 = THEME.Text
                         b.Text = "  " .. tostring(opt.Title or "Button")
-                        b.ZIndex = 8
+                        b.ZIndex = 9
                         b.Parent = page
                         corner(b, 6)
-                        stroke(b, Color3.fromRGB(60, 60, 60), 1, 0)
+                        stroke(b, THEME.StrokeDim, 1, 0)
 
                         local desc = tostring(opt.Desc or "")
                         if desc ~= "" then
@@ -778,17 +780,17 @@ local function buildValkyrieUI()
                             d.Font = Enum.Font.Gotham
                             d.TextSize = 9
                             d.TextXAlignment = Enum.TextXAlignment.Left
-                            d.TextColor3 = Color3.fromRGB(120, 110, 112)
+                            d.TextColor3 = THEME.Dim
                             d.Text = desc
-                            d.ZIndex = 9
+                            d.ZIndex = 10
                             d.Parent = b
                             b.Size = UDim2.new(1, 0, 0, 40)
                             b.TextYAlignment = Enum.TextYAlignment.Top
                             pad(b, 0, 0, 6, 0)
                         end
 
-                        b.MouseEnter:Connect(function() b.BackgroundColor3 = Color3.fromRGB(38, 20, 22) end)
-                        b.MouseLeave:Connect(function() b.BackgroundColor3 = Color3.fromRGB(25, 25, 25) end)
+                        b.MouseEnter:Connect(function() b.BackgroundColor3 = Color3.fromRGB(28, 28, 32) end)
+                        b.MouseLeave:Connect(function() b.BackgroundColor3 = Color3.fromRGB(20, 20, 23) end)
                         b.MouseButton1Click:Connect(function()
                             if type(opt.Callback) == "function" then pcall(opt.Callback) end
                         end)
@@ -808,14 +810,14 @@ local function buildValkyrieUI()
                         local state = opt.Value == true
                         local row = Instance.new("TextButton")
                         row.Size = UDim2.new(1, 0, 0, 38)
-                        row.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+                        row.BackgroundColor3 = Color3.fromRGB(20, 20, 23)
                         row.BorderSizePixel = 0
                         row.AutoButtonColor = false
                         row.Text = ""
-                        row.ZIndex = 8
+                        row.ZIndex = 9
                         row.Parent = page
                         corner(row, 6)
-                        stroke(row, Color3.fromRGB(60, 60, 60), 1, 0)
+                        stroke(row, THEME.StrokeDim, 1, 0)
 
                         local lbl = Instance.new("TextLabel")
                         lbl.BackgroundTransparency = 1
@@ -824,9 +826,9 @@ local function buildValkyrieUI()
                         lbl.Font = Enum.Font.Code
                         lbl.TextSize = 12
                         lbl.TextXAlignment = Enum.TextXAlignment.Left
-                        lbl.TextColor3 = Color3.fromRGB(240, 235, 235)
+                        lbl.TextColor3 = THEME.Text
                         lbl.Text = tostring(opt.Title or "Toggle")
-                        lbl.ZIndex = 9
+                        lbl.ZIndex = 10
                         lbl.Parent = row
 
                         local desc = Instance.new("TextLabel")
@@ -836,23 +838,23 @@ local function buildValkyrieUI()
                         desc.Font = Enum.Font.Gotham
                         desc.TextSize = 9
                         desc.TextXAlignment = Enum.TextXAlignment.Left
-                        desc.TextColor3 = Color3.fromRGB(120, 110, 112)
+                        desc.TextColor3 = THEME.Dim
                         desc.Text = tostring(opt.Desc or "")
-                        desc.ZIndex = 9
+                        desc.ZIndex = 10
                         desc.Parent = row
 
                         local dotF = Instance.new("Frame")
                         dotF.Name = "StatusDot"
                         dotF.Size = UDim2.new(0, 10, 0, 10)
                         dotF.Position = UDim2.new(1, -22, 0.5, -5)
-                        dotF.BackgroundColor3 = state and Color3.fromRGB(255, 70, 70) or Color3.fromRGB(90, 60, 64)
+                        dotF.BackgroundColor3 = state and THEME.Accent or Color3.fromRGB(80, 80, 86)
                         dotF.BorderSizePixel = 0
-                        dotF.ZIndex = 10
+                        dotF.ZIndex = 11
                         dotF.Parent = row
                         corner(dotF, 99)
 
                         local function render()
-                            dotF.BackgroundColor3 = state and Color3.fromRGB(255, 70, 70) or Color3.fromRGB(90, 60, 64)
+                            dotF.BackgroundColor3 = state and THEME.Accent or Color3.fromRGB(80, 80, 86)
                         end
 
                         local obj = {}
@@ -899,12 +901,12 @@ local function buildValkyrieUI()
 
                         local row = Instance.new("Frame")
                         row.Size = UDim2.new(1, 0, 0, 52)
-                        row.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+                        row.BackgroundColor3 = Color3.fromRGB(20, 20, 23)
                         row.BorderSizePixel = 0
-                        row.ZIndex = 8
+                        row.ZIndex = 9
                         row.Parent = page
                         corner(row, 6)
-                        stroke(row, Color3.fromRGB(60, 60, 60), 1, 0)
+                        stroke(row, THEME.StrokeDim, 1, 0)
 
                         local lbl = Instance.new("TextLabel")
                         lbl.BackgroundTransparency = 1
@@ -913,9 +915,9 @@ local function buildValkyrieUI()
                         lbl.Font = Enum.Font.Code
                         lbl.TextSize = 12
                         lbl.TextXAlignment = Enum.TextXAlignment.Left
-                        lbl.TextColor3 = Color3.fromRGB(240, 235, 235)
+                        lbl.TextColor3 = THEME.Text
                         lbl.Text = tostring(opt.Title or "Slider")
-                        lbl.ZIndex = 9
+                        lbl.ZIndex = 10
                         lbl.Parent = row
 
                         local valueLbl = Instance.new("TextLabel")
@@ -925,26 +927,25 @@ local function buildValkyrieUI()
                         valueLbl.Font = Enum.Font.GothamBold
                         valueLbl.TextSize = 11
                         valueLbl.TextXAlignment = Enum.TextXAlignment.Right
-                        valueLbl.TextColor3 = Color3.fromRGB(255, 170, 170)
+                        valueLbl.TextColor3 = Color3.fromRGB(230, 230, 235)
                         valueLbl.Text = tostring(value)
-                        valueLbl.ZIndex = 9
+                        valueLbl.ZIndex = 10
                         valueLbl.Parent = row
 
                         local barS = Instance.new("Frame")
-                        barS.Size = UDim2.new(1, -24, 0, 10)
-                        barS.Position = UDim2.new(0, 12, 0, 30)
-                        barS.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+                        barS.Size = UDim2.new(1, -24, 0, 6)
+                        barS.Position = UDim2.new(0, 12, 0, 34)
+                        barS.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
                         barS.BorderSizePixel = 0
-                        barS.ZIndex = 9
+                        barS.ZIndex = 10
                         barS.Parent = row
                         corner(barS, 4)
-                        stroke(barS, Color3.fromRGB(60, 60, 60), 1, 0)
 
                         local fill = Instance.new("Frame")
                         fill.Size = UDim2.new(0, 0, 1, 0)
-                        fill.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+                        fill.BackgroundColor3 = THEME.Accent
                         fill.BorderSizePixel = 0
-                        fill.ZIndex = 10
+                        fill.ZIndex = 11
                         fill.Parent = barS
                         corner(fill, 4)
 
@@ -1036,12 +1037,12 @@ local function buildValkyrieUI()
 
                         local row = Instance.new("Frame")
                         row.Size = UDim2.new(1, 0, 0, 38)
-                        row.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+                        row.BackgroundColor3 = Color3.fromRGB(20, 20, 23)
                         row.BorderSizePixel = 0
-                        row.ZIndex = 8
+                        row.ZIndex = 9
                         row.Parent = page
                         corner(row, 6)
-                        stroke(row, Color3.fromRGB(60, 60, 60), 1, 0)
+                        stroke(row, THEME.StrokeDim, 1, 0)
 
                         local lbl = Instance.new("TextLabel")
                         lbl.BackgroundTransparency = 1
@@ -1050,25 +1051,25 @@ local function buildValkyrieUI()
                         lbl.Font = Enum.Font.Code
                         lbl.TextSize = 12
                         lbl.TextXAlignment = Enum.TextXAlignment.Left
-                        lbl.TextColor3 = Color3.fromRGB(240, 235, 235)
+                        lbl.TextColor3 = THEME.Text
                         lbl.Text = tostring(opt.Title or "Dropdown")
-                        lbl.ZIndex = 9
+                        lbl.ZIndex = 10
                         lbl.Parent = row
 
                         local btnD = Instance.new("TextButton")
                         btnD.Size = UDim2.new(0.55, -18, 0, 26)
                         btnD.Position = UDim2.new(0.45, 6, 0.5, -13)
-                        btnD.BackgroundColor3 = Color3.fromRGB(35, 20, 22)
+                        btnD.BackgroundColor3 = Color3.fromRGB(28, 28, 32)
                         btnD.BorderSizePixel = 0
                         btnD.AutoButtonColor = false
                         btnD.Font = Enum.Font.GothamSemibold
                         btnD.TextSize = 11
-                        btnD.TextColor3 = Color3.fromRGB(255, 200, 200)
+                        btnD.TextColor3 = THEME.Text
                         btnD.Text = tostring(current or "")
-                        btnD.ZIndex = 9
+                        btnD.ZIndex = 10
                         btnD.Parent = row
                         corner(btnD, 6)
-                        stroke(btnD, Color3.fromRGB(90, 35, 35), 1, 0)
+                        stroke(btnD, THEME.StrokeDim, 1, 0)
 
                         local obj = {}
                         local function setValue(v, silent)
@@ -1124,12 +1125,12 @@ local function buildValkyrieUI()
                         local value = tostring(opt.Value or "")
                         local row = Instance.new("Frame")
                         row.Size = UDim2.new(1, 0, 0, 56)
-                        row.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+                        row.BackgroundColor3 = Color3.fromRGB(20, 20, 23)
                         row.BorderSizePixel = 0
-                        row.ZIndex = 8
+                        row.ZIndex = 9
                         row.Parent = page
                         corner(row, 6)
-                        stroke(row, Color3.fromRGB(60, 60, 60), 1, 0)
+                        stroke(row, THEME.StrokeDim, 1, 0)
 
                         local lbl = Instance.new("TextLabel")
                         lbl.BackgroundTransparency = 1
@@ -1138,28 +1139,28 @@ local function buildValkyrieUI()
                         lbl.Font = Enum.Font.Code
                         lbl.TextSize = 12
                         lbl.TextXAlignment = Enum.TextXAlignment.Left
-                        lbl.TextColor3 = Color3.fromRGB(240, 235, 235)
+                        lbl.TextColor3 = THEME.Text
                         lbl.Text = tostring(opt.Title or "Input")
-                        lbl.ZIndex = 9
+                        lbl.ZIndex = 10
                         lbl.Parent = row
 
                         local box = Instance.new("TextBox")
                         box.Size = UDim2.new(1, -24, 0, 24)
                         box.Position = UDim2.new(0, 12, 0, 26)
-                        box.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+                        box.BackgroundColor3 = Color3.fromRGB(16, 16, 18)
                         box.BorderSizePixel = 0
                         box.ClearTextOnFocus = false
                         box.Font = Enum.Font.Code
                         box.TextSize = 11
-                        box.TextColor3 = Color3.fromRGB(240, 235, 235)
-                        box.PlaceholderColor3 = Color3.fromRGB(120, 110, 112)
+                        box.TextColor3 = THEME.Text
+                        box.PlaceholderColor3 = THEME.Dim
                         box.PlaceholderText = tostring(opt.Placeholder or "")
                         box.Text = value
                         box.TextXAlignment = Enum.TextXAlignment.Left
-                        box.ZIndex = 9
+                        box.ZIndex = 10
                         box.Parent = row
                         corner(box, 6)
-                        stroke(box, Color3.fromRGB(65, 20, 20), 1, 0)
+                        stroke(box, THEME.StrokeDim, 1, 0)
                         pad(box, 8, 8, 0, 0)
 
                         local obj = {}
@@ -1205,7 +1206,7 @@ local function buildValkyrieUI()
             if type(tab.Input) ~= "function" then function tab:Input() return { Set=function() end, Get=function() return "" end } end end
 
             pcall(function()
-                tabBarContainer.CanvasSize = UDim2.new(0, 0, 0, (tabOrder * 42) + 20)
+                tabBarContainer.CanvasSize = UDim2.new(0, 0, 0, (tabOrder * 36) + 16)
             end)
 
             return tab
@@ -1236,7 +1237,6 @@ local function buildValkyrieUI()
             if enterPressed then doAuth() end
         end)
 
-        -- menu toggle (T like the provided menu; also keep RightShift/Insert fallback)
         UIS.InputBegan:Connect(function(input, gpe)
             if gpe then return end
             if not systemActive then return end
