@@ -32,23 +32,877 @@ do
     env._NF_Conns = {}
 end
 
-local UI
-if typeof(readfile) == "function" then
-    for _, filename in ipairs({ "nightfall_guiV2.lua", "nightfall_gui.lua" }) do
-        local ok, content = pcall(readfile, filename)
-        if ok and content and content ~= "" then
-            local loaderOk, lib = pcall(function() return loadstring(content)() end)
-            if loaderOk and type(lib) == "table" and type(lib.CreateWindow) == "function" then
-                UI = lib
-                break
+local function buildValkyrieUI()
+    local Players = game:GetService("Players")
+    local UserInputService = game:GetService("UserInputService")
+    local TweenService = game:GetService("TweenService")
+    local CoreGui = game:GetService("CoreGui")
+
+    local localPlayer = Players.LocalPlayer
+    local playerGui = localPlayer:WaitForChild("PlayerGui")
+
+    local Theme = {
+        Bg = Color3.fromRGB(10, 10, 12),
+        Panel = Color3.fromRGB(16, 16, 20),
+        Panel2 = Color3.fromRGB(22, 22, 28),
+        Card = Color3.fromRGB(26, 20, 22),
+        Card2 = Color3.fromRGB(30, 24, 26),
+        Stroke = Color3.fromRGB(72, 28, 30),
+        StrokeSoft = Color3.fromRGB(48, 28, 30),
+        Red = Color3.fromRGB(214, 54, 54),
+        RedSoft = Color3.fromRGB(150, 40, 40),
+        Text = Color3.fromRGB(245, 238, 238),
+        Muted = Color3.fromRGB(150, 140, 142),
+        Muted2 = Color3.fromRGB(110, 102, 104),
+        White = Color3.fromRGB(255, 255, 255),
+        Off = Color3.fromRGB(58, 52, 56),
+    }
+
+    local UI = {}
+    local currentWindow = nil
+
+    local function corner(parent, r)
+        local c = Instance.new("UICorner")
+        c.CornerRadius = UDim.new(0, r or 8)
+        c.Parent = parent
+        return c
+    end
+    local function stroke(parent, color, thickness, transparency)
+        local s = Instance.new("UIStroke")
+        s.Color = color or Theme.StrokeSoft
+        s.Thickness = thickness or 1
+        s.Transparency = transparency or 0.4
+        s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        s.Parent = parent
+        return s
+    end
+    local function pad(parent, l, r, t, b)
+        local p = Instance.new("UIPadding")
+        p.PaddingLeft = UDim.new(0, l or 0)
+        p.PaddingRight = UDim.new(0, r or 0)
+        p.PaddingTop = UDim.new(0, t or 0)
+        p.PaddingBottom = UDim.new(0, b or 0)
+        p.Parent = parent
+        return p
+    end
+
+    function UI:Notify(opts)
+        opts = opts or {}
+        local title = tostring(opts.Title or "Valkyrie")
+        local content = tostring(opts.Content or opts.Description or "")
+        local duration = tonumber(opts.Duration or opts.Time) or 3
+        pcall(function()
+            game:GetService("StarterGui"):SetCore("SendNotification", {
+                Title = title,
+                Text = content,
+                Duration = duration,
+            })
+        end)
+    end
+
+    function UI:CreateWindow(opts)
+        opts = opts or {}
+        if currentWindow and currentWindow._gui then
+            pcall(function() currentWindow._gui:Destroy() end)
+        end
+
+        for _, name in ipairs({"ValkyrieUI", "NightfallUI", "Nightfall"}) do
+            local old = playerGui:FindFirstChild(name)
+            if old then pcall(function() old:Destroy() end) end
+        end
+
+        local parentGui = playerGui
+        pcall(function()
+            if gethui then
+                local h = gethui()
+                if h then parentGui = h end
+            end
+        end)
+
+        local gui = Instance.new("ScreenGui")
+        gui.Name = "ValkyrieUI"
+        gui.ResetOnSpawn = false
+        gui.IgnoreGuiInset = true
+        gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+        gui.DisplayOrder = 100
+        gui.Parent = parentGui
+
+        local window = {}
+        window._gui = gui
+        window._tabs = {}
+        window._tabOrder = 0
+        window._selected = nil
+
+        local main = Instance.new("Frame")
+        main.Name = "Main"
+        main.Size = opts.Size or UDim2.new(0, 660, 0, 430)
+        main.Position = UDim2.new(0.5, -330, 0.5, -215)
+        main.BackgroundColor3 = Theme.Bg
+        main.BorderSizePixel = 0
+        main.ClipsDescendants = true
+        main.Parent = gui
+        corner(main, 14)
+        stroke(main, Color3.fromRGB(120, 30, 30), 1.4, 0.2)
+
+        local glow = Instance.new("Frame")
+        glow.BackgroundColor3 = Theme.Red
+        glow.BorderSizePixel = 0
+        glow.Size = UDim2.new(1, -40, 0, 2)
+        glow.Position = UDim2.new(0, 20, 0, 0)
+        glow.Parent = main
+        corner(glow, 99)
+        local glowGrad = Instance.new("UIGradient", glow)
+        glowGrad.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(0.15, 0.1),
+            NumberSequenceKeypoint.new(0.5, 0),
+            NumberSequenceKeypoint.new(0.85, 0.1),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+
+        local sidebar = Instance.new("Frame")
+        sidebar.Name = "Sidebar"
+        sidebar.Size = UDim2.new(0, 168, 1, -20)
+        sidebar.Position = UDim2.new(0, 10, 0, 10)
+        sidebar.BackgroundColor3 = Theme.Panel
+        sidebar.BorderSizePixel = 0
+        sidebar.Parent = main
+        corner(sidebar, 12)
+        stroke(sidebar, Theme.StrokeSoft, 1, 0.35)
+
+        local brand = Instance.new("Frame")
+        brand.Name = "Brand"
+        brand.Size = UDim2.new(1, -20, 0, 54)
+        brand.Position = UDim2.new(0, 10, 0, 10)
+        brand.BackgroundColor3 = Theme.Panel2
+        brand.BorderSizePixel = 0
+        brand.Parent = sidebar
+        corner(brand, 10)
+        stroke(brand, Theme.Stroke, 1, 0.4)
+
+        local logoDot = Instance.new("Frame")
+        logoDot.Size = UDim2.new(0, 10, 0, 10)
+        logoDot.Position = UDim2.new(0, 12, 0, 14)
+        logoDot.BackgroundColor3 = Theme.Red
+        logoDot.BorderSizePixel = 0
+        logoDot.Parent = brand
+        corner(logoDot, 99)
+
+        local titleLbl = Instance.new("TextLabel")
+        titleLbl.BackgroundTransparency = 1
+        titleLbl.Size = UDim2.new(1, -34, 0, 22)
+        titleLbl.Position = UDim2.new(0, 28, 0, 8)
+        titleLbl.Font = Enum.Font.GothamBold
+        titleLbl.TextSize = 18
+        titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+        titleLbl.TextColor3 = Theme.Text
+        titleLbl.Text = tostring(opts.Title or "VALKYRIE")
+        titleLbl.Parent = brand
+
+        local subLbl = Instance.new("TextLabel")
+        subLbl.BackgroundTransparency = 1
+        subLbl.Size = UDim2.new(1, -20, 0, 14)
+        subLbl.Position = UDim2.new(0, 12, 0, 32)
+        subLbl.Font = Enum.Font.Gotham
+        subLbl.TextSize = 10
+        subLbl.TextXAlignment = Enum.TextXAlignment.Left
+        subLbl.TextColor3 = Theme.Muted
+        subLbl.Text = "Prison Life  •  Red Edition"
+        subLbl.Parent = brand
+
+        local tabHolder = Instance.new("ScrollingFrame")
+        tabHolder.Name = "Tabs"
+        tabHolder.Size = UDim2.new(1, -20, 1, -132)
+        tabHolder.Position = UDim2.new(0, 10, 0, 74)
+        tabHolder.BackgroundTransparency = 1
+        tabHolder.BorderSizePixel = 0
+        tabHolder.ScrollBarThickness = 2
+        tabHolder.ScrollBarImageColor3 = Theme.Red
+        tabHolder.CanvasSize = UDim2.new(0,0,0,0)
+        tabHolder.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        tabHolder.Parent = sidebar
+        local tabLayout = Instance.new("UIListLayout", tabHolder)
+        tabLayout.Padding = UDim.new(0, 6)
+        tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+        local tip = Instance.new("TextLabel")
+        tip.BackgroundTransparency = 1
+        tip.Size = UDim2.new(1, -20, 0, 28)
+        tip.Position = UDim2.new(0, 10, 1, -38)
+        tip.Font = Enum.Font.Gotham
+        tip.TextSize = 10
+        tip.TextWrapped = true
+        tip.TextXAlignment = Enum.TextXAlignment.Left
+        tip.TextYAlignment = Enum.TextYAlignment.Top
+        tip.TextColor3 = Theme.Muted2
+        tip.Text = "Toggle menu: RightShift / Insert"
+        tip.Parent = sidebar
+
+        local content = Instance.new("Frame")
+        content.Name = "Content"
+        content.Size = UDim2.new(1, -198, 1, -20)
+        content.Position = UDim2.new(0, 188, 0, 10)
+        content.BackgroundColor3 = Theme.Panel
+        content.BorderSizePixel = 0
+        content.Parent = main
+        corner(content, 12)
+        stroke(content, Theme.StrokeSoft, 1, 0.35)
+
+        local contentTop = Instance.new("Frame")
+        contentTop.Name = "ContentTop"
+        contentTop.Size = UDim2.new(1, -20, 0, 44)
+        contentTop.Position = UDim2.new(0, 10, 0, 10)
+        contentTop.BackgroundColor3 = Theme.Panel2
+        contentTop.BorderSizePixel = 0
+        contentTop.Parent = content
+        corner(contentTop, 10)
+
+        local pageTitle = Instance.new("TextLabel")
+        pageTitle.BackgroundTransparency = 1
+        pageTitle.Size = UDim2.new(1, -120, 0, 20)
+        pageTitle.Position = UDim2.new(0, 14, 0, 6)
+        pageTitle.Font = Enum.Font.GothamBold
+        pageTitle.TextSize = 15
+        pageTitle.TextXAlignment = Enum.TextXAlignment.Left
+        pageTitle.TextColor3 = Theme.Text
+        pageTitle.Text = "Valkyrie"
+        pageTitle.Parent = contentTop
+
+        local pageSub = Instance.new("TextLabel")
+        pageSub.BackgroundTransparency = 1
+        pageSub.Size = UDim2.new(1, -120, 0, 14)
+        pageSub.Position = UDim2.new(0, 14, 0, 24)
+        pageSub.Font = Enum.Font.Gotham
+        pageSub.TextSize = 10
+        pageSub.TextXAlignment = Enum.TextXAlignment.Left
+        pageSub.TextColor3 = Theme.Muted
+        pageSub.Text = "Custom red control panel"
+        pageSub.Parent = contentTop
+
+        local minimizeBtn = Instance.new("TextButton")
+        minimizeBtn.Size = UDim2.new(0, 30, 0, 28)
+        minimizeBtn.Position = UDim2.new(1, -74, 0, 8)
+        minimizeBtn.BackgroundColor3 = Color3.fromRGB(42, 30, 32)
+        minimizeBtn.Text = "-"
+        minimizeBtn.TextColor3 = Theme.Text
+        minimizeBtn.Font = Enum.Font.GothamBold
+        minimizeBtn.TextSize = 14
+        minimizeBtn.BorderSizePixel = 0
+        minimizeBtn.AutoButtonColor = true
+        minimizeBtn.Parent = contentTop
+        corner(minimizeBtn, 8)
+
+        local closeBtn = Instance.new("TextButton")
+        closeBtn.Size = UDim2.new(0, 30, 0, 28)
+        closeBtn.Position = UDim2.new(1, -38, 0, 8)
+        closeBtn.BackgroundColor3 = Color3.fromRGB(92, 30, 32)
+        closeBtn.Text = "X"
+        closeBtn.TextColor3 = Color3.fromRGB(255, 220, 220)
+        closeBtn.Font = Enum.Font.GothamBold
+        closeBtn.TextSize = 12
+        closeBtn.BorderSizePixel = 0
+        closeBtn.AutoButtonColor = true
+        closeBtn.Parent = contentTop
+        corner(closeBtn, 8)
+
+        local pagesHost = Instance.new("Frame")
+        pagesHost.Name = "PagesHost"
+        pagesHost.Size = UDim2.new(1, -20, 1, -68)
+        pagesHost.Position = UDim2.new(0, 10, 0, 60)
+        pagesHost.BackgroundTransparency = 1
+        pagesHost.Parent = content
+
+        local minimized = false
+        local function setMinimized(state)
+            minimized = state
+            sidebar.Visible = not minimized
+            content.Visible = not minimized
+            main.Size = minimized and UDim2.new(0, 660, 0, 64) or (opts.Size or UDim2.new(0, 660, 0, 430))
+            local mini = main:FindFirstChild("MiniHeader")
+            if minimized then
+                if not mini then
+                    mini = Instance.new("TextLabel")
+                    mini.Name = "MiniHeader"
+                    mini.BackgroundTransparency = 1
+                    mini.Size = UDim2.new(1, -120, 1, 0)
+                    mini.Position = UDim2.new(0, 18, 0, 0)
+                    mini.Font = Enum.Font.GothamBold
+                    mini.TextSize = 15
+                    mini.TextXAlignment = Enum.TextXAlignment.Left
+                    mini.TextColor3 = Theme.Text
+                    mini.Text = "VALKYRIE  •  Prison Life"
+                    mini.Parent = main
+                end
+                mini.Visible = true
+            else
+                if mini then mini.Visible = false end
             end
         end
+
+        minimizeBtn.MouseButton1Click:Connect(function()
+            setMinimized(not minimized)
+        end)
+        closeBtn.MouseButton1Click:Connect(function()
+            gui.Enabled = not gui.Enabled
+        end)
+
+        local function makeDraggable(handle)
+            local dragging, dragStart, startPos
+            handle.InputBegan:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                    dragging = true
+                    dragStart = input.Position
+                    startPos = main.Position
+                    input.Changed:Connect(function()
+                        if input.UserInputState == Enum.UserInputState.End then dragging = false end
+                    end)
+                end
+            end)
+            UserInputService.InputChanged:Connect(function(input)
+                if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                    local delta = input.Position - dragStart
+                    main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+                end
+            end)
+        end
+        makeDraggable(contentTop)
+        makeDraggable(brand)
+        makeDraggable(titleLbl)
+        makeDraggable(pageTitle)
+
+        UserInputService.InputBegan:Connect(function(input, gp)
+            if gp then return end
+            if input.KeyCode == Enum.KeyCode.RightShift or input.KeyCode == Enum.KeyCode.Insert then
+                gui.Enabled = not gui.Enabled
+            end
+        end)
+
+        local function selectTab(name)
+            for n, t in pairs(window._tabs) do
+                if t._page then t._page.Visible = (n == name) end
+                if t._button then
+                    local active = (n == name)
+                    t._button.BackgroundColor3 = active and Color3.fromRGB(72, 28, 30) or Color3.fromRGB(28, 24, 26)
+                    t._label.TextColor3 = active and Theme.White or Color3.fromRGB(196, 186, 188)
+                    t._indicator.BackgroundTransparency = active and 0 or 1
+                    t._stroke.Transparency = active and 0.25 or 0.75
+                end
+            end
+            window._selected = name
+            pageTitle.Text = name
+            local t = window._tabs[name]
+            pageSub.Text = (t and t._desc) or "Valkyrie control panel"
+        end
+
+        function window:Tab(tabOpts)
+            tabOpts = tabOpts or {}
+            local name = tostring(tabOpts.Title or ("Tab" .. tostring(window._tabOrder + 1)))
+            window._tabOrder += 1
+
+            local btn = Instance.new("TextButton")
+            btn.Name = name .. "Tab"
+            btn.Size = UDim2.new(1, 0, 0, 36)
+            btn.BackgroundColor3 = Color3.fromRGB(28, 24, 26)
+            btn.BorderSizePixel = 0
+            btn.AutoButtonColor = true
+            btn.Text = ""
+            btn.LayoutOrder = window._tabOrder
+            btn.Parent = tabHolder
+            corner(btn, 9)
+            local bst = stroke(btn, Theme.StrokeSoft, 1, 0.75)
+
+            local indicator = Instance.new("Frame")
+            indicator.Name = "Indicator"
+            indicator.Size = UDim2.new(0, 3, 0, 18)
+            indicator.Position = UDim2.new(0, 6, 0.5, -9)
+            indicator.BackgroundColor3 = Theme.Red
+            indicator.BorderSizePixel = 0
+            indicator.BackgroundTransparency = 1
+            indicator.Parent = btn
+            corner(indicator, 99)
+
+            local lbl = Instance.new("TextLabel")
+            lbl.BackgroundTransparency = 1
+            lbl.Size = UDim2.new(1, -26, 1, 0)
+            lbl.Position = UDim2.new(0, 16, 0, 0)
+            lbl.Font = Enum.Font.GothamSemibold
+            lbl.TextSize = 12
+            lbl.TextXAlignment = Enum.TextXAlignment.Left
+            lbl.TextColor3 = Color3.fromRGB(196, 186, 188)
+            lbl.Text = name
+            lbl.Parent = btn
+
+            local page = Instance.new("ScrollingFrame")
+            page.Name = name .. "Page"
+            page.Size = UDim2.new(1, 0, 1, 0)
+            page.BackgroundTransparency = 1
+            page.BorderSizePixel = 0
+            page.ScrollBarThickness = 3
+            page.ScrollBarImageColor3 = Theme.Red
+            page.CanvasSize = UDim2.new(0, 0, 0, 0)
+            page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+            page.Visible = false
+            page.Parent = pagesHost
+            local layout = Instance.new("UIListLayout", page)
+            layout.Padding = UDim.new(0, 8)
+            layout.SortOrder = Enum.SortOrder.LayoutOrder
+            pad(page, 2, 8, 2, 6)
+
+            local tab = {}
+            tab._page = page
+            tab._button = btn
+            tab._label = lbl
+            tab._indicator = indicator
+            tab._stroke = bst
+            tab._desc = "Valkyrie control panel"
+
+            window._tabs[name] = tab
+
+            btn.MouseButton1Click:Connect(function()
+                selectTab(name)
+            end)
+
+            function tab:Select()
+                selectTab(name)
+            end
+
+            function tab:Section(secOpts)
+                secOpts = secOpts or {}
+                local holder = Instance.new("Frame")
+                holder.Size = UDim2.new(1, 0, 0, 22)
+                holder.BackgroundTransparency = 1
+                holder.Parent = page
+
+                local sl = Instance.new("TextLabel")
+                sl.BackgroundTransparency = 1
+                sl.Size = UDim2.new(1, 0, 1, 0)
+                sl.Font = Enum.Font.GothamBold
+                sl.TextSize = 11
+                sl.TextXAlignment = Enum.TextXAlignment.Left
+                sl.TextColor3 = Color3.fromRGB(255, 125, 125)
+                sl.Text = string.upper(tostring(secOpts.Title or "Section"))
+                sl.Parent = holder
+
+                local line = Instance.new("Frame")
+                line.BorderSizePixel = 0
+                line.BackgroundColor3 = Color3.fromRGB(70, 30, 32)
+                line.Size = UDim2.new(1, 0, 0, 1)
+                line.Position = UDim2.new(0, 0, 1, -1)
+                line.Parent = holder
+                return holder
+            end
+
+            function tab:Button(opt)
+                opt = opt or {}
+                local b = Instance.new("TextButton")
+                b.Size = UDim2.new(1, 0, 0, 36)
+                b.BackgroundColor3 = Color3.fromRGB(60, 26, 28)
+                b.BorderSizePixel = 0
+                b.AutoButtonColor = true
+                b.Font = Enum.Font.GothamSemibold
+                b.TextSize = 12
+                b.TextColor3 = Theme.Text
+                b.Text = tostring(opt.Title or "Button")
+                b.Parent = page
+                corner(b, 9)
+                stroke(b, Theme.Stroke, 1, 0.4)
+                b.MouseButton1Click:Connect(function()
+                    if type(opt.Callback) == "function" then pcall(opt.Callback) end
+                end)
+                local obj = {}
+                function obj:SetText(t) b.Text = tostring(t) end
+                function obj.Set(self, t) if self == obj then obj:SetText(t) else obj:SetText(self) end end
+                return obj
+            end
+
+            function tab:Toggle(opt)
+                opt = opt or {}
+                local state = opt.Value == true
+                local row = Instance.new("Frame")
+                row.Size = UDim2.new(1, 0, 0, 38)
+                row.BackgroundColor3 = Theme.Card
+                row.BorderSizePixel = 0
+                row.Parent = page
+                corner(row, 9)
+                stroke(row, Theme.StrokeSoft, 1, 0.55)
+
+                local lbl = Instance.new("TextLabel")
+                lbl.BackgroundTransparency = 1
+                lbl.Size = UDim2.new(1, -74, 0, 18)
+                lbl.Position = UDim2.new(0, 12, 0, 4)
+                lbl.Font = Enum.Font.Gotham
+                lbl.TextSize = 12
+                lbl.TextXAlignment = Enum.TextXAlignment.Left
+                lbl.TextColor3 = Theme.Text
+                lbl.Text = tostring(opt.Title or "Toggle")
+                lbl.Parent = row
+
+                local desc = Instance.new("TextLabel")
+                desc.BackgroundTransparency = 1
+                desc.Size = UDim2.new(1, -74, 0, 14)
+                desc.Position = UDim2.new(0, 12, 0, 20)
+                desc.Font = Enum.Font.Gotham
+                desc.TextSize = 9
+                desc.TextXAlignment = Enum.TextXAlignment.Left
+                desc.TextColor3 = Theme.Muted
+                desc.Text = tostring(opt.Desc or "")
+                desc.Parent = row
+
+                local switch = Instance.new("TextButton")
+                switch.Size = UDim2.new(0, 46, 0, 24)
+                switch.Position = UDim2.new(1, -58, 0.5, -12)
+                switch.BackgroundColor3 = state and Theme.Red or Theme.Off
+                switch.BorderSizePixel = 0
+                switch.Text = ""
+                switch.AutoButtonColor = false
+                switch.Parent = row
+                corner(switch, 99)
+
+                local knob = Instance.new("Frame")
+                knob.Size = UDim2.new(0, 18, 0, 18)
+                knob.Position = state and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
+                knob.BackgroundColor3 = Theme.White
+                knob.BorderSizePixel = 0
+                knob.Parent = switch
+                corner(knob, 99)
+
+                local function render()
+                    switch.BackgroundColor3 = state and Theme.Red or Theme.Off
+                    knob.Position = state and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
+                end
+
+                local obj = {}
+                function obj:Set(v, silent)
+                    state = v == true
+                    render()
+                    if not silent and type(opt.Callback) == "function" then
+                        pcall(opt.Callback, state)
+                    end
+                end
+                function obj.Set(self, v, silent)
+                    if self == obj then return obj:Set(v, silent) end
+                    return obj:Set(self, v)
+                end
+                function obj:Get() return state end
+
+                switch.MouseButton1Click:Connect(function()
+                    state = not state
+                    render()
+                    if type(opt.Callback) == "function" then pcall(opt.Callback, state) end
+                end)
+
+                render()
+                return obj
+            end
+
+            function tab:Slider(opt)
+                opt = opt or {}
+                local minV = 0
+                local maxV = 100
+                local defaultV = 0
+                if type(opt.Value) == "table" then
+                    minV = tonumber(opt.Value.Min) or 0
+                    maxV = tonumber(opt.Value.Max) or 100
+                    defaultV = tonumber(opt.Value.Default) or minV
+                elseif type(opt.Value) == "number" then
+                    defaultV = opt.Value
+                end
+                local value = math.clamp(defaultV, minV, maxV)
+
+                local row = Instance.new("Frame")
+                row.Size = UDim2.new(1, 0, 0, 54)
+                row.BackgroundColor3 = Theme.Card
+                row.BorderSizePixel = 0
+                row.Parent = page
+                corner(row, 9)
+                stroke(row, Theme.StrokeSoft, 1, 0.55)
+
+                local lbl = Instance.new("TextLabel")
+                lbl.BackgroundTransparency = 1
+                lbl.Size = UDim2.new(1, -90, 0, 18)
+                lbl.Position = UDim2.new(0, 12, 0, 6)
+                lbl.Font = Enum.Font.Gotham
+                lbl.TextSize = 12
+                lbl.TextXAlignment = Enum.TextXAlignment.Left
+                lbl.TextColor3 = Theme.Text
+                lbl.Text = tostring(opt.Title or "Slider")
+                lbl.Parent = row
+
+                local valueLbl = Instance.new("TextLabel")
+                valueLbl.BackgroundTransparency = 1
+                valueLbl.Size = UDim2.new(0, 70, 0, 18)
+                valueLbl.Position = UDim2.new(1, -82, 0, 6)
+                valueLbl.Font = Enum.Font.GothamBold
+                valueLbl.TextSize = 12
+                valueLbl.TextXAlignment = Enum.TextXAlignment.Right
+                valueLbl.TextColor3 = Color3.fromRGB(255, 170, 170)
+                valueLbl.Text = tostring(value)
+                valueLbl.Parent = row
+
+                local bar = Instance.new("Frame")
+                bar.Size = UDim2.new(1, -24, 0, 8)
+                bar.Position = UDim2.new(0, 12, 1, -16)
+                bar.BackgroundColor3 = Color3.fromRGB(52, 40, 42)
+                bar.BorderSizePixel = 0
+                bar.Parent = row
+                corner(bar, 99)
+
+                local fill = Instance.new("Frame")
+                fill.Size = UDim2.new(0, 0, 1, 0)
+                fill.BackgroundColor3 = Theme.Red
+                fill.BorderSizePixel = 0
+                fill.Parent = bar
+                corner(fill, 99)
+
+                local dot = Instance.new("Frame")
+                dot.Size = UDim2.new(0, 10, 0, 10)
+                dot.AnchorPoint = Vector2.new(0.5, 0.5)
+                dot.Position = UDim2.new(0, 0, 0.5, 0)
+                dot.BackgroundColor3 = Theme.White
+                dot.BorderSizePixel = 0
+                dot.Parent = bar
+                corner(dot, 99)
+
+                local function roundToStep(v)
+                    if (maxV - minV) <= 2 then
+                        return math.floor(v * 100 + 0.5) / 100
+                    end
+                    return math.floor(v + 0.5)
+                end
+
+                local function apply(v, silent)
+                    v = math.clamp(tonumber(v) or minV, minV, maxV)
+                    v = roundToStep(v)
+                    value = v
+                    local ratio = (maxV == minV) and 0 or ((value - minV) / (maxV - minV))
+                    fill.Size = UDim2.new(ratio, 0, 1, 0)
+                    dot.Position = UDim2.new(ratio, 0, 0.5, 0)
+                    valueLbl.Text = tostring(value)
+                    if not silent and type(opt.Callback) == "function" then
+                        pcall(opt.Callback, value)
+                    end
+                end
+
+                apply(value, true)
+
+                local dragging = false
+                local function setFromInput(input)
+                    local absPos = bar.AbsolutePosition.X
+                    local absSize = bar.AbsoluteSize.X
+                    if absSize <= 0 then return end
+                    local alpha = math.clamp((input.Position.X - absPos) / absSize, 0, 1)
+                    apply(minV + (maxV - minV) * alpha, false)
+                end
+
+                bar.InputBegan:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                        dragging = true
+                        setFromInput(input)
+                        input.Changed:Connect(function()
+                            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+                        end)
+                    end
+                end)
+                row.InputBegan:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                        local y = input.Position.Y
+                        local topY = bar.AbsolutePosition.Y - 8
+                        local botY = bar.AbsolutePosition.Y + bar.AbsoluteSize.Y + 8
+                        if y >= topY and y <= botY then
+                            dragging = true
+                            setFromInput(input)
+                            input.Changed:Connect(function()
+                                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+                            end)
+                        end
+                    end
+                end)
+                UserInputService.InputChanged:Connect(function(input)
+                    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                        setFromInput(input)
+                    end
+                end)
+
+                local obj = {}
+                function obj:Set(v, silent) apply(v, silent) end
+                function obj.Set(self, v, silent)
+                    if self == obj then return obj:Set(v, silent) end
+                    return obj:Set(self, v)
+                end
+                function obj:Get() return value end
+                return obj
+            end
+
+            function tab:Dropdown(opt)
+                opt = opt or {}
+                local values = {}
+                for _, v in ipairs(opt.Values or {}) do table.insert(values, v) end
+                local current = opt.Value
+                local idx = 1
+                for i, v in ipairs(values) do if v == current then idx = i break end end
+                if current == nil and #values > 0 then current = values[1]; idx = 1 end
+
+                local row = Instance.new("Frame")
+                row.Size = UDim2.new(1, 0, 0, 38)
+                row.BackgroundColor3 = Theme.Card
+                row.BorderSizePixel = 0
+                row.Parent = page
+                corner(row, 9)
+                stroke(row, Theme.StrokeSoft, 1, 0.55)
+
+                local lbl = Instance.new("TextLabel")
+                lbl.BackgroundTransparency = 1
+                lbl.Size = UDim2.new(0.45, -10, 1, 0)
+                lbl.Position = UDim2.new(0, 12, 0, 0)
+                lbl.Font = Enum.Font.Gotham
+                lbl.TextSize = 12
+                lbl.TextXAlignment = Enum.TextXAlignment.Left
+                lbl.TextColor3 = Theme.Text
+                lbl.Text = tostring(opt.Title or "Dropdown")
+                lbl.Parent = row
+
+                local btn = Instance.new("TextButton")
+                btn.Size = UDim2.new(0.55, -18, 0, 26)
+                btn.Position = UDim2.new(0.45, 6, 0.5, -13)
+                btn.BackgroundColor3 = Color3.fromRGB(52, 30, 32)
+                btn.BorderSizePixel = 0
+                btn.AutoButtonColor = true
+                btn.Font = Enum.Font.GothamSemibold
+                btn.TextSize = 11
+                btn.TextColor3 = Color3.fromRGB(255, 225, 225)
+                btn.Text = tostring(current or "")
+                btn.Parent = row
+                corner(btn, 7)
+                stroke(btn, Theme.Stroke, 1, 0.45)
+
+                local obj = {}
+                local function setValue(v, silent)
+                    current = v
+                    for i, vv in ipairs(values) do if vv == v then idx = i break end end
+                    btn.Text = tostring(current or "")
+                    if not silent and type(opt.Callback) == "function" then
+                        pcall(opt.Callback, current)
+                    end
+                end
+                function obj:Set(v, silent) setValue(v, silent) end
+                function obj.Set(self, v, silent)
+                    if self == obj then return obj:Set(v, silent) end
+                    return obj:Set(self, v)
+                end
+                function obj:Refresh(newValues)
+                    values = {}
+                    for _, v in ipairs(newValues or {}) do table.insert(values, v) end
+                    if #values == 0 then
+                        idx = 1
+                        current = nil
+                        btn.Text = ""
+                        return
+                    end
+                    local found = false
+                    for i, v in ipairs(values) do if v == current then idx = i; found = true break end end
+                    if not found then idx = 1; current = values[1] end
+                    btn.Text = tostring(current or "")
+                end
+                function obj.Refresh(self, newValues)
+                    if self == obj then return obj:Refresh(newValues) end
+                    return obj:Refresh(self)
+                end
+                function obj:Get() return current end
+
+                btn.MouseButton1Click:Connect(function()
+                    if #values == 0 then return end
+                    idx = idx % #values + 1
+                    current = values[idx]
+                    btn.Text = tostring(current)
+                    if type(opt.Callback) == "function" then pcall(opt.Callback, current) end
+                end)
+
+                return obj
+            end
+
+            function tab:Input(opt)
+                opt = opt or {}
+                local value = tostring(opt.Value or "")
+                local row = Instance.new("Frame")
+                row.Size = UDim2.new(1, 0, 0, 56)
+                row.BackgroundColor3 = Theme.Card
+                row.BorderSizePixel = 0
+                row.Parent = page
+                corner(row, 9)
+                stroke(row, Theme.StrokeSoft, 1, 0.55)
+
+                local lbl = Instance.new("TextLabel")
+                lbl.BackgroundTransparency = 1
+                lbl.Size = UDim2.new(1, -24, 0, 18)
+                lbl.Position = UDim2.new(0, 12, 0, 6)
+                lbl.Font = Enum.Font.Gotham
+                lbl.TextSize = 12
+                lbl.TextXAlignment = Enum.TextXAlignment.Left
+                lbl.TextColor3 = Theme.Text
+                lbl.Text = tostring(opt.Title or "Input")
+                lbl.Parent = row
+
+                local box = Instance.new("TextBox")
+                box.Size = UDim2.new(1, -24, 0, 24)
+                box.Position = UDim2.new(0, 12, 0, 26)
+                box.BackgroundColor3 = Color3.fromRGB(44, 30, 32)
+                box.BorderSizePixel = 0
+                box.ClearTextOnFocus = false
+                box.Font = Enum.Font.Gotham
+                box.TextSize = 11
+                box.TextColor3 = Theme.Text
+                box.PlaceholderColor3 = Theme.Muted2
+                box.PlaceholderText = tostring(opt.Placeholder or "")
+                box.Text = value
+                box.TextXAlignment = Enum.TextXAlignment.Left
+                box.Parent = row
+                corner(box, 7)
+                stroke(box, Theme.Stroke, 1, 0.5)
+                pad(box, 8, 8, 0, 0)
+
+                local obj = {}
+                local function setValue(v, silent)
+                    value = tostring(v or "")
+                    box.Text = value
+                    if not silent and type(opt.Callback) == "function" then
+                        pcall(opt.Callback, value)
+                    end
+                end
+                function obj:Set(v, silent) setValue(v, silent) end
+                function obj.Set(self, v, silent)
+                    if self == obj then return obj:Set(v, silent) end
+                    return obj:Set(self, v)
+                end
+                function obj:Get() return value end
+
+                box.FocusLost:Connect(function()
+                    value = box.Text
+                    if type(opt.Callback) == "function" then pcall(opt.Callback, value) end
+                end)
+
+                return obj
+            end
+
+            if not window._selected then
+                selectTab(name)
+            end
+
+            return tab
+        end
+
+        function window:SelectTab(name)
+            selectTab(name)
+        end
+
+        currentWindow = window
+        return window
     end
+
+    return UI
 end
-if not UI then
-    UI = loadstring(game:HttpGet("https://raw.githubusercontent.com/Entervalov/NightFall/main/nightfall_gui.lua"))()
-end
-assert(type(UI) == "table" and type(UI.CreateWindow) == "function", "NightFall must return the UI library")
+
+local UI = buildValkyrieUI()
+assert(type(UI) == "table" and type(UI.CreateWindow) == "function", "Valkyrie UI must return the UI library")
 
 local Settings = {
     AntiJump = true,
@@ -575,46 +1429,100 @@ local function resolveTouchGiver(indices, nested)
 end
 
 local function getGiverByWeaponName(weaponName)
-    -- script1-style giver lookup
+    -- script1-style giver lookup: prefer TouchGiver/ITEMPICKUP by name
     if not weaponName then return nil end
     local n = tostring(weaponName):lower()
 
-    -- direct TouchGiver in workspace (M4A1 case)
-    if n:find("m4a1") or n:find("m4") then
-        local obj = Workspace:FindFirstChild("TouchGiver")
-        local inner = obj and obj:FindFirstChild("TouchGiver")
-        if inner and inner:IsA("BasePart") then return inner end
-        if obj and obj:IsA("BasePart") then return obj end
+    local function nameMatches(gunName)
+        local g = tostring(gunName or ""):lower()
+        if g == "" then return false end
+        if n:find("ak") and g:find("ak") then return true end
+        if (n:find("remington") or n:find("shotgun")) and g:find("remington") then return true end
+        if n:find("m9") and g:find("m9") then return true end
+        if (n:find("m4a1") or n == "m4" or n:find("m4")) and (g:find("m4a1") or g:find("m4")) then return true end
+        if n:find("mp5") and g:find("mp5") then return true end
+        if n:find("sniper") and (g:find("sniper") or g:find("m110")) then return true end
+        if n:find("fnfal") and (g:find("fnfal") or g:find("fal")) then return true end
+        if n:find("revolver") and g:find("revolver") then return true end
+        if g:find(n, 1, true) or n:find(g, 1, true) then return true end
+        return false
     end
 
-    -- Prison_ITEMS giver folder
-    local items = Workspace:FindFirstChild("Prison_ITEMS")
-    local givers = items and items:FindFirstChild("giver")
+    local function giverPartFromModel(m)
+        if not m then return nil end
+        local item = m:FindFirstChild("ITEMPICKUP") or m:FindFirstChild("ItemPickup") or m:FindFirstChild("TouchGiver")
+        if item and item:IsA("BasePart") then return item end
+        if item and item:IsA("Model") then
+            local inner = item:FindFirstChild("TouchGiver") or item:FindFirstChildWhichIsA("BasePart", true)
+            if inner and inner:IsA("BasePart") then return inner end
+        end
+        local any = m:FindFirstChildWhichIsA("BasePart", true)
+        if any then return any end
+        return nil
+    end
+
+    -- 1) Prison_ITEMS.giver (most reliable for Prison Life)
+    local items = workspace:FindFirstChild("Prison_ITEMS") or Workspace:FindFirstChild("Prison_ITEMS")
+    local givers = items and (items:FindFirstChild("giver") or items:FindFirstChild("Giver"))
     if givers then
         for _, m in ipairs(givers:GetChildren()) do
-            local mn = m.Name:lower()
-            local match = false
-            if n:find("ak") and mn:find("ak") then match = true end
-            if (n:find("remington") or n:find("shotgun")) and mn:find("remington") then match = true end
-            if n:find("m9") and mn:find("m9") then match = true end
-            if n:find("m4") and mn:find("m4") then match = true end
-            if n:find("mp5") and mn:find("mp5") then match = true end
-            if n:find("sniper") and mn:find("sniper") then match = true end
-            if n:find("fnfal") and mn:find("fal") then match = true end
-            if n:find("revolver") and mn:find("revolver") then match = true end
-            if not match and mn:find(n, 1, true) then match = true end
-            if match then
-                local tg = m:FindFirstChild("TouchGiver") or m:FindFirstChildWhichIsA("BasePart")
-                if tg and tg:IsA("BasePart") then return tg end
+            if nameMatches(m.Name) then
+                local part = giverPartFromModel(m)
+                if part then return part end
             end
         end
     end
 
-    -- fallback: scan workspace descendants for TouchGiver-like giver models
-    for _, d in ipairs(Workspace:GetDescendants()) do
-        if d:IsA("Model") and d.Name:lower():find(n, 1, true) then
-            local tg = d:FindFirstChild("TouchGiver")
-            if tg and tg:IsA("BasePart") then return tg end
+    -- 2) QueryDescendants("#TouchGiver") (script1-style)
+    local ok, touchGivers = pcall(function()
+        if workspace.QueryDescendants then
+            return workspace:QueryDescendants("#TouchGiver")
+        end
+        return nil
+    end)
+    if ok and type(touchGivers) == "table" then
+        for _, inst in ipairs(touchGivers) do
+            if inst and inst:IsA("BasePart") then
+                local p1 = inst.Parent
+                local p2 = p1 and p1.Parent
+                local n1 = p1 and p1.Name or ""
+                local n2 = p2 and p2.Name or ""
+                if nameMatches(n1) or nameMatches(n2) then
+                    return inst
+                end
+            end
+        end
+    end
+
+    -- 3) Direct workspace TouchGiver (M4A1 special case)
+    if n:find("m4") then
+        local obj = workspace:FindFirstChild("TouchGiver") or Workspace:FindFirstChild("TouchGiver")
+        if obj then
+            local inner = obj:FindFirstChild("TouchGiver")
+            if inner and inner:IsA("BasePart") then return inner end
+            if obj:IsA("BasePart") then return obj end
+            local bp = obj:FindFirstChildWhichIsA("BasePart", true)
+            if bp then return bp end
+        end
+    end
+
+    -- 4) Generic descendant scan
+    for _, d in ipairs(workspace:GetDescendants()) do
+        if d:IsA("Model") and nameMatches(d.Name) then
+            local part = giverPartFromModel(d)
+            if part then return part end
+        end
+    end
+
+    -- 5) Legacy index fallback
+    if n:find("m9") then
+        local spec = GIVER_DEFS.m9
+        if spec then local found = resolveTouchGiver(spec[1], spec[2]); if found then return found end end
+    end
+    for key, spec in pairs(GIVER_DEFS) do
+        if n:find(key) then
+            local found = resolveTouchGiver(spec[1], spec[2])
+            if found then return found end
         end
     end
 
@@ -622,7 +1530,7 @@ local function getGiverByWeaponName(weaponName)
 end
 
 local function teleportToGiver(target)
-    -- script1-style: teleport to giver and back
+    -- script1-style: teleport to giver, wait for pickup, return
     local char, hum, root = getCharacter()
     if not char or not root or not hum then return end
     if hasShield(char, false) then
@@ -630,6 +1538,7 @@ local function teleportToGiver(target)
         return
     end
 
+    local weaponName = type(target) == "string" and target or nil
     local giver
     pcall(function()
         giver = type(target) == "function" and target() or getGiverByWeaponName(target)
@@ -639,14 +1548,87 @@ local function teleportToGiver(target)
         return
     end
 
+    -- already have it?
+    local function hasGun()
+        if not weaponName then return false end
+        local backpack = LocalPlayer:FindFirstChild("Backpack")
+        local c = LocalPlayer.Character
+        local function matches(container)
+            if not container then return false end
+            local exact = container:FindFirstChild(weaponName)
+            if exact and exact:IsA("Tool") then return true end
+            local wl = weaponName:lower()
+            for _, t in ipairs(container:GetChildren()) do
+                if t:IsA("Tool") then
+                    local tn = t.Name:lower()
+                    if tn == wl or tn:find(wl, 1, true) or wl:find(tn, 1, true) then
+                        return true
+                    end
+                end
+            end
+            return false
+        end
+        return matches(backpack) or matches(c)
+    end
+
+    if hasGun() then
+        -- still try to touch once (re-arm), but don't spam
+    end
+
     local savedCF = root.CFrame
-    local offset = Vector3.new(0, 3, 2)
-    root.CFrame = giver.CFrame + offset
-    local bv = mk("BodyVelocity", { MaxForce = Vector3.new(1e6, 1e6, 1e6), Velocity = -offset.Unit * 50 }, root)
-    task.wait(0.2)
-    pcall(function() bv:Destroy() end)
-    root.CFrame = savedCF
-    pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+    local pickedUp = false
+    local startT = os.clock()
+
+    while os.clock() - startT < 1.2 do
+        local c, h, r = getCharacter()
+        if not c or not h or not r then break end
+        root = r
+        hum = h
+        -- direct teleport onto giver (script1-like touch)
+        pcall(function()
+            r.CFrame = giver.CFrame
+        end)
+        pcall(function()
+            firetouchinterest(r, giver, 0)
+            firetouchinterest(r, giver, 1)
+        end)
+        task.wait(0.08)
+        if weaponName and hasGun() then
+            pickedUp = true
+            break
+        end
+        -- if no weapon name was provided (function target), do a short touch and exit
+        if not weaponName and (os.clock() - startT) > 0.25 then
+            pickedUp = true
+            break
+        end
+    end
+
+    -- final touch attempt
+    pcall(function()
+        local _, _, r = getCharacter()
+        if r and giver and giver.Parent then
+            r.CFrame = giver.CFrame
+            pcall(function()
+                firetouchinterest(r, giver, 0)
+                firetouchinterest(r, giver, 1)
+            end)
+        end
+    end)
+    task.wait(0.05)
+
+    -- restore
+    local _, h2, r2 = getCharacter()
+    if r2 then
+        pcall(function() r2.CFrame = savedCF end)
+    end
+    if h2 then
+        pcall(function() h2:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+    end
+
+    if weaponName and not pickedUp and not hasGun() then
+        -- silent fail (no spam) - UI already has notifications elsewhere if needed
+    end
 end
 
 --========================================================--
@@ -7176,16 +8158,15 @@ end)()
 --========================================================--
 
 local Window = UI:CreateWindow({
-    Title = "Nightfall",
+    Title = "VALKYRIE",
     Icon = "moon",
-    Author = "Entervalov",
-    Folder = "Nightfall",
+    Author = "Valkyrie",
+    Folder = "Valkyrie",
     Scale = 0.90,
     Transparent = true,
     Theme = "Dark",
     SideBarWidth = 170,
     HasOutline = true,
-    Changelogs = "Added lots of customization\nAdded Weapon HUD & Color Bullets\nAdded Anti-AFK & Anti-KillTarget\nImproved Kill Target\nMany other fixes func",
 })
 
 local function teleportToLocation(targetCF, name)
@@ -9371,7 +10352,7 @@ SettingsTab:Button({
         if UndergroundConnection then UndergroundConnection:Disconnect(); UndergroundConnection = nil end
         UndergroundSavedCFrame = nil
         for _, player in ipairs(Players:GetPlayers()) do cleanupPlayer(player) end
-        print("[Nightfall] All functions unloaded.")
+        print("[Valkyrie] All functions unloaded.")
     end,
 })
 
