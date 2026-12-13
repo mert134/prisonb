@@ -36,26 +36,36 @@ local function buildValkyrieUI()
     local Players = game:GetService("Players")
     local UserInputService = game:GetService("UserInputService")
     local TweenService = game:GetService("TweenService")
+    local RunService = game:GetService("RunService")
     local CoreGui = game:GetService("CoreGui")
 
     local localPlayer = Players.LocalPlayer
-    local playerGui = localPlayer:WaitForChild("PlayerGui")
+    local playerGui = localPlayer:FindFirstChildOfClass("PlayerGui") or localPlayer:FindFirstChild("PlayerGui") or localPlayer:WaitForChild("PlayerGui", 10)
+
+    local CORRECT_KEY = "VALKYFREE-5tL$4xP#9k#2v#7z"
+    local FRIEND_KEY  = "cokcokgizligiriskey"
+    local DISCORD_LINK = "https://discord.gg/AKrjsJKYFh"
 
     local Theme = {
         Bg = Color3.fromRGB(10, 10, 12),
         Panel = Color3.fromRGB(16, 16, 20),
         Panel2 = Color3.fromRGB(22, 22, 28),
-        Card = Color3.fromRGB(26, 20, 22),
-        Card2 = Color3.fromRGB(30, 24, 26),
-        Stroke = Color3.fromRGB(72, 28, 30),
-        StrokeSoft = Color3.fromRGB(48, 28, 30),
-        Red = Color3.fromRGB(214, 54, 54),
-        RedSoft = Color3.fromRGB(150, 40, 40),
-        Text = Color3.fromRGB(245, 238, 238),
-        Muted = Color3.fromRGB(150, 140, 142),
-        Muted2 = Color3.fromRGB(110, 102, 104),
+        Card = Color3.fromRGB(25, 25, 25),
+        Card2 = Color3.fromRGB(32, 32, 36),
+        Stroke = Color3.fromRGB(70, 20, 20),
+        StrokeSoft = Color3.fromRGB(55, 55, 60),
+        Red = Color3.fromRGB(200, 25, 35),
+        RedSoft = Color3.fromRGB(135, 12, 12),
+        RedBright = Color3.fromRGB(255, 50, 50),
+        Text = Color3.fromRGB(240, 235, 235),
+        Muted = Color3.fromRGB(165, 150, 152),
+        Muted2 = Color3.fromRGB(120, 110, 112),
         White = Color3.fromRGB(255, 255, 255),
-        Off = Color3.fromRGB(58, 52, 56),
+        Off = Color3.fromRGB(35, 35, 35),
+        DotOff = Color3.fromRGB(90, 60, 64),
+        DotOn = Color3.fromRGB(255, 70, 70),
+        SideBg = Color3.fromRGB(14, 10, 12),
+        TopBg = Color3.fromRGB(18, 12, 14),
     }
 
     local UI = {}
@@ -71,7 +81,7 @@ local function buildValkyrieUI()
         local s = Instance.new("UIStroke")
         s.Color = color or Theme.StrokeSoft
         s.Thickness = thickness or 1
-        s.Transparency = transparency or 0.4
+        s.Transparency = transparency or 0
         s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
         s.Parent = parent
         return s
@@ -86,450 +96,703 @@ local function buildValkyrieUI()
         return p
     end
 
+    local notifyGui
     function UI:Notify(opts)
         opts = opts or {}
-        local title = tostring(opts.Title or "Valkyrie")
-        local content = tostring(opts.Content or opts.Description or "")
-        local duration = tonumber(opts.Duration or opts.Time) or 3
-        pcall(function()
-            game:GetService("StarterGui"):SetCore("SendNotification", {
-                Title = title,
-                Text = content,
-                Duration = duration,
-            })
+        local parentGui = playerGui or CoreGui
+        if not notifyGui or not notifyGui.Parent then
+            notifyGui = Instance.new("ScreenGui")
+            notifyGui.Name = "ValkyrieNotify"
+            notifyGui.ResetOnSpawn = false
+            notifyGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+            notifyGui.IgnoreGuiInset = true
+            notifyGui.DisplayOrder = 1000000
+            notifyGui.Parent = parentGui
+        end
+        local frame = Instance.new("Frame")
+        frame.Size = UDim2.new(0, 300, 0, 74)
+        frame.Position = UDim2.new(1, -320, 1, -100)
+        frame.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+        frame.BorderSizePixel = 0
+        frame.Parent = notifyGui
+        corner(frame, 8)
+        stroke(frame, Color3.fromRGB(160, 15, 15), 1.5, 0)
+
+        local accent = Instance.new("Frame")
+        accent.Size = UDim2.new(0, 3, 1, -16)
+        accent.Position = UDim2.new(0, 8, 0, 8)
+        accent.BackgroundColor3 = Theme.RedBright
+        accent.BorderSizePixel = 0
+        accent.Parent = frame
+        corner(accent, 2)
+
+        local title = Instance.new("TextLabel")
+        title.BackgroundTransparency = 1
+        title.Position = UDim2.new(0, 20, 0, 8)
+        title.Size = UDim2.new(1, -30, 0, 20)
+        title.Font = Enum.Font.GothamBold
+        title.TextSize = 13
+        title.TextXAlignment = Enum.TextXAlignment.Left
+        title.TextColor3 = Theme.Text
+        title.Text = tostring(opts.Title or "Valkyrie")
+        title.Parent = frame
+
+        local body = Instance.new("TextLabel")
+        body.BackgroundTransparency = 1
+        body.Position = UDim2.new(0, 20, 0, 30)
+        body.Size = UDim2.new(1, -30, 0, 34)
+        body.Font = Enum.Font.Gotham
+        body.TextSize = 11
+        body.TextWrapped = true
+        body.TextXAlignment = Enum.TextXAlignment.Left
+        body.TextYAlignment = Enum.TextYAlignment.Top
+        body.TextColor3 = Theme.Muted
+        body.Text = tostring(opts.Content or "")
+        body.Parent = frame
+
+        task.delay(tonumber(opts.Duration) or 2, function()
+            if frame and frame.Parent then
+                pcall(function()
+                    TweenService:Create(frame, TweenInfo.new(0.2), {BackgroundTransparency = 1}):Play()
+                end)
+                task.wait(0.2)
+                if frame and frame.Parent then frame:Destroy() end
+            end
         end)
     end
 
     function UI:CreateWindow(opts)
         opts = opts or {}
-        if currentWindow and currentWindow._gui then
-            pcall(function() currentWindow._gui:Destroy() end)
-        end
+        local parentGui = playerGui or CoreGui
 
-        for _, name in ipairs({"ValkyrieUI", "NightfallUI", "Nightfall"}) do
-            local old = playerGui:FindFirstChild(name)
+        for _, name in ipairs({"ValkyrieUI", "VALKYRIE_UI", "NightfallUI", "Nightfall"}) do
+            local old = parentGui:FindFirstChild(name)
             if old then pcall(function() old:Destroy() end) end
+            local old2 = CoreGui:FindFirstChild(name)
+            if old2 then pcall(function() old2:Destroy() end) end
         end
-
-        local parentGui = playerGui
-        pcall(function()
-            if gethui then
-                local h = gethui()
-                if h then parentGui = h end
-            end
-        end)
 
         local gui = Instance.new("ScreenGui")
         gui.Name = "ValkyrieUI"
         gui.ResetOnSpawn = false
-        gui.IgnoreGuiInset = true
         gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-        gui.DisplayOrder = 100
-        -- defer parenting to avoid layout lag while building controls
-        gui.Parent = nil
+        gui.IgnoreGuiInset = true
+        gui.DisplayOrder = 999999
+        gui.Parent = parentGui
 
-        local window = {}
-        window._gui = gui
-        window._tabs = {}
-        window._tabOrder = 0
-        window._selected = nil
+        local window = { Gui = gui, Tabs = {}, _selected = nil }
+        local authenticated = false
+        local menuVisible = false
+        local lastToggle = 0
 
-        local main = Instance.new("Frame")
-        main.Name = "Main"
-        main.Size = opts.Size or UDim2.new(0, 660, 0, 430)
-        main.Position = UDim2.new(0.5, -330, 0.5, -215)
-        main.BackgroundColor3 = Theme.Bg
-        main.BorderSizePixel = 0
-        main.ClipsDescendants = true
-        main.Parent = gui
-        corner(main, 14)
-        stroke(main, Color3.fromRGB(120, 30, 30), 1.4, 0.2)
+        -------------------------------------------------
+        -- KEY SYSTEM (ornekmenu style)
+        -------------------------------------------------
+        local keyOverlay = Instance.new("Frame")
+        keyOverlay.Size = UDim2.new(1, 0, 1, 0)
+        keyOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        keyOverlay.BackgroundTransparency = 0.35
+        keyOverlay.BorderSizePixel = 0
+        keyOverlay.ZIndex = 100
+        keyOverlay.Parent = gui
 
-        local glow = Instance.new("Frame")
-        glow.BackgroundColor3 = Theme.Red
-        glow.BorderSizePixel = 0
-        glow.Size = UDim2.new(1, -40, 0, 2)
-        glow.Position = UDim2.new(0, 20, 0, 0)
-        glow.Parent = main
-        corner(glow, 99)
-        local glowGrad = Instance.new("UIGradient", glow)
-        glowGrad.Transparency = NumberSequence.new({
-            NumberSequenceKeypoint.new(0, 1),
-            NumberSequenceKeypoint.new(0.15, 0.1),
-            NumberSequenceKeypoint.new(0.5, 0),
-            NumberSequenceKeypoint.new(0.85, 0.1),
-            NumberSequenceKeypoint.new(1, 1),
-        })
+        local snowCanvas = Instance.new("Frame")
+        snowCanvas.Size = UDim2.new(1, 0, 1, 0)
+        snowCanvas.BackgroundTransparency = 1
+        snowCanvas.BorderSizePixel = 0
+        snowCanvas.ZIndex = 101
+        snowCanvas.ClipsDescendants = false
+        snowCanvas.Parent = gui
+
+        local keyFrame = Instance.new("Frame")
+        keyFrame.Name = "KeySystemFrame"
+        keyFrame.Size = UDim2.new(0, 440, 0, 280)
+        keyFrame.Position = UDim2.new(0.5, -220, 0.5, -140)
+        keyFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+        keyFrame.BorderSizePixel = 0
+        keyFrame.Active = true
+        keyFrame.Draggable = true
+        keyFrame.ZIndex = 110
+        keyFrame.Parent = gui
+        corner(keyFrame, 10)
+        stroke(keyFrame, Color3.fromRGB(160, 15, 15), 1.5, 0)
+
+        local kHeader = Instance.new("Frame")
+        kHeader.Size = UDim2.new(1, 0, 0, 52)
+        kHeader.BackgroundColor3 = Color3.fromRGB(18, 7, 7)
+        kHeader.BorderSizePixel = 0
+        kHeader.ZIndex = 111
+        kHeader.Parent = keyFrame
+        corner(kHeader, 10)
+        local khp = Instance.new("Frame")
+        khp.Size = UDim2.new(1, 0, 0, 12)
+        khp.Position = UDim2.new(0, 0, 1, -12)
+        khp.BackgroundColor3 = Color3.fromRGB(18, 7, 7)
+        khp.BorderSizePixel = 0
+        khp.ZIndex = 111
+        khp.Parent = kHeader
+
+        local keyLogo = Instance.new("TextLabel")
+        keyLogo.Size = UDim2.new(1, -20, 0, 28)
+        keyLogo.Position = UDim2.new(0, 16, 0, 5)
+        keyLogo.BackgroundTransparency = 1
+        keyLogo.BorderSizePixel = 0
+        keyLogo.Font = Enum.Font.GothamBold
+        keyLogo.TextSize = 16
+        keyLogo.Text = "VALKYRIE"
+        keyLogo.TextColor3 = Color3.fromRGB(255, 255, 255)
+        keyLogo.TextXAlignment = Enum.TextXAlignment.Left
+        keyLogo.ZIndex = 112
+        keyLogo.Parent = kHeader
+
+        local keySub = Instance.new("TextLabel")
+        keySub.Size = UDim2.new(1, -20, 0, 16)
+        keySub.Position = UDim2.new(0, 17, 0, 32)
+        keySub.BackgroundTransparency = 1
+        keySub.BorderSizePixel = 0
+        keySub.Font = Enum.Font.Gotham
+        keySub.TextSize = 11
+        keySub.Text = "key authentication"
+        keySub.TextColor3 = Color3.fromRGB(130, 50, 50)
+        keySub.TextXAlignment = Enum.TextXAlignment.Left
+        keySub.ZIndex = 112
+        keySub.Parent = kHeader
+
+        local sep = Instance.new("Frame")
+        sep.Size = UDim2.new(1, -32, 0, 1)
+        sep.Position = UDim2.new(0, 16, 0, 56)
+        sep.BackgroundColor3 = Color3.fromRGB(45, 15, 15)
+        sep.BorderSizePixel = 0
+        sep.ZIndex = 111
+        sep.Parent = keyFrame
+
+        local lblKey = Instance.new("TextLabel")
+        lblKey.Size = UDim2.new(0, 100, 0, 14)
+        lblKey.Position = UDim2.new(0, 16, 0, 70)
+        lblKey.BackgroundTransparency = 1
+        lblKey.BorderSizePixel = 0
+        lblKey.Font = Enum.Font.GothamBold
+        lblKey.TextSize = 10
+        lblKey.Text = "LICENSE KEY"
+        lblKey.TextColor3 = Color3.fromRGB(150, 45, 45)
+        lblKey.TextXAlignment = Enum.TextXAlignment.Left
+        lblKey.ZIndex = 111
+        lblKey.Parent = keyFrame
+
+        local keyBox = Instance.new("TextBox")
+        keyBox.Size = UDim2.new(1, -32, 0, 38)
+        keyBox.Position = UDim2.new(0, 16, 0, 88)
+        keyBox.PlaceholderText = "Enter license key..."
+        keyBox.Text = ""
+        keyBox.Font = Enum.Font.Code
+        keyBox.TextSize = 12
+        keyBox.TextColor3 = Color3.fromRGB(230, 230, 230)
+        keyBox.PlaceholderColor3 = Color3.fromRGB(75, 75, 75)
+        keyBox.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+        keyBox.BorderSizePixel = 0
+        keyBox.ZIndex = 112
+        keyBox.ClearTextOnFocus = false
+        keyBox.Parent = keyFrame
+        corner(keyBox, 6)
+        stroke(keyBox, Color3.fromRGB(65, 20, 20), 1, 0)
+        pad(keyBox, 10, 10, 0, 0)
+
+        local submitBtn = Instance.new("TextButton")
+        submitBtn.Size = UDim2.new(1, -32, 0, 38)
+        submitBtn.Position = UDim2.new(0, 16, 0, 140)
+        submitBtn.Text = "AUTHENTICATE"
+        submitBtn.Font = Enum.Font.GothamBold
+        submitBtn.TextSize = 13
+        submitBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        submitBtn.BackgroundColor3 = Color3.fromRGB(135, 12, 12)
+        submitBtn.BorderSizePixel = 0
+        submitBtn.ZIndex = 112
+        submitBtn.Parent = keyFrame
+        corner(submitBtn, 6)
+        submitBtn.MouseEnter:Connect(function() TweenService:Create(submitBtn, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(185, 18, 18)}):Play() end)
+        submitBtn.MouseLeave:Connect(function() TweenService:Create(submitBtn, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(135, 12, 12)}):Play() end)
+
+        local getKeyBtn = Instance.new("TextButton")
+        getKeyBtn.Size = UDim2.new(1, -32, 0, 30)
+        getKeyBtn.Position = UDim2.new(0, 16, 0, 190)
+        getKeyBtn.Text = "GET KEY - DISCORD"
+        getKeyBtn.Font = Enum.Font.Gotham
+        getKeyBtn.TextSize = 11
+        getKeyBtn.TextColor3 = Color3.fromRGB(150, 150, 170)
+        getKeyBtn.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
+        getKeyBtn.BorderSizePixel = 0
+        getKeyBtn.ZIndex = 112
+        getKeyBtn.Parent = keyFrame
+        corner(getKeyBtn, 6)
+        stroke(getKeyBtn, Color3.fromRGB(45, 45, 65), 1, 0)
+        getKeyBtn.MouseEnter:Connect(function() TweenService:Create(getKeyBtn, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(30, 30, 42)}):Play() end)
+        getKeyBtn.MouseLeave:Connect(function() TweenService:Create(getKeyBtn, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(22, 22, 30)}):Play() end)
+
+        local statusLabel = Instance.new("TextLabel")
+        statusLabel.Size = UDim2.new(1, -32, 0, 20)
+        statusLabel.Position = UDim2.new(0, 16, 0, 245)
+        statusLabel.Text = ""
+        statusLabel.Font = Enum.Font.Gotham
+        statusLabel.TextSize = 11
+        statusLabel.TextColor3 = Color3.fromRGB(255, 65, 65)
+        statusLabel.BackgroundTransparency = 1
+        statusLabel.BorderSizePixel = 0
+        statusLabel.ZIndex = 112
+        statusLabel.Parent = keyFrame
+
+        getKeyBtn.MouseButton1Click:Connect(function()
+            pcall(function()
+                if setclipboard then setclipboard(DISCORD_LINK) end
+            end)
+            statusLabel.TextColor3 = Color3.fromRGB(120, 200, 255)
+            statusLabel.Text = "Discord link copied to clipboard."
+        end)
+
+        local snowFlakes = {}
+        local function _resetFlake(d, screenW, initialDelay)
+            d.startXpx   = math.random(0, math.max(1, screenW))
+            d.fallSpeed  = math.random(55, 130)
+            d.spinSpeed  = math.random(8, 35) * (math.random(0,1)==0 and 1 or -1)
+            d.hasDrift   = (math.random(1, 100) <= 15)
+            d.driftAmp   = math.random(18, 45)
+            d.driftFreq  = math.random(4, 10) / 10
+            d.driftDir   = math.random(0,1)==0 and 1 or -1
+            d.elapsed    = initialDelay and (-math.random(0, 400)/100) or 0
+            d.rawY       = -math.random(5, 60)
+            d.flake.Rotation = math.random(0, 360)
+            local sz = math.random(11, 20)
+            d.flake.TextSize = sz
+            d.flake.Size = UDim2.new(0, sz+2, 0, sz+2)
+            d.flake.Text = "❄"
+            d.flake.TextTransparency = math.random(15, 50) / 100
+        end
+        for i = 1, 60 do
+            local flake = Instance.new("TextLabel")
+            flake.BackgroundTransparency = 1
+            flake.BorderSizePixel = 0
+            flake.Font = Enum.Font.GothamBold
+            flake.TextColor3 = Color3.fromRGB(215, 230, 255)
+            flake.TextXAlignment = Enum.TextXAlignment.Center
+            flake.TextYAlignment = Enum.TextYAlignment.Center
+            flake.ZIndex = 101
+            flake.Parent = snowCanvas
+            local d = { flake = flake }
+            _resetFlake(d, 1920, true)
+            snowFlakes[i] = d
+        end
+
+        local snowConn
+        snowConn = RunService.RenderStepped:Connect(function(dt)
+            if not keyFrame or not keyFrame.Parent then
+                if snowConn then snowConn:Disconnect(); snowConn = nil end
+                for _, d in ipairs(snowFlakes) do
+                    if d.flake and d.flake.Parent then d.flake:Destroy() end
+                end
+                if keyOverlay and keyOverlay.Parent then keyOverlay:Destroy() end
+                if snowCanvas and snowCanvas.Parent then snowCanvas:Destroy() end
+                return
+            end
+            local cam = workspace.CurrentCamera
+            local vp = cam and cam.ViewportSize or Vector2.new(1920, 1080)
+            local sw, sh = vp.X, vp.Y
+            for _, d in ipairs(snowFlakes) do
+                d.elapsed = d.elapsed + dt
+                if d.elapsed >= 0 then
+                    d.rawY = d.rawY + d.fallSpeed * dt
+                    local xPx = d.startXpx
+                    if d.hasDrift then
+                        xPx = xPx + math.sin(d.elapsed * d.driftFreq * math.pi * 2) * d.driftAmp * d.driftDir
+                    end
+                    d.flake.Rotation = (d.flake.Rotation + d.spinSpeed * dt) % 360
+                    d.flake.Position = UDim2.new(0, xPx, 0, d.rawY)
+                    if d.rawY > sh + 20 or xPx < -40 or xPx > sw + 40 then
+                        _resetFlake(d, sw, false)
+                    end
+                end
+            end
+        end)
+
+        -------------------------------------------------
+        -- MAIN MENU (ornekmenu VK_UI style)
+        -------------------------------------------------
+        local mainFrame = Instance.new("Frame")
+        mainFrame.Name = "MainFrame"
+        mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+        mainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+        mainFrame.Size = UDim2.new(0, 830, 0, 600)
+        mainFrame.BackgroundColor3 = Color3.fromRGB(12, 10, 11)
+        mainFrame.BorderSizePixel = 0
+        mainFrame.Visible = false
+        mainFrame.Active = true
+        mainFrame.ZIndex = 5
+        mainFrame.Parent = gui
+        corner(mainFrame, 10)
+        stroke(mainFrame, Color3.fromRGB(160, 15, 15), 1.5, 0)
+
+        local topBar = Instance.new("Frame")
+        topBar.Name = "TopBar"
+        topBar.Size = UDim2.new(1, 0, 0, 38)
+        topBar.BackgroundColor3 = Theme.TopBg
+        topBar.BorderSizePixel = 0
+        topBar.ZIndex = 10
+        topBar.Parent = mainFrame
+        corner(topBar, 10)
+        local topFix = Instance.new("Frame")
+        topFix.Size = UDim2.new(1, 0, 0, 10)
+        topFix.Position = UDim2.new(0, 0, 1, -10)
+        topFix.BackgroundColor3 = Theme.TopBg
+        topFix.BorderSizePixel = 0
+        topFix.ZIndex = 10
+        topFix.Parent = topBar
+
+        local titleLabel = Instance.new("TextLabel")
+        titleLabel.Size = UDim2.new(0, 260, 0, 22)
+        titleLabel.Position = UDim2.new(0, 16, 0, 4)
+        titleLabel.BackgroundTransparency = 1
+        titleLabel.Font = Enum.Font.GothamBold
+        titleLabel.TextSize = 15
+        titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+        titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+        titleLabel.Text = tostring(opts.Title or "VALKYRIE")
+        titleLabel.ZIndex = 11
+        titleLabel.Parent = topBar
+
+        local subLabel = Instance.new("TextLabel")
+        subLabel.Size = UDim2.new(0, 260, 0, 14)
+        subLabel.Position = UDim2.new(0, 16, 0, 22)
+        subLabel.BackgroundTransparency = 1
+        subLabel.Font = Enum.Font.Gotham
+        subLabel.TextSize = 10
+        subLabel.TextColor3 = Color3.fromRGB(130, 50, 50)
+        subLabel.TextXAlignment = Enum.TextXAlignment.Left
+        subLabel.Text = tostring(opts.Author or "RIVALS")
+        subLabel.ZIndex = 11
+        subLabel.Parent = topBar
+
+        local closeButton = Instance.new("TextButton")
+        closeButton.Size = UDim2.new(0, 38, 0, 38)
+        closeButton.Position = UDim2.new(1, -38, 0, 0)
+        closeButton.Text = "×"
+        closeButton.Font = Enum.Font.GothamBold
+        closeButton.TextSize = 20
+        closeButton.TextColor3 = Color3.fromRGB(220, 200, 200)
+        closeButton.BackgroundColor3 = Color3.fromRGB(12, 8, 10)
+        closeButton.BorderSizePixel = 0
+        closeButton.ZIndex = 12
+        closeButton.Parent = topBar
+        closeButton.MouseEnter:Connect(function() closeButton.BackgroundColor3 = Color3.fromRGB(180, 30, 30) end)
+        closeButton.MouseLeave:Connect(function() closeButton.BackgroundColor3 = Color3.fromRGB(12, 8, 10) end)
+        closeButton.MouseButton1Click:Connect(function()
+            mainFrame.Visible = false
+            menuVisible = false
+        end)
+
+        local dragging, dragInput, dragStart, startPos
+        topBar.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                dragStart = input.Position
+                startPos = mainFrame.Position
+                input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End then dragging = false end
+                end)
+            end
+        end)
+        topBar.InputChanged:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+                dragInput = input
+            end
+        end)
+        UserInputService.InputChanged:Connect(function(input)
+            if input == dragInput and dragging then
+                local delta = input.Position - dragStart
+                mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+            end
+        end)
 
         local sidebar = Instance.new("Frame")
         sidebar.Name = "Sidebar"
-        sidebar.Size = UDim2.new(0, 168, 1, -20)
-        sidebar.Position = UDim2.new(0, 10, 0, 10)
-        sidebar.BackgroundColor3 = Theme.Panel
+        sidebar.Size = UDim2.new(0, 170, 1, -38)
+        sidebar.Position = UDim2.new(0, 0, 0, 38)
+        sidebar.BackgroundColor3 = Theme.SideBg
         sidebar.BorderSizePixel = 0
-        sidebar.Parent = main
-        corner(sidebar, 12)
-        stroke(sidebar, Theme.StrokeSoft, 1, 0.35)
+        sidebar.ZIndex = 8
+        sidebar.Parent = mainFrame
 
-        local brand = Instance.new("Frame")
-        brand.Name = "Brand"
-        brand.Size = UDim2.new(1, -20, 0, 54)
-        brand.Position = UDim2.new(0, 10, 0, 10)
-        brand.BackgroundColor3 = Theme.Panel2
-        brand.BorderSizePixel = 0
-        brand.Parent = sidebar
-        corner(brand, 10)
-        stroke(brand, Theme.Stroke, 1, 0.4)
+        local divider = Instance.new("Frame")
+        divider.Size = UDim2.new(0, 1, 1, 0)
+        divider.Position = UDim2.new(1, -1, 0, 0)
+        divider.BackgroundColor3 = Color3.fromRGB(45, 15, 18)
+        divider.BorderSizePixel = 0
+        divider.ZIndex = 9
+        divider.Parent = sidebar
 
-        local logoDot = Instance.new("Frame")
-        logoDot.Size = UDim2.new(0, 10, 0, 10)
-        logoDot.Position = UDim2.new(0, 12, 0, 14)
-        logoDot.BackgroundColor3 = Theme.Red
-        logoDot.BorderSizePixel = 0
-        logoDot.Parent = brand
-        corner(logoDot, 99)
+        local tabList = Instance.new("ScrollingFrame")
+        tabList.Name = "TabList"
+        tabList.Size = UDim2.new(1, -1, 1, -68)
+        tabList.BackgroundTransparency = 1
+        tabList.BorderSizePixel = 0
+        tabList.ScrollBarThickness = 2
+        tabList.ScrollBarImageColor3 = Theme.Red
+        tabList.ScrollingDirection = Enum.ScrollingDirection.Y
+        tabList.CanvasSize = UDim2.new(0, 0, 0, 0)
+        tabList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        tabList.ZIndex = 9
+        tabList.Parent = sidebar
 
-        local titleLbl = Instance.new("TextLabel")
-        titleLbl.BackgroundTransparency = 1
-        titleLbl.Size = UDim2.new(1, -34, 0, 22)
-        titleLbl.Position = UDim2.new(0, 28, 0, 8)
-        titleLbl.Font = Enum.Font.GothamBold
-        titleLbl.TextSize = 18
-        titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-        titleLbl.TextColor3 = Theme.Text
-        titleLbl.Text = tostring(opts.Title or "VALKYRIE")
-        titleLbl.Parent = brand
+        local tabLayout = Instance.new("UIListLayout")
+        tabLayout.Padding = UDim.new(0, 4)
+        tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+        tabLayout.Parent = tabList
+
+        local tabPad = Instance.new("UIPadding")
+        tabPad.PaddingTop = UDim.new(0, 10)
+        tabPad.PaddingLeft = UDim.new(0, 8)
+        tabPad.PaddingRight = UDim.new(0, 8)
+        tabPad.PaddingBottom = UDim.new(0, 8)
+        tabPad.Parent = tabList
+
+        local card = Instance.new("Frame")
+        card.Size = UDim2.new(1, -17, 0, 48)
+        card.Position = UDim2.new(0, 8, 1, -56)
+        card.BackgroundColor3 = Color3.fromRGB(24, 15, 18)
+        card.BorderSizePixel = 0
+        card.ZIndex = 9
+        card.Parent = sidebar
+        corner(card, 8)
+
+        local avatar = Instance.new("ImageLabel")
+        avatar.Size = UDim2.new(0, 34, 0, 34)
+        avatar.Position = UDim2.new(0, 8, 0, 7)
+        avatar.BackgroundColor3 = Color3.fromRGB(40, 25, 28)
+        avatar.BorderSizePixel = 0
+        avatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(localPlayer.UserId) .. "&w=100&h=100"
+        avatar.ZIndex = 10
+        avatar.Parent = card
+        corner(avatar, 99)
+
+        local nameLbl = Instance.new("TextLabel")
+        nameLbl.Size = UDim2.new(1, -56, 0, 18)
+        nameLbl.Position = UDim2.new(0, 50, 0, 7)
+        nameLbl.BackgroundTransparency = 1
+        nameLbl.Font = Enum.Font.GothamBold
+        nameLbl.TextSize = 12
+        nameLbl.TextColor3 = Color3.fromRGB(240, 235, 235)
+        nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+        nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+        nameLbl.Text = localPlayer.DisplayName
+        nameLbl.ZIndex = 10
+        nameLbl.Parent = card
 
         local subLbl = Instance.new("TextLabel")
+        subLbl.Size = UDim2.new(1, -56, 0, 14)
+        subLbl.Position = UDim2.new(0, 50, 0, 25)
         subLbl.BackgroundTransparency = 1
-        subLbl.Size = UDim2.new(1, -20, 0, 14)
-        subLbl.Position = UDim2.new(0, 12, 0, 32)
         subLbl.Font = Enum.Font.Gotham
         subLbl.TextSize = 10
+        subLbl.TextColor3 = Color3.fromRGB(130, 110, 112)
         subLbl.TextXAlignment = Enum.TextXAlignment.Left
-        subLbl.TextColor3 = Theme.Muted
-        subLbl.Text = "Prison Life  •  Red Edition"
-        subLbl.Parent = brand
+        subLbl.TextTruncate = Enum.TextTruncate.AtEnd
+        subLbl.Text = "@" .. localPlayer.Name
+        subLbl.ZIndex = 10
+        subLbl.Parent = card
 
-        local tabHolder = Instance.new("ScrollingFrame")
-        tabHolder.Name = "Tabs"
-        tabHolder.Size = UDim2.new(1, -20, 1, -132)
-        tabHolder.Position = UDim2.new(0, 10, 0, 74)
-        tabHolder.BackgroundTransparency = 1
-        tabHolder.BorderSizePixel = 0
-        tabHolder.ScrollBarThickness = 2
-        tabHolder.ScrollBarImageColor3 = Theme.Red
-        tabHolder.CanvasSize = UDim2.new(0,0,0,0)
-        tabHolder.AutomaticCanvasSize = Enum.AutomaticSize.None
-        tabHolder.CanvasSize = UDim2.new(0, 0, 0, 320)
-        tabHolder.Parent = sidebar
-        local tabLayout = Instance.new("UIListLayout", tabHolder)
-        tabLayout.Padding = UDim.new(0, 6)
-        tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
-        tabLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-            tabHolder.CanvasSize = UDim2.new(0, 0, 0, tabLayout.AbsoluteContentSize.Y + 12)
-        end)
+        local contentHost = Instance.new("Frame")
+        contentHost.Name = "ContentHost"
+        contentHost.Size = UDim2.new(1, -170, 1, -38)
+        contentHost.Position = UDim2.new(0, 170, 0, 38)
+        contentHost.BackgroundTransparency = 1
+        contentHost.BorderSizePixel = 0
+        contentHost.ZIndex = 6
+        contentHost.Parent = mainFrame
 
-        local tip = Instance.new("TextLabel")
-        tip.BackgroundTransparency = 1
-        tip.Size = UDim2.new(1, -20, 0, 28)
-        tip.Position = UDim2.new(0, 10, 1, -38)
-        tip.Font = Enum.Font.Gotham
-        tip.TextSize = 10
-        tip.TextWrapped = true
-        tip.TextXAlignment = Enum.TextXAlignment.Left
-        tip.TextYAlignment = Enum.TextYAlignment.Top
-        tip.TextColor3 = Theme.Muted2
-        tip.Text = "Toggle menu: RightShift / Insert"
-        tip.Parent = sidebar
-
-        local content = Instance.new("Frame")
-        content.Name = "Content"
-        content.Size = UDim2.new(1, -198, 1, -20)
-        content.Position = UDim2.new(0, 188, 0, 10)
-        content.BackgroundColor3 = Theme.Panel
-        content.BorderSizePixel = 0
-        content.Parent = main
-        corner(content, 12)
-        stroke(content, Theme.StrokeSoft, 1, 0.35)
-
-        local contentTop = Instance.new("Frame")
-        contentTop.Name = "ContentTop"
-        contentTop.Size = UDim2.new(1, -20, 0, 44)
-        contentTop.Position = UDim2.new(0, 10, 0, 10)
-        contentTop.BackgroundColor3 = Theme.Panel2
-        contentTop.BorderSizePixel = 0
-        contentTop.Parent = content
-        corner(contentTop, 10)
-
-        local pageTitle = Instance.new("TextLabel")
-        pageTitle.BackgroundTransparency = 1
-        pageTitle.Size = UDim2.new(1, -120, 0, 20)
-        pageTitle.Position = UDim2.new(0, 14, 0, 6)
-        pageTitle.Font = Enum.Font.GothamBold
-        pageTitle.TextSize = 15
-        pageTitle.TextXAlignment = Enum.TextXAlignment.Left
-        pageTitle.TextColor3 = Theme.Text
-        pageTitle.Text = "Valkyrie"
-        pageTitle.Parent = contentTop
-
-        local pageSub = Instance.new("TextLabel")
-        pageSub.BackgroundTransparency = 1
-        pageSub.Size = UDim2.new(1, -120, 0, 14)
-        pageSub.Position = UDim2.new(0, 14, 0, 24)
-        pageSub.Font = Enum.Font.Gotham
-        pageSub.TextSize = 10
-        pageSub.TextXAlignment = Enum.TextXAlignment.Left
-        pageSub.TextColor3 = Theme.Muted
-        pageSub.Text = "Custom red control panel"
-        pageSub.Parent = contentTop
-
-        local minimizeBtn = Instance.new("TextButton")
-        minimizeBtn.Size = UDim2.new(0, 30, 0, 28)
-        minimizeBtn.Position = UDim2.new(1, -74, 0, 8)
-        minimizeBtn.BackgroundColor3 = Color3.fromRGB(42, 30, 32)
-        minimizeBtn.Text = "-"
-        minimizeBtn.TextColor3 = Theme.Text
-        minimizeBtn.Font = Enum.Font.GothamBold
-        minimizeBtn.TextSize = 14
-        minimizeBtn.BorderSizePixel = 0
-        minimizeBtn.AutoButtonColor = true
-        minimizeBtn.Parent = contentTop
-        corner(minimizeBtn, 8)
-
-        local closeBtn = Instance.new("TextButton")
-        closeBtn.Size = UDim2.new(0, 30, 0, 28)
-        closeBtn.Position = UDim2.new(1, -38, 0, 8)
-        closeBtn.BackgroundColor3 = Color3.fromRGB(92, 30, 32)
-        closeBtn.Text = "X"
-        closeBtn.TextColor3 = Color3.fromRGB(255, 220, 220)
-        closeBtn.Font = Enum.Font.GothamBold
-        closeBtn.TextSize = 12
-        closeBtn.BorderSizePixel = 0
-        closeBtn.AutoButtonColor = true
-        closeBtn.Parent = contentTop
-        corner(closeBtn, 8)
-
-        local pagesHost = Instance.new("Frame")
-        pagesHost.Name = "PagesHost"
-        pagesHost.Size = UDim2.new(1, -20, 1, -68)
-        pagesHost.Position = UDim2.new(0, 10, 0, 60)
-        pagesHost.BackgroundTransparency = 1
-        pagesHost.Parent = content
-
-        local minimized = false
-        local function setMinimized(state)
-            minimized = state
-            sidebar.Visible = not minimized
-            content.Visible = not minimized
-            main.Size = minimized and UDim2.new(0, 660, 0, 64) or (opts.Size or UDim2.new(0, 660, 0, 430))
-            local mini = main:FindFirstChild("MiniHeader")
-            if minimized then
-                if not mini then
-                    mini = Instance.new("TextLabel")
-                    mini.Name = "MiniHeader"
-                    mini.BackgroundTransparency = 1
-                    mini.Size = UDim2.new(1, -120, 1, 0)
-                    mini.Position = UDim2.new(0, 18, 0, 0)
-                    mini.Font = Enum.Font.GothamBold
-                    mini.TextSize = 15
-                    mini.TextXAlignment = Enum.TextXAlignment.Left
-                    mini.TextColor3 = Theme.Text
-                    mini.Text = "VALKYRIE  •  Prison Life"
-                    mini.Parent = main
-                end
-                mini.Visible = true
-            else
-                if mini then mini.Visible = false end
-            end
-        end
-
-        minimizeBtn.MouseButton1Click:Connect(function()
-            setMinimized(not minimized)
-        end)
-        closeBtn.MouseButton1Click:Connect(function()
-            gui.Enabled = not gui.Enabled
-        end)
-
-        local activeSliderSetFromInput = nil
-        UserInputService.InputChanged:Connect(function(input)
-            if activeSliderSetFromInput and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-                activeSliderSetFromInput(input)
-            end
-        end)
-
-        local function makeDraggable(handle)
-            local dragging, dragStart, startPos
-            handle.InputBegan:Connect(function(input)
-                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                    dragging = true
-                    dragStart = input.Position
-                    startPos = main.Position
-                    input.Changed:Connect(function()
-                        if input.UserInputState == Enum.UserInputState.End then dragging = false end
-                    end)
-                end
-            end)
-            UserInputService.InputChanged:Connect(function(input)
-                if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-                    local delta = input.Position - dragStart
-                    main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-                end
-            end)
-        end
-        makeDraggable(contentTop)
-        makeDraggable(brand)
-        makeDraggable(titleLbl)
-        makeDraggable(pageTitle)
-
-        UserInputService.InputBegan:Connect(function(input, gp)
-            if gp then return end
-            if input.KeyCode == Enum.KeyCode.RightShift or input.KeyCode == Enum.KeyCode.Insert then
-                gui.Enabled = not gui.Enabled
-            end
-        end)
+        local tabsByName = {}
+        local tabOrder = 0
 
         local function selectTab(name)
-            for n, t in pairs(window._tabs) do
-                if t._page then t._page.Visible = (n == name) end
-                if t._button then
-                    local active = (n == name)
-                    t._button.BackgroundColor3 = active and Color3.fromRGB(72, 28, 30) or Color3.fromRGB(28, 24, 26)
-                    t._label.TextColor3 = active and Theme.White or Color3.fromRGB(196, 186, 188)
-                    t._indicator.BackgroundTransparency = active and 0 or 1
-                    t._stroke.Transparency = active and 0.25 or 0.75
-                end
+            for n, t in pairs(tabsByName) do
+                local on = (n == name)
+                t.Page.Visible = on
+                t.Button.BackgroundTransparency = on and 0.1 or 1
+                t.Bar.Visible = on
+                t.Label.TextColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(165, 150, 152)
+                t.Dot.BackgroundColor3 = on and Theme.Red or Color3.fromRGB(90, 60, 64)
             end
             window._selected = name
-            pageTitle.Text = name
-            local t = window._tabs[name]
-            pageSub.Text = (t and t._desc) or "Valkyrie control panel"
         end
 
-        function window:Tab(tabOpts)
-            tabOpts = tabOpts or {}
-            local name = tostring(tabOpts.Title or ("Tab" .. tostring(window._tabOrder + 1)))
-            window._tabOrder += 1
+        function window:SelectTab(name)
+            selectTab(name)
+        end
+
+        function window:Tab(opts)
+            opts = opts or {}
+            local name = tostring(opts.Title or ("Tab" .. tostring(#window.Tabs + 1)))
+            local tab = { Name = name }
+            tabOrder = tabOrder + 1
 
             local btn = Instance.new("TextButton")
-            btn.Name = name .. "Tab"
-            btn.Size = UDim2.new(1, 0, 0, 36)
-            btn.BackgroundColor3 = Color3.fromRGB(28, 24, 26)
-            btn.BorderSizePixel = 0
-            btn.AutoButtonColor = true
+            btn.Name = name
+            btn.Size = UDim2.new(1, 0, 0, 38)
+            btn.LayoutOrder = tabOrder
+            btn.AutoButtonColor = false
             btn.Text = ""
-            btn.LayoutOrder = window._tabOrder
-            btn.Parent = tabHolder
-            corner(btn, 9)
-            local bst = Instance.new("UIStroke") -- perf: lightweight ref
-            bst.Color = Theme.StrokeSoft
-            bst.Thickness = 0
-            bst.Transparency = 1
-            bst.Parent = btn
+            btn.BackgroundColor3 = Color3.fromRGB(45, 15, 20)
+            btn.BackgroundTransparency = 1
+            btn.BorderSizePixel = 0
+            btn.ZIndex = 10
+            btn.Parent = tabList
+            corner(btn, 8)
 
-            local indicator = Instance.new("Frame")
-            indicator.Name = "Indicator"
-            indicator.Size = UDim2.new(0, 3, 0, 18)
-            indicator.Position = UDim2.new(0, 6, 0.5, -9)
-            indicator.BackgroundColor3 = Theme.Red
-            indicator.BorderSizePixel = 0
-            indicator.BackgroundTransparency = 1
-            indicator.Parent = btn
-            corner(indicator, 99)
+            local bar = Instance.new("Frame")
+            bar.Size = UDim2.new(0, 3, 0, 18)
+            bar.Position = UDim2.new(0, 0, 0.5, -9)
+            bar.BackgroundColor3 = Theme.Red
+            bar.BorderSizePixel = 0
+            bar.Visible = false
+            bar.ZIndex = 12
+            bar.Parent = btn
+            corner(bar, 2)
 
-            local lbl = Instance.new("TextLabel")
-            lbl.BackgroundTransparency = 1
-            lbl.Size = UDim2.new(1, -26, 1, 0)
-            lbl.Position = UDim2.new(0, 16, 0, 0)
-            lbl.Font = Enum.Font.GothamSemibold
-            lbl.TextSize = 12
-            lbl.TextXAlignment = Enum.TextXAlignment.Left
-            lbl.TextColor3 = Color3.fromRGB(196, 186, 188)
-            lbl.Text = name
-            lbl.Parent = btn
+            local dot = Instance.new("Frame")
+            dot.Size = UDim2.new(0, 8, 0, 8)
+            dot.Position = UDim2.new(0, 16, 0.5, -4)
+            dot.BackgroundColor3 = Color3.fromRGB(90, 60, 64)
+            dot.BorderSizePixel = 0
+            dot.ZIndex = 11
+            dot.Parent = btn
+            corner(dot, 99)
+
+            local label = Instance.new("TextLabel")
+            label.Size = UDim2.new(1, -44, 1, 0)
+            label.Position = UDim2.new(0, 36, 0, 0)
+            label.BackgroundTransparency = 1
+            label.Font = Enum.Font.GothamMedium
+            label.TextSize = 13
+            label.TextColor3 = Color3.fromRGB(165, 150, 152)
+            label.TextXAlignment = Enum.TextXAlignment.Left
+            label.Text = name
+            label.ZIndex = 11
+            label.Parent = btn
+
+            btn.MouseEnter:Connect(function()
+                if window._selected ~= name then btn.BackgroundTransparency = 0.65 end
+            end)
+            btn.MouseLeave:Connect(function()
+                if window._selected ~= name then btn.BackgroundTransparency = 1 end
+            end)
 
             local page = Instance.new("ScrollingFrame")
-            page.Name = name .. "Page"
+            page.Name = name .. "_Page"
             page.Size = UDim2.new(1, 0, 1, 0)
             page.BackgroundTransparency = 1
             page.BorderSizePixel = 0
-            page.ScrollBarThickness = 3
+            page.ScrollBarThickness = 4
             page.ScrollBarImageColor3 = Theme.Red
+            page.ScrollingDirection = Enum.ScrollingDirection.Y
             page.CanvasSize = UDim2.new(0, 0, 0, 0)
-            page.AutomaticCanvasSize = Enum.AutomaticSize.None
-            page.CanvasSize = UDim2.new(0, 0, 0, 2500)
+            page.AutomaticCanvasSize = Enum.AutomaticSize.Y
             page.Visible = false
-            page.Parent = pagesHost
-            local layout = Instance.new("UIListLayout", page)
-            layout.Padding = UDim.new(0, 8)
-            layout.SortOrder = Enum.SortOrder.LayoutOrder
-            pad(page, 2, 8, 2, 6)
-            layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-                page.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 16)
-            end)
+            page.ZIndex = 7
+            page.Parent = contentHost
 
-            local tab = {}
-            tab._page = page
-            tab._button = btn
-            tab._label = lbl
-            tab._indicator = indicator
-            tab._stroke = bst
-            tab._desc = "Valkyrie control panel"
+            local pageLayout = Instance.new("UIListLayout")
+            pageLayout.Padding = UDim.new(0, 8)
+            pageLayout.SortOrder = Enum.SortOrder.LayoutOrder
+            pageLayout.Parent = page
 
-            window._tabs[name] = tab
+            local pagePad = Instance.new("UIPadding")
+            pagePad.PaddingTop = UDim.new(0, 10)
+            pagePad.PaddingLeft = UDim.new(0, 10)
+            pagePad.PaddingRight = UDim.new(0, 10)
+            pagePad.PaddingBottom = UDim.new(0, 12)
+            pagePad.Parent = page
+
+            tab.Button = btn
+            tab.Bar = bar
+            tab.Dot = dot
+            tab.Label = label
+            tab.Page = page
+            tabsByName[name] = tab
+            window.Tabs[#window.Tabs + 1] = tab
 
             btn.MouseButton1Click:Connect(function()
                 selectTab(name)
             end)
 
-            function tab:Select()
-                selectTab(name)
-            end
-
-            function tab:Section(secOpts)
-                secOpts = secOpts or {}
+            function tab:Section(opt)
+                opt = opt or {}
                 local holder = Instance.new("Frame")
-                holder.Size = UDim2.new(1, 0, 0, 22)
+                holder.Size = UDim2.new(1, 0, 0, 24)
                 holder.BackgroundTransparency = 1
+                holder.BorderSizePixel = 0
                 holder.Parent = page
 
-                local sl = Instance.new("TextLabel")
-                sl.BackgroundTransparency = 1
-                sl.Size = UDim2.new(1, 0, 1, 0)
-                sl.Font = Enum.Font.GothamBold
-                sl.TextSize = 11
-                sl.TextXAlignment = Enum.TextXAlignment.Left
-                sl.TextColor3 = Color3.fromRGB(255, 125, 125)
-                sl.Text = string.upper(tostring(secOpts.Title or "Section"))
-                sl.Parent = holder
-
                 local line = Instance.new("Frame")
-                line.BorderSizePixel = 0
-                line.BackgroundColor3 = Color3.fromRGB(70, 30, 32)
                 line.Size = UDim2.new(1, 0, 0, 1)
-                line.Position = UDim2.new(0, 0, 1, -1)
+                line.Position = UDim2.new(0, 0, 0.5, 0)
+                line.BackgroundColor3 = Color3.fromRGB(55, 20, 22)
+                line.BorderSizePixel = 0
                 line.Parent = holder
+
+                local title = Instance.new("TextLabel")
+                title.AutomaticSize = Enum.AutomaticSize.X
+                title.Size = UDim2.new(0, 0, 0, 20)
+                title.Position = UDim2.new(0, 8, 0, 2)
+                title.BackgroundColor3 = Color3.fromRGB(12, 10, 11)
+                title.BorderSizePixel = 0
+                title.Font = Enum.Font.Code
+                title.TextSize = 11
+                title.TextColor3 = Color3.fromRGB(255, 90, 90)
+                title.Text = "  " .. tostring(opt.Title or "Section") .. "  "
+                title.ZIndex = 8
+                title.Parent = holder
                 return holder
             end
 
             function tab:Button(opt)
                 opt = opt or {}
                 local b = Instance.new("TextButton")
-                b.Size = UDim2.new(1, 0, 0, 36)
-                b.BackgroundColor3 = Color3.fromRGB(60, 26, 28)
+                b.Size = UDim2.new(1, 0, 0, 34)
+                b.BackgroundColor3 = Theme.Card
                 b.BorderSizePixel = 0
-                b.AutoButtonColor = true
-                b.Font = Enum.Font.GothamSemibold
+                b.AutoButtonColor = false
+                b.Font = Enum.Font.Code
                 b.TextSize = 12
+                b.TextXAlignment = Enum.TextXAlignment.Left
                 b.TextColor3 = Theme.Text
-                b.Text = tostring(opt.Title or "Button")
+                b.Text = "  " .. tostring(opt.Title or "Button")
+                b.ZIndex = 8
                 b.Parent = page
-                corner(b, 9)
+                corner(b, 6)
+                stroke(b, Color3.fromRGB(60, 60, 60), 1, 0)
+
+                local desc = tostring(opt.Desc or "")
+                if desc ~= "" then
+                    local d = Instance.new("TextLabel")
+                    d.BackgroundTransparency = 1
+                    d.Size = UDim2.new(1, -16, 0, 12)
+                    d.Position = UDim2.new(0, 10, 1, -14)
+                    d.Font = Enum.Font.Gotham
+                    d.TextSize = 9
+                    d.TextXAlignment = Enum.TextXAlignment.Left
+                    d.TextColor3 = Theme.Muted2
+                    d.Text = desc
+                    d.ZIndex = 9
+                    d.Parent = b
+                    b.Size = UDim2.new(1, 0, 0, 40)
+                    b.TextYAlignment = Enum.TextYAlignment.Top
+                    pad(b, 0, 0, 6, 0)
+                end
+
+                b.MouseEnter:Connect(function() b.BackgroundColor3 = Color3.fromRGB(38, 20, 22) end)
+                b.MouseLeave:Connect(function() b.BackgroundColor3 = Theme.Card end)
                 b.MouseButton1Click:Connect(function()
                     if type(opt.Callback) == "function" then pcall(opt.Callback) end
                 end)
+
                 local obj = {}
-                function obj:SetText(t) b.Text = tostring(t) end
+                function obj:SetText(t) b.Text = "  " .. tostring(t) end
                 function obj.Set(self, t) if self == obj then obj:SetText(t) else obj:SetText(self) end end
                 return obj
             end
@@ -537,56 +800,53 @@ local function buildValkyrieUI()
             function tab:Toggle(opt)
                 opt = opt or {}
                 local state = opt.Value == true
-                local row = Instance.new("Frame")
+                local row = Instance.new("TextButton")
                 row.Size = UDim2.new(1, 0, 0, 38)
                 row.BackgroundColor3 = Theme.Card
                 row.BorderSizePixel = 0
+                row.AutoButtonColor = false
+                row.Text = ""
+                row.ZIndex = 8
                 row.Parent = page
-                corner(row, 9)
+                corner(row, 6)
+                stroke(row, Color3.fromRGB(60, 60, 60), 1, 0)
 
                 local lbl = Instance.new("TextLabel")
                 lbl.BackgroundTransparency = 1
-                lbl.Size = UDim2.new(1, -74, 0, 18)
+                lbl.Size = UDim2.new(1, -70, 0, 18)
                 lbl.Position = UDim2.new(0, 12, 0, 4)
-                lbl.Font = Enum.Font.Gotham
+                lbl.Font = Enum.Font.Code
                 lbl.TextSize = 12
                 lbl.TextXAlignment = Enum.TextXAlignment.Left
                 lbl.TextColor3 = Theme.Text
                 lbl.Text = tostring(opt.Title or "Toggle")
+                lbl.ZIndex = 9
                 lbl.Parent = row
 
                 local desc = Instance.new("TextLabel")
                 desc.BackgroundTransparency = 1
-                desc.Size = UDim2.new(1, -74, 0, 14)
+                desc.Size = UDim2.new(1, -70, 0, 14)
                 desc.Position = UDim2.new(0, 12, 0, 20)
                 desc.Font = Enum.Font.Gotham
                 desc.TextSize = 9
                 desc.TextXAlignment = Enum.TextXAlignment.Left
-                desc.TextColor3 = Theme.Muted
+                desc.TextColor3 = Theme.Muted2
                 desc.Text = tostring(opt.Desc or "")
+                desc.ZIndex = 9
                 desc.Parent = row
 
-                local switch = Instance.new("TextButton")
-                switch.Size = UDim2.new(0, 46, 0, 24)
-                switch.Position = UDim2.new(1, -58, 0.5, -12)
-                switch.BackgroundColor3 = state and Theme.Red or Theme.Off
-                switch.BorderSizePixel = 0
-                switch.Text = ""
-                switch.AutoButtonColor = false
-                switch.Parent = row
-                corner(switch, 99)
-
-                local knob = Instance.new("Frame")
-                knob.Size = UDim2.new(0, 18, 0, 18)
-                knob.Position = state and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
-                knob.BackgroundColor3 = Theme.White
-                knob.BorderSizePixel = 0
-                knob.Parent = switch
-                corner(knob, 99)
+                local dotFrame = Instance.new("Frame")
+                dotFrame.Name = "StatusDot"
+                dotFrame.Size = UDim2.new(0, 10, 0, 10)
+                dotFrame.Position = UDim2.new(1, -22, 0.5, -5)
+                dotFrame.BackgroundColor3 = state and Theme.DotOn or Theme.DotOff
+                dotFrame.BorderSizePixel = 0
+                dotFrame.ZIndex = 10
+                dotFrame.Parent = row
+                corner(dotFrame, 99)
 
                 local function render()
-                    switch.BackgroundColor3 = state and Theme.Red or Theme.Off
-                    knob.Position = state and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
+                    dotFrame.BackgroundColor3 = state and Theme.DotOn or Theme.DotOff
                 end
 
                 local obj = {}
@@ -603,7 +863,7 @@ local function buildValkyrieUI()
                 end
                 function obj:Get() return state end
 
-                switch.MouseButton1Click:Connect(function()
+                row.MouseButton1Click:Connect(function()
                     state = not state
                     render()
                     if type(opt.Callback) == "function" then pcall(opt.Callback, state) end
@@ -628,21 +888,24 @@ local function buildValkyrieUI()
                 local value = math.clamp(defaultV, minV, maxV)
 
                 local row = Instance.new("Frame")
-                row.Size = UDim2.new(1, 0, 0, 54)
+                row.Size = UDim2.new(1, 0, 0, 52)
                 row.BackgroundColor3 = Theme.Card
                 row.BorderSizePixel = 0
+                row.ZIndex = 8
                 row.Parent = page
-                corner(row, 9)
+                corner(row, 6)
+                stroke(row, Color3.fromRGB(60, 60, 60), 1, 0)
 
                 local lbl = Instance.new("TextLabel")
                 lbl.BackgroundTransparency = 1
                 lbl.Size = UDim2.new(1, -90, 0, 18)
                 lbl.Position = UDim2.new(0, 12, 0, 6)
-                lbl.Font = Enum.Font.Gotham
+                lbl.Font = Enum.Font.Code
                 lbl.TextSize = 12
                 lbl.TextXAlignment = Enum.TextXAlignment.Left
                 lbl.TextColor3 = Theme.Text
                 lbl.Text = tostring(opt.Title or "Slider")
+                lbl.ZIndex = 9
                 lbl.Parent = row
 
                 local valueLbl = Instance.new("TextLabel")
@@ -650,35 +913,30 @@ local function buildValkyrieUI()
                 valueLbl.Size = UDim2.new(0, 70, 0, 18)
                 valueLbl.Position = UDim2.new(1, -82, 0, 6)
                 valueLbl.Font = Enum.Font.GothamBold
-                valueLbl.TextSize = 12
+                valueLbl.TextSize = 11
                 valueLbl.TextXAlignment = Enum.TextXAlignment.Right
                 valueLbl.TextColor3 = Color3.fromRGB(255, 170, 170)
                 valueLbl.Text = tostring(value)
+                valueLbl.ZIndex = 9
                 valueLbl.Parent = row
 
                 local bar = Instance.new("Frame")
-                bar.Size = UDim2.new(1, -24, 0, 8)
-                bar.Position = UDim2.new(0, 12, 1, -16)
-                bar.BackgroundColor3 = Color3.fromRGB(52, 40, 42)
+                bar.Size = UDim2.new(1, -24, 0, 10)
+                bar.Position = UDim2.new(0, 12, 0, 30)
+                bar.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
                 bar.BorderSizePixel = 0
+                bar.ZIndex = 9
                 bar.Parent = row
-                corner(bar, 99)
+                corner(bar, 4)
+                stroke(bar, Color3.fromRGB(60, 60, 60), 1, 0)
 
                 local fill = Instance.new("Frame")
                 fill.Size = UDim2.new(0, 0, 1, 0)
-                fill.BackgroundColor3 = Theme.Red
+                fill.BackgroundColor3 = Theme.RedBright
                 fill.BorderSizePixel = 0
+                fill.ZIndex = 10
                 fill.Parent = bar
-                corner(fill, 99)
-
-                local dot = Instance.new("Frame")
-                dot.Size = UDim2.new(0, 10, 0, 10)
-                dot.AnchorPoint = Vector2.new(0.5, 0.5)
-                dot.Position = UDim2.new(0, 0, 0.5, 0)
-                dot.BackgroundColor3 = Theme.White
-                dot.BorderSizePixel = 0
-                dot.Parent = bar
-                corner(dot, 99)
+                corner(fill, 4)
 
                 local function roundToStep(v)
                     if (maxV - minV) <= 2 then
@@ -693,7 +951,6 @@ local function buildValkyrieUI()
                     value = v
                     local ratio = (maxV == minV) and 0 or ((value - minV) / (maxV - minV))
                     fill.Size = UDim2.new(ratio, 0, 1, 0)
-                    dot.Position = UDim2.new(ratio, 0, 0.5, 0)
                     valueLbl.Text = tostring(value)
                     if not silent and type(opt.Callback) == "function" then
                         pcall(opt.Callback, value)
@@ -702,7 +959,7 @@ local function buildValkyrieUI()
 
                 apply(value, true)
 
-                local dragging = false
+                local draggingSlider = false
                 local function setFromInput(input)
                     local absPos = bar.AbsolutePosition.X
                     local absSize = bar.AbsoluteSize.X
@@ -711,23 +968,15 @@ local function buildValkyrieUI()
                     apply(minV + (maxV - minV) * alpha, false)
                 end
 
-                                local function beginDrag(input)
-                    dragging = true
-                    activeSliderSetFromInput = setFromInput
-                    setFromInput(input)
-                    input.Changed:Connect(function()
-                        if input.UserInputState == Enum.UserInputState.End then
-                            dragging = false
-                            if activeSliderSetFromInput == setFromInput then
-                                activeSliderSetFromInput = nil
-                            end
-                        end
-                    end)
-                end
-
                 bar.InputBegan:Connect(function(input)
                     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                        beginDrag(input)
+                        draggingSlider = true
+                        setFromInput(input)
+                        input.Changed:Connect(function()
+                            if input.UserInputState == Enum.UserInputState.End then
+                                draggingSlider = false
+                            end
+                        end)
                     end
                 end)
                 row.InputBegan:Connect(function(input)
@@ -736,12 +985,23 @@ local function buildValkyrieUI()
                         local topY = bar.AbsolutePosition.Y - 8
                         local botY = bar.AbsolutePosition.Y + bar.AbsoluteSize.Y + 8
                         if y >= topY and y <= botY then
-                            beginDrag(input)
+                            draggingSlider = true
+                            setFromInput(input)
                         end
                     end
                 end)
+                UserInputService.InputChanged:Connect(function(input)
+                    if draggingSlider and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                        setFromInput(input)
+                    end
+                end)
+                UserInputService.InputEnded:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                        draggingSlider = false
+                    end
+                end)
 
-local obj = {}
+                local obj = {}
                 function obj:Set(v, silent) apply(v, silent) end
                 function obj.Set(self, v, silent)
                     if self == obj then return obj:Set(v, silent) end
@@ -764,32 +1024,37 @@ local obj = {}
                 row.Size = UDim2.new(1, 0, 0, 38)
                 row.BackgroundColor3 = Theme.Card
                 row.BorderSizePixel = 0
+                row.ZIndex = 8
                 row.Parent = page
-                corner(row, 9)
+                corner(row, 6)
+                stroke(row, Color3.fromRGB(60, 60, 60), 1, 0)
 
                 local lbl = Instance.new("TextLabel")
                 lbl.BackgroundTransparency = 1
                 lbl.Size = UDim2.new(0.45, -10, 1, 0)
                 lbl.Position = UDim2.new(0, 12, 0, 0)
-                lbl.Font = Enum.Font.Gotham
+                lbl.Font = Enum.Font.Code
                 lbl.TextSize = 12
                 lbl.TextXAlignment = Enum.TextXAlignment.Left
                 lbl.TextColor3 = Theme.Text
                 lbl.Text = tostring(opt.Title or "Dropdown")
+                lbl.ZIndex = 9
                 lbl.Parent = row
 
                 local btn = Instance.new("TextButton")
                 btn.Size = UDim2.new(0.55, -18, 0, 26)
                 btn.Position = UDim2.new(0.45, 6, 0.5, -13)
-                btn.BackgroundColor3 = Color3.fromRGB(52, 30, 32)
+                btn.BackgroundColor3 = Color3.fromRGB(35, 20, 22)
                 btn.BorderSizePixel = 0
-                btn.AutoButtonColor = true
+                btn.AutoButtonColor = false
                 btn.Font = Enum.Font.GothamSemibold
                 btn.TextSize = 11
-                btn.TextColor3 = Color3.fromRGB(255, 225, 225)
+                btn.TextColor3 = Color3.fromRGB(255, 200, 200)
                 btn.Text = tostring(current or "")
+                btn.ZIndex = 9
                 btn.Parent = row
-                corner(btn, 7)
+                corner(btn, 6)
+                stroke(btn, Color3.fromRGB(90, 35, 35), 1, 0)
 
                 local obj = {}
                 local function setValue(v, silent)
@@ -843,35 +1108,40 @@ local obj = {}
                 row.Size = UDim2.new(1, 0, 0, 56)
                 row.BackgroundColor3 = Theme.Card
                 row.BorderSizePixel = 0
+                row.ZIndex = 8
                 row.Parent = page
-                corner(row, 9)
+                corner(row, 6)
+                stroke(row, Color3.fromRGB(60, 60, 60), 1, 0)
 
                 local lbl = Instance.new("TextLabel")
                 lbl.BackgroundTransparency = 1
                 lbl.Size = UDim2.new(1, -24, 0, 18)
                 lbl.Position = UDim2.new(0, 12, 0, 6)
-                lbl.Font = Enum.Font.Gotham
+                lbl.Font = Enum.Font.Code
                 lbl.TextSize = 12
                 lbl.TextXAlignment = Enum.TextXAlignment.Left
                 lbl.TextColor3 = Theme.Text
                 lbl.Text = tostring(opt.Title or "Input")
+                lbl.ZIndex = 9
                 lbl.Parent = row
 
                 local box = Instance.new("TextBox")
                 box.Size = UDim2.new(1, -24, 0, 24)
                 box.Position = UDim2.new(0, 12, 0, 26)
-                box.BackgroundColor3 = Color3.fromRGB(44, 30, 32)
+                box.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
                 box.BorderSizePixel = 0
                 box.ClearTextOnFocus = false
-                box.Font = Enum.Font.Gotham
+                box.Font = Enum.Font.Code
                 box.TextSize = 11
                 box.TextColor3 = Theme.Text
                 box.PlaceholderColor3 = Theme.Muted2
                 box.PlaceholderText = tostring(opt.Placeholder or "")
                 box.Text = value
                 box.TextXAlignment = Enum.TextXAlignment.Left
+                box.ZIndex = 9
                 box.Parent = row
-                corner(box, 7)
+                corner(box, 6)
+                stroke(box, Color3.fromRGB(65, 20, 20), 1, 0)
                 pad(box, 8, 8, 0, 0)
 
                 local obj = {}
@@ -904,9 +1174,46 @@ local obj = {}
             return tab
         end
 
-        function window:SelectTab(name)
-            selectTab(name)
+        -- key auth
+        local function doAuth()
+            local entered = tostring(keyBox.Text or "")
+            if entered == CORRECT_KEY or entered == FRIEND_KEY then
+                authenticated = true
+                statusLabel.TextColor3 = Color3.fromRGB(90, 220, 120)
+                statusLabel.Text = "Authenticated."
+                task.delay(0.15, function()
+                    if keyFrame and keyFrame.Parent then keyFrame:Destroy() end
+                    if keyOverlay and keyOverlay.Parent then keyOverlay:Destroy() end
+                    if snowCanvas and snowCanvas.Parent then snowCanvas:Destroy() end
+                    if snowConn then snowConn:Disconnect(); snowConn = nil end
+                    mainFrame.Visible = true
+                    menuVisible = true
+                end)
+            else
+                statusLabel.TextColor3 = Color3.fromRGB(255, 65, 65)
+                statusLabel.Text = "Invalid key."
+            end
         end
+
+        submitBtn.MouseButton1Click:Connect(doAuth)
+        keyBox.FocusLost:Connect(function(enterPressed)
+            if enterPressed then doAuth() end
+        end)
+
+        -- menu toggle key (ornekmenu uses T by default; keep RightShift/Insert as fallback)
+        UserInputService.InputBegan:Connect(function(input, gpe)
+            if gpe then return end
+            if not authenticated then return end
+            if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+            local kc = input.KeyCode
+            if kc == Enum.KeyCode.T or kc == Enum.KeyCode.RightShift or kc == Enum.KeyCode.Insert then
+                local now = os.clock()
+                if now - lastToggle < 0.15 then return end
+                lastToggle = now
+                menuVisible = not menuVisible
+                mainFrame.Visible = menuVisible
+            end
+        end)
 
         task.defer(function()
             if gui and gui.Parent == nil then
