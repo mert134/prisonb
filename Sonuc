@@ -6701,6 +6701,575 @@ local function becomeCriminalOnce()
     end)
     UI:Notify({ Title = "Teams", Content = "Teleported to Criminal spawn.", Duration = 2, Type = "success" })
 end
+
+--========================================================--
+-- EXTRA GUN MODS / SOUNDS (ported from script3/test1)
+--========================================================--
+
+-- Auto Reload
+local AutoReload = (function()
+    local Enabled = false
+    local FuncReloadRemote = nil
+    local autoReloadInProgress = {}
+
+    pcall(function()
+        local gunRemotes = ReplicatedStorage:WaitForChild("GunRemotes", 5)
+        if gunRemotes then
+            FuncReloadRemote = gunRemotes:WaitForChild("FuncReload", 5)
+        end
+    end)
+
+    local function getEquippedWeapon()
+        local char = LocalPlayer.Character
+        if not char then return nil end
+        for _, child in ipairs(char:GetChildren()) do
+            if child:IsA("Tool") then return child end
+        end
+        return nil
+    end
+
+    local function updateAmmoLabel(weapon, currentAmmo)
+        local ok, gunFrame = pcall(function()
+            return LocalPlayer.PlayerGui:WaitForChild("Home", 3)
+                :WaitForChild("hud", 3)
+                :WaitForChild("BottomRightFrame", 3)
+                :WaitForChild("GunFrame", 3)
+        end)
+        if not ok or not gunFrame then return end
+        local bulletsLabel = gunFrame:FindFirstChild("BulletsLabel")
+        if not bulletsLabel then return end
+        local behavior = weapon:GetAttribute("Behavior")
+        if behavior == "Sniper" then
+            local stored = weapon:GetAttribute("StoredAmmo") or 0
+            bulletsLabel.Text = tostring(currentAmmo) .. " | " .. tostring(stored)
+        else
+            local maxAmmo = weapon:GetAttribute("MaxAmmo") or currentAmmo
+            bulletsLabel.Text = tostring(currentAmmo) .. "/" .. tostring(maxAmmo)
+        end
+    end
+
+    local function performAutoReload(weapon)
+        if not weapon or not FuncReloadRemote then return end
+        if autoReloadInProgress[weapon] then return end
+        local currentReloadSession = weapon:GetAttribute("Local_ReloadSession") or 0
+        if currentReloadSession ~= 0 then return end
+        local behavior = weapon:GetAttribute("Behavior")
+        local storedAmmo = weapon:GetAttribute("StoredAmmo")
+        if behavior == "Sniper" and storedAmmo and storedAmmo <= 0 then return end
+
+        autoReloadInProgress[weapon] = true
+        local reloadTime = weapon:GetAttribute("ReloadTime") or 1
+        local session = tick()
+        pcall(function() weapon:SetAttribute("Local_ReloadSession", session) end)
+        task.spawn(function()
+            pcall(function() FuncReloadRemote:InvokeServer() end)
+        end)
+
+        task.delay(reloadTime, function()
+            if weapon:GetAttribute("Local_ReloadSession") == session then
+                if behavior == "Sniper" then
+                    local currentAmmo = weapon:GetAttribute("Local_CurrentAmmo") or 0
+                    local maxAmmo = weapon:GetAttribute("MaxAmmo") or 1
+                    local stored = weapon:GetAttribute("StoredAmmo") or 0
+                    if currentAmmo < maxAmmo then
+                        pcall(function() weapon:SetAttribute("Local_CurrentAmmo", 1) end)
+                        updateAmmoLabel(weapon, 1)
+                    end
+                else
+                    local maxAmmo = weapon:GetAttribute("MaxAmmo") or 0
+                    pcall(function() weapon:SetAttribute("Local_CurrentAmmo", maxAmmo) end)
+                    updateAmmoLabel(weapon, maxAmmo)
+                end
+                pcall(function() weapon:SetAttribute("Local_ReloadSession", 0) end)
+            end
+            autoReloadInProgress[weapon] = nil
+        end)
+    end
+
+    local conn = RunService.Heartbeat:Connect(function()
+        if not Enabled then return end
+        local weapon = getEquippedWeapon()
+        if not weapon then return end
+        if not isGun(weapon) then return end
+        local currentAmmo = weapon:GetAttribute("Local_CurrentAmmo") or 0
+        local reloadSession = weapon:GetAttribute("Local_ReloadSession") or 0
+        if currentAmmo > 0 or reloadSession ~= 0 then return end
+        performAutoReload(weapon)
+    end)
+    trackConn(conn)
+
+    return {
+        Set = function(v) Enabled = v == true return Enabled end,
+        Get = function() return Enabled end,
+    }
+end)()
+
+-- Weapon Skin / Material / Color / Transparency / Texture
+local WeaponSkin = (function()
+    local SkinSettings = {
+        Enabled = false,
+        Color = Color3.fromRGB(255, 255, 255),
+        Transparency = 0,
+        Material = Enum.Material.SmoothPlastic,
+        TextureEnabled = false,
+        TextureId = "",
+    }
+
+    local originalPartProps = setmetatable({}, { __mode = "k" })
+    local skinToolNames = {"AK-47", "Remington 870", "M9", "M700", "M4A1", "FAL", "MP5", "Revolver"}
+    local excludedPartNames = { Handle = true, Muzzle = true }
+
+    local materialMap = {
+        ForceField = Enum.Material.ForceField,
+        SmoothPlastic = Enum.Material.SmoothPlastic,
+        DiamondPlate = Enum.Material.DiamondPlate,
+        Metal = Enum.Material.Metal,
+        Marble = Enum.Material.Marble,
+        Neon = Enum.Material.Neon,
+        Glass = Enum.Material.Glass,
+        Wood = Enum.Material.Wood,
+        Default = Enum.Material.SmoothPlastic,
+    }
+
+    local TextureMap = {
+        Matrix = "rbxassetid://108962544192848",
+        ["Blue Void"] = "rbxassetid://127882926538331",
+        ["Classic blue White"] = "rbxassetid://80810460581216",
+        ["Green and Black"] = "rbxassetid://124882447520456",
+        White = "rbxassetid://121082905685777",
+        ["Blue sky's with White Guns"] = "rbxassetid://84745365197133",
+        ["Water Skin"] = "rbxassetid://119639132290940",
+        Aurora = "rbxassetid://124100490232201",
+        ["Epic White"] = "rbxassetid://100880863815885",
+        ["Pink White"] = "rbxassetid://95856803518597",
+        ["Blue Stars"] = "rbxassetid://118405531972534",
+        None = "",
+    }
+
+    local function isSkinTool(tool)
+        if not tool or not tool:IsA("Tool") then return false end
+        for _, n in ipairs(skinToolNames) do
+            if tool.Name == n then return true end
+        end
+        return false
+    end
+
+    local function storeOriginalProps(tool)
+        for _, part in ipairs(tool:GetDescendants()) do
+            if part:IsA("BasePart") and not excludedPartNames[part.Name] and not originalPartProps[part] then
+                originalPartProps[part] = {
+                    Color = part.Color,
+                    Material = part.Material,
+                    Transparency = part.Transparency,
+                    TextureID = part:IsA("MeshPart") and part.TextureID or nil,
+                }
+            end
+        end
+    end
+
+    local function applyWeaponSkin(tool)
+        if not isSkinTool(tool) then return end
+        storeOriginalProps(tool)
+        for _, part in ipairs(tool:GetDescendants()) do
+            if part:IsA("BasePart") and not excludedPartNames[part.Name] then
+                if SkinSettings.Enabled then
+                    pcall(function()
+                        part.Color = SkinSettings.Color
+                        part.Material = SkinSettings.Material
+                        part.Transparency = SkinSettings.Transparency
+                    end)
+                else
+                    local orig = originalPartProps[part]
+                    if orig then
+                        pcall(function()
+                            part.Color = orig.Color
+                            part.Material = orig.Material
+                            part.Transparency = orig.Transparency
+                        end)
+                    end
+                end
+                if part:IsA("MeshPart") then
+                    if SkinSettings.TextureEnabled and SkinSettings.TextureId ~= "" then
+                        pcall(function() part.TextureID = SkinSettings.TextureId end)
+                    else
+                        local orig = originalPartProps[part]
+                        if orig and orig.TextureID then
+                            pcall(function() part.TextureID = orig.TextureID end)
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    local function applyWeaponSkinToAllTools()
+        local char = LocalPlayer.Character
+        if char then
+            for _, tool in ipairs(char:GetChildren()) do applyWeaponSkin(tool) end
+        end
+        local backpack = LocalPlayer:FindFirstChild("Backpack")
+        if backpack then
+            for _, tool in ipairs(backpack:GetChildren()) do applyWeaponSkin(tool) end
+        end
+    end
+
+    local function hookSkinContainer(container)
+        if not container then return end
+        trackConn(container.ChildAdded:Connect(function(child)
+            task.wait(0.05)
+            applyWeaponSkin(child)
+        end))
+    end
+
+    hookSkinContainer(LocalPlayer:FindFirstChild("Backpack"))
+    if LocalPlayer.Character then hookSkinContainer(LocalPlayer.Character) end
+    trackConn(LocalPlayer.CharacterAdded:Connect(function(char)
+        hookSkinContainer(char)
+        task.wait(0.3)
+        applyWeaponSkinToAllTools()
+    end))
+
+    return {
+        SetEnabled = function(v) SkinSettings.Enabled = v == true; applyWeaponSkinToAllTools() end,
+        SetColor = function(v) SkinSettings.Color = v; if SkinSettings.Enabled then applyWeaponSkinToAllTools() end end,
+        SetTransparency = function(v) SkinSettings.Transparency = tonumber(v) or 0; if SkinSettings.Enabled then applyWeaponSkinToAllTools() end end,
+        SetMaterial = function(v) SkinSettings.Material = materialMap[v] or Enum.Material.SmoothPlastic; if SkinSettings.Enabled then applyWeaponSkinToAllTools() end end,
+        SetTextureEnabled = function(v) SkinSettings.TextureEnabled = v == true; applyWeaponSkinToAllTools() end,
+        SetTexture = function(v) SkinSettings.TextureId = TextureMap[v] or ""; if SkinSettings.TextureEnabled then applyWeaponSkinToAllTools() end end,
+        GetTextureNames = function()
+            local names = {}
+            for k in pairs(TextureMap) do table.insert(names, k) end
+            table.sort(names)
+            return names
+        end,
+    }
+end)()
+
+-- Custom Bullet Color (simple local tracer recolor)
+local BulletColor = (function()
+    local Enabled = false
+    local Color = Color3.fromRGB(255, 0, 0)
+
+    local function colorize(inst)
+        if not Enabled or not inst then return end
+        if inst:IsA("BasePart") then
+            pcall(function()
+                inst.Color = Color
+                inst.Material = Enum.Material.Neon
+            end)
+        end
+        if inst:IsA("Trail") then
+            pcall(function()
+                inst.Color = ColorSequence.new(Color)
+            end)
+        end
+        if inst:IsA("Beam") then
+            pcall(function() inst.Color = ColorSequence.new(Color) end)
+        end
+        if inst:IsA("ParticleEmitter") then
+            pcall(function() inst.Color = ColorSequence.new(Color) end)
+        end
+        if inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
+            pcall(function() inst.Color = Color end)
+        end
+    end
+
+    local function hookDescendant(d)
+        if not Enabled then return end
+        local n = (d.Name or ""):lower()
+        if n:find("bullet") or n:find("tracer") or n:find("ray") or n:find("laser") then
+            colorize(d)
+            for _, c in ipairs(d:GetDescendants()) do colorize(c) end
+        end
+    end
+
+    trackConn(Workspace.DescendantAdded:Connect(function(d)
+        if not Enabled then return end
+        task.defer(hookDescendant, d)
+    end))
+
+    return {
+        SetEnabled = function(v) Enabled = v == true end,
+        GetEnabled = function() return Enabled end,
+        SetColor = function(v) if typeof(v) == "Color3" then Color = v end end,
+    }
+end)()
+
+-- Weapon Sound Pack + Hit/Kill Sounds
+local WeaponSounds = (function()
+    local SoundPacks = {
+        ["Silenced Shot"] = { ShootSound = 9341262362 },
+        ["Bubble Shot"] = { ShootSound = 109244508089412 },
+        ["Laser Shot"] = { ShootSound = 109075387966089 },
+        ["Dart Gun"] = { ShootSound = 5924183835 },
+        ["Energy Shot"] = { ShootSound = 113363294416214 },
+        ["Neverlose"] = { ShootSound = 82938206376993 },
+    }
+    local HitSounds = {
+        ["TF2 Hit"] = 137392628136734,
+        ["Metal Bat Hit"] = 114303603199822,
+        ["Neverlose"] = 82938206376993,
+        ["Minecraft Hit 1"] = 135478009117226,
+        ["Minecraft Hit 2"] = 4018616850,
+        ["MLG Hit"] = 109817519733426,
+        ["Fahhh Hit"] = 139259088251978,
+        ["Xbox Live Notification"] = 117934611310434,
+        ["Rust"] = 1255040462,
+        ["Fatality"] = 6534947869,
+        ["Skeet"] = 5633695679,
+        ["Pick"] = 1347140027,
+        ["Creepy Bell"] = 98025615996882,
+    }
+    local KillSounds = {
+        ["Fahhh"] = 93458245768554,
+        ["Epic Kill 1"] = 87039942244697,
+        ["Epic Kill 2"] = 75248488088600,
+        ["Laugh"] = 87825295777427,
+        ["Cat Laughing Meme"] = 133312610824902,
+        ["Goofy Laugh"] = 128132519337195,
+        ["PVZ Laugh"] = 137716148492089,
+        ["CoD Kaboom"] = 7358219350,
+        ["You are a Idiot"] = 3200130016,
+        ["Creepy Bell"] = 98025615996882,
+        ["Vine Boom"] = 140367458608473,
+        ["RDR2 Low Honor"] = 126973996863873,
+        ["Get Out"] = 138093000712523,
+        ["Diahrrea Sound"] = 130990339683290,
+        ["Goku Prowler"] = 131169447699141,
+        ["iPhone Ding"] = 120612883125769,
+        ["Bark Fart"] = 124264573696620,
+        ["Enrique"] = 129084748747846,
+        ["Fatality 2"] = 97439296876895,
+    }
+
+    local CurrentSoundPack = nil
+    local soundToolNames = {"AK-47", "Remington 870", "M9", "M700", "M4A1", "FAL", "MP5", "Revolver"}
+    local CustomHitSoundEnabled = false
+    local CustomKillSoundEnabled = false
+    local CurrentHitSound = nil
+    local CurrentKillSound = nil
+    local SoundDebris = game:GetService("Debris")
+
+    local function isSoundTool(tool)
+        if not tool or not tool:IsA("Tool") then return false end
+        for _, n in ipairs(soundToolNames) do if tool.Name == n then return true end end
+        return false
+    end
+
+    local function applySoundPackToTool(tool)
+        if not isSoundTool(tool) then return end
+        local handle = tool:FindFirstChild("Handle")
+        if not handle then return end
+        local shootSound = handle:FindFirstChild("ShootSound")
+        if not shootSound then return end
+        if not CurrentSoundPack then return end
+        local packData = SoundPacks[CurrentSoundPack]
+        if not packData or not packData.ShootSound then return end
+        pcall(function() shootSound.SoundId = "rbxassetid://" .. tostring(packData.ShootSound) end)
+    end
+
+    local function applySoundPackToAllTools()
+        local char = LocalPlayer.Character
+        if char then for _, tool in ipairs(char:GetChildren()) do applySoundPackToTool(tool) end end
+        local backpack = LocalPlayer:FindFirstChild("Backpack")
+        if backpack then for _, tool in ipairs(backpack:GetChildren()) do applySoundPackToTool(tool) end end
+    end
+
+    local function hookToolContainer(container)
+        if not container then return end
+        trackConn(container.ChildAdded:Connect(function(child)
+            task.wait()
+            applySoundPackToTool(child)
+        end))
+    end
+
+    hookToolContainer(LocalPlayer:FindFirstChild("Backpack"))
+    if LocalPlayer.Character then hookToolContainer(LocalPlayer.Character) end
+    trackConn(LocalPlayer.CharacterAdded:Connect(function(char)
+        hookToolContainer(char)
+        task.wait(0.5)
+        applySoundPackToAllTools()
+    end))
+
+    local function playHitSound()
+        if not CustomHitSoundEnabled or not CurrentHitSound then return end
+        local s = Instance.new("Sound")
+        s.Name = "HitSoundClone"
+        s.SoundId = "rbxassetid://" .. tostring(CurrentHitSound)
+        s.Volume = 1
+        s.Parent = workspace.CurrentCamera or workspace
+        s:Play()
+        s.Ended:Connect(function() pcall(function() s:Destroy() end) end)
+        SoundDebris:AddItem(s, 5)
+    end
+
+    local function playKillSound()
+        if not CustomKillSoundEnabled or not CurrentKillSound then return end
+        local s = Instance.new("Sound")
+        s.Name = "KillSoundClone"
+        s.SoundId = "rbxassetid://" .. tostring(CurrentKillSound)
+        s.Volume = 1
+        s.Parent = workspace.CurrentCamera or workspace
+        s:Play()
+        s.Ended:Connect(function() pcall(function() s:Destroy() end) end)
+        SoundDebris:AddItem(s, 5)
+    end
+
+    -- Hook killfeed for kill sound (best-effort)
+    local killFeed = ReplicatedStorage:FindFirstChild("Killfeed")
+    if killFeed then
+        trackConn(killFeed.ChildAdded:Connect(function(entry)
+            if not entry:IsA("IntValue") then return end
+            local killerUser = entry.Name:match("^.-%s*%(@(.-)%)%s*killed")
+            if killerUser == LocalPlayer.Name then
+                playKillSound()
+            end
+        end))
+    end
+
+    return {
+        SetPack = function(name)
+            if name == "None" or not name then CurrentSoundPack = nil else CurrentSoundPack = name end
+            applySoundPackToAllTools()
+        end,
+        GetPackNames = function()
+            local t = {"None"}
+            for k in pairs(SoundPacks) do table.insert(t, k) end
+            table.sort(t)
+            return t
+        end,
+        SetHitSoundEnabled = function(v) CustomHitSoundEnabled = v == true end,
+        SetKillSoundEnabled = function(v) CustomKillSoundEnabled = v == true end,
+        SetHitSound = function(name) CurrentHitSound = HitSounds[name] end,
+        SetKillSound = function(name) CurrentKillSound = KillSounds[name] end,
+        PlayHitSound = playHitSound,
+        PlayKillSound = playKillSound,
+        GetHitSoundNames = function()
+            local t = {"None"}
+            for k in pairs(HitSounds) do table.insert(t, k) end
+            table.sort(t)
+            return t
+        end,
+        GetKillSoundNames = function()
+            local t = {"None"}
+            for k in pairs(KillSounds) do table.insert(t, k) end
+            table.sort(t)
+            return t
+        end,
+    }
+end)()
+
+-- Auto Shoot (simple, from script3 request)
+local AutoShoot = (function()
+    local Enabled = false
+    local conn = nil
+
+    local function getEquippedGun()
+        local char = LocalPlayer.Character
+        if not char then return nil end
+        local tool = char:FindFirstChildOfClass("Tool")
+        if tool and isGun(tool) then return tool end
+        return nil
+    end
+
+    local function stop()
+        if conn then conn:Disconnect(); conn = nil end
+    end
+
+    local function start()
+        stop()
+        conn = RunService.RenderStepped:Connect(function()
+            if not Enabled then return end
+            local gun = getEquippedGun()
+            if not gun then return end
+            -- basic auto shoot: press mouse button 1
+            pcall(function()
+                if mouse1press then mouse1press() end
+            end)
+            pcall(function()
+                if mouse1release then mouse1release() end
+            end)
+        end)
+        trackConn(conn)
+    end
+
+    return {
+        Set = function(v)
+            Enabled = v == true
+            if Enabled then start() else stop() end
+            return Enabled
+        end,
+        Get = function() return Enabled end,
+    }
+end)()
+
+-- Gun Switch (ported from script3)
+local GunSwitch = (function()
+    local Enabled = false
+    local Delay = 0.01
+    local CycleAll = false
+    local Selected = {}
+    local running = false
+
+    local gunNames = {"M9", "Remington 870", "AK-47", "M4A1", "FAL", "MP5", "M700", "Revolver", "Taser"}
+
+    local function getToolList()
+        local char = LocalPlayer.Character
+        local backpack = LocalPlayer:FindFirstChild("Backpack")
+        local list = {}
+        local function add(container)
+            if not container then return end
+            for _, tool in ipairs(container:GetChildren()) do
+                if tool:IsA("Tool") then
+                    local okName = false
+                    if CycleAll then
+                        okName = table.find(gunNames, tool.Name) ~= nil
+                    else
+                        okName = Selected[tool.Name] == true
+                    end
+                    if okName and not table.find(list, tool) then
+                        table.insert(list, tool)
+                    end
+                end
+            end
+        end
+        add(backpack)
+        add(char)
+        return list
+    end
+
+    local function loop()
+        if running then return end
+        running = true
+        task.spawn(function()
+            while Enabled do
+                local char = LocalPlayer.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                if hum and hum.Health > 0 then
+                    local tools = getToolList()
+                    for _, tool in ipairs(tools) do
+                        if not Enabled then break end
+                        if tool and tool.Parent and hum and hum.Parent then
+                            pcall(function() hum:EquipTool(tool) end)
+                        end
+                        task.wait(Delay)
+                    end
+                end
+                task.wait(0.05)
+            end
+            running = false
+        end)
+    end
+
+    return {
+        SetEnabled = function(v) Enabled = v == true; if Enabled then loop() end end,
+        GetEnabled = function() return Enabled end,
+        SetDelay = function(v) Delay = math.clamp(tonumber(v) or 0.01, 0.01, 1) end,
+        SetCycleAll = function(v) CycleAll = v == true end,
+        SetWeaponSelected = function(name, v) Selected[name] = v == true end,
+        GetGunNames = function() return gunNames end,
+    }
+end)()
 --========================================================--
 -- NIGHTFALL UI WINDOW
 --========================================================--
@@ -8119,6 +8688,115 @@ Controls.GunFullAuto = WeaponsTab:Toggle({
     end,
 })
 
+Controls.AutoReload = WeaponsTab:Toggle({
+    Title = "Auto Reload",
+    Parent = "Gun Mods",
+    Desc = "Automatically reloads your equipped gun when empty",
+    Value = false,
+    Callback = function(State)
+        if AutoReload and AutoReload.Set then AutoReload.Set(State) end
+    end,
+})
+
+Controls.AutoShoot = WeaponsTab:Toggle({
+    Title = "Auto Shoot",
+    Desc = "Automatically fires while a gun is equipped",
+    Value = false,
+    Callback = function(State)
+        if AutoShoot and AutoShoot.Set then AutoShoot.Set(State) end
+    end,
+})
+
+Controls.GunSwitch = WeaponsTab:Toggle({
+    Title = "Gun Switch",
+    Desc = "Rapidly cycles equipped guns",
+    Value = false,
+    Callback = function(State)
+        if GunSwitch and GunSwitch.SetEnabled then GunSwitch.SetEnabled(State) end
+    end,
+})
+
+Controls.GunSwitchDelay = WeaponsTab:Slider({
+    Title = "Gun Switch Delay",
+    Parent = "Gun Switch",
+    Desc = "Delay between weapon switches",
+    Value = { Min = 0.01, Max = 1, Default = 0.01 },
+    Callback = function(Value)
+        if GunSwitch and GunSwitch.SetDelay then GunSwitch.SetDelay(Value) end
+    end,
+})
+
+Controls.GunSwitchCycleAll = WeaponsTab:Toggle({
+    Title = "Cycle All Guns",
+    Parent = "Gun Switch",
+    Desc = "Cycle all supported guns instead of selected list",
+    Value = false,
+    Callback = function(State)
+        if GunSwitch and GunSwitch.SetCycleAll then GunSwitch.SetCycleAll(State) end
+    end,
+})
+
+WeaponsTab:Section({ Title = "Weapon Skin / Bullet Color" })
+
+Controls.WeaponSkinEnabled = WeaponsTab:Toggle({
+    Title = "Weapon Skin",
+    Desc = "Apply custom color/material to supported guns",
+    Value = false,
+    Callback = function(State)
+        if WeaponSkin and WeaponSkin.SetEnabled then WeaponSkin.SetEnabled(State) end
+    end,
+})
+
+Controls.WeaponSkinMaterial = WeaponsTab:Dropdown({
+    Title = "Weapon Material",
+    Parent = "Weapon Skin",
+    Desc = "Material for weapon skin",
+    Values = {"Default","ForceField","Neon","SmoothPlastic","Glass","Metal","Wood","DiamondPlate","Marble"},
+    Value = "SmoothPlastic",
+    Callback = function(Value)
+        if WeaponSkin and WeaponSkin.SetMaterial then WeaponSkin.SetMaterial(Value) end
+    end,
+})
+
+Controls.WeaponSkinTransparency = WeaponsTab:Slider({
+    Title = "Weapon Transparency",
+    Parent = "Weapon Skin",
+    Desc = "Transparency for weapon skin",
+    Value = { Min = 0, Max = 1, Default = 0 },
+    Callback = function(Value)
+        if WeaponSkin and WeaponSkin.SetTransparency then WeaponSkin.SetTransparency(Value) end
+    end,
+})
+
+Controls.WeaponTextureEnabled = WeaponsTab:Toggle({
+    Title = "Weapon Texture",
+    Desc = "Apply a texture to supported guns",
+    Value = false,
+    Callback = function(State)
+        if WeaponSkin and WeaponSkin.SetTextureEnabled then WeaponSkin.SetTextureEnabled(State) end
+    end,
+})
+
+Controls.WeaponTexture = WeaponsTab:Dropdown({
+    Title = "Texture",
+    Parent = "Weapon Texture",
+    Desc = "Select weapon texture",
+    Values = {"None","Aurora","Blue Stars","Blue Void","Blue sky's with White Guns","Classic blue White","Epic White","Green and Black","Matrix","Pink White","Water Skin","White"},
+    Value = "None",
+    Callback = function(Value)
+        if WeaponSkin and WeaponSkin.SetTexture then WeaponSkin.SetTexture(Value) end
+    end,
+})
+
+Controls.BulletColorEnabled = WeaponsTab:Toggle({
+    Title = "Custom Bullet Color",
+    Desc = "Recolors bullet/tracer parts (best effort)",
+    Value = false,
+    Callback = function(State)
+        if BulletColor and BulletColor.SetEnabled then BulletColor.SetEnabled(State) end
+    end,
+})
+
 WeaponsTab:Section({ Title = "Instant Weapon Grab (Teleports)" })
 
 WeaponsTab:Button({
@@ -8274,6 +8952,58 @@ Controls.RespawnEffect = EffectsTab:Toggle({ Title = "Respawn Assembly", Icon = 
 
 Controls.PlayerTrail = EffectsTab:Toggle({ Title = "Player Trail", Icon = "trail", Desc = "Adds a dual-layer glowing red ribbon trail behind your character", Value = false, Callback = function(State) Settings.PlayerTrail = State VisualExtras.UpdateTrail() end })
 
+EffectsTab:Section({ Title = "Sound Packs / Hit & Kill Sounds" })
+
+Controls.WeaponSoundPack = EffectsTab:Dropdown({
+    Title = "Weapon Sound Pack",
+    Desc = "Changes shoot sound for supported guns",
+    Values = {"None","Bubble Shot","Dart Gun","Energy Shot","Laser Shot","Neverlose","Silenced Shot"},
+    Value = "None",
+    Callback = function(Value)
+        if WeaponSounds and WeaponSounds.SetPack then WeaponSounds.SetPack(Value) end
+    end,
+})
+
+Controls.HitSoundEnabled = EffectsTab:Toggle({
+    Title = "Custom Hit Sound",
+    Desc = "Plays a custom sound when you hit (hooked where available)",
+    Value = false,
+    Callback = function(State)
+        if WeaponSounds and WeaponSounds.SetHitSoundEnabled then WeaponSounds.SetHitSoundEnabled(State) end
+    end,
+})
+
+Controls.HitSound = EffectsTab:Dropdown({
+    Title = "Hit Sound",
+    Parent = "Custom Hit Sound",
+    Desc = "Select hit sound",
+    Values = {"None","Creepy Bell","Fahhh Hit","Fatality","Metal Bat Hit","Minecraft Hit 1","Minecraft Hit 2","MLG Hit","Neverlose","Pick","Rust","Skeet","TF2 Hit","Xbox Live Notification"},
+    Value = "None",
+    Callback = function(Value)
+        if WeaponSounds and WeaponSounds.SetHitSound then WeaponSounds.SetHitSound(Value) end
+    end,
+})
+
+Controls.KillSoundEnabled = EffectsTab:Toggle({
+    Title = "Custom Kill Sound",
+    Desc = "Plays a custom sound on your kills (killfeed-based)",
+    Value = false,
+    Callback = function(State)
+        if WeaponSounds and WeaponSounds.SetKillSoundEnabled then WeaponSounds.SetKillSoundEnabled(State) end
+    end,
+})
+
+Controls.KillSound = EffectsTab:Dropdown({
+    Title = "Kill Sound",
+    Parent = "Custom Kill Sound",
+    Desc = "Select kill sound",
+    Values = {"None","Bark Fart","Cat Laughing Meme","CoD Kaboom","Creepy Bell","Diahrrea Sound","Enrique","Epic Kill 1","Epic Kill 2","Fahhh","Fatality 2","Get Out","Goku Prowler","Goofy Laugh","iPhone Ding","Laugh","PVZ Laugh","RDR2 Low Honor","Vine Boom","You are a Idiot"},
+    Value = "None",
+    Callback = function(Value)
+        if WeaponSounds and WeaponSounds.SetKillSound then WeaponSounds.SetKillSound(Value) end
+    end,
+})
+
 EffectsTab:Section({ Title = "World & Sky" })
 
 Controls.NoFog = EffectsTab:Toggle({ Title = "No Fog", Icon = "nofog", Desc = "Clears distance fog and atmosphere haze", Value = false, Callback = function(State) Settings.NoFog = State VisualExtras.UpdateWorld() end })
@@ -8421,7 +9151,7 @@ Controls.KillfeedNotify = SettingsTab:Toggle({ Title = "Killfeed Notifications",
         "TargetKillerWeapon", "TargetAntiAimbot",
         "SpinSpeed", "SpinMode", "Spinbot",
         "AntiFling", "AntiKillFreecamSpeed", "AntiKillFreecam", "AntiKillTarget", "AntiInvis", "TaseBypass", "ArrestAura",
-        "AlwaysSprint", "GunMods", "GunFireRate", "GunNoSpread", "GunFullAuto",
+        "AlwaysSprint", "GunMods", "GunFireRate", "GunNoSpread", "GunFullAuto", "AutoReload", "AutoShoot", "GunSwitch", "GunSwitchDelay", "GunSwitchCycleAll", "WeaponSkinEnabled", "WeaponSkinMaterial", "WeaponSkinTransparency", "WeaponTextureEnabled", "WeaponTexture", "BulletColorEnabled", "WeaponSoundPack", "HitSoundEnabled", "HitSound", "KillSoundEnabled", "KillSound",
         "AimAssist", "AimAssistFOV", "AimAssistSmooth", "TriggerBot", "TriggerBotFOV", "TriggerBotRange", "ExpandReach", "ExpandReachSize", "AutoHeal",
         "HighlightTransparency", "TeamColors", "Highlight", "EspVisual",
         "AmmoHUD", "ReloadHUD", "DamageNumbers",
@@ -8716,9 +9446,15 @@ SettingsTab:Button({
             hum.AutoRotate = true
             if hum.UseJumpPower then hum.JumpPower = 50 else hum.JumpHeight = 7.2 end
         end
-        for _, mod in ipairs({ Noclip, QuickRespawn, ReturnOnDeath, FEInvisible, TaseBypass, AutoCriminal, DamageNumbers, GunMods, AutoHeal, AlwaysSprint, AntiInvis, ExpandReach, TriggerBot, AimAssist, ArrestAura }) do
+        for _, mod in ipairs({ Noclip, QuickRespawn, ReturnOnDeath, FEInvisible, TaseBypass, AutoCriminal, DamageNumbers, GunMods, AutoHeal, AlwaysSprint, AntiInvis, ExpandReach, TriggerBot, AimAssist, ArrestAura, AutoReload, AutoShoot, GunSwitch, WeaponSkin, BulletColor, WeaponSounds }) do
             if mod and mod.Set then pcall(mod.Set, false) end
+            if mod and mod.SetEnabled then pcall(mod.SetEnabled, false) end
         end
+        pcall(function() if WeaponSkin and WeaponSkin.SetTextureEnabled then WeaponSkin.SetTextureEnabled(false) end end)
+        pcall(function() if BulletColor and BulletColor.SetEnabled then BulletColor.SetEnabled(false) end end)
+        pcall(function() if WeaponSounds and WeaponSounds.SetPack then WeaponSounds.SetPack("None") end end)
+        pcall(function() if WeaponSounds and WeaponSounds.SetHitSoundEnabled then WeaponSounds.SetHitSoundEnabled(false) end end)
+        pcall(function() if WeaponSounds and WeaponSounds.SetKillSoundEnabled then WeaponSounds.SetKillSoundEnabled(false) end end)
         if Settings.Underground then setUnderground(false) end
         disableFullbright()
         if VisualExtras and VisualExtras.Unload then pcall(VisualExtras.Unload) end
