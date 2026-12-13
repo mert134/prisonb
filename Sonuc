@@ -6442,7 +6442,6 @@ local VisualExtras = (function()
             snapLine.Visible, snapRing.Visible = false, false
         end
     end
-    local lastOverlayUpdate = 0
     trackConn(RunService.RenderStepped:Connect(function(dt)
         local now, cam = os.clock(), workspace.CurrentCamera
         if cam then
@@ -6454,21 +6453,12 @@ local VisualExtras = (function()
                 cam.FieldOfView, savedFOV = savedFOV, nil
             end
             local ov = Settings.ESPBoxes or Settings.Tracers or (Settings.SilentTargetSnap and Settings.SilentAim)
-            if ov then
-                if (now - lastOverlayUpdate) >= 0.1 then
-                    lastOverlayUpdate = now
-                    lastOverlay = true
-                    pcall(updateOverlays, cam)
-                end
-            elseif lastOverlay then
-                lastOverlay = false
-                pcall(updateOverlays, cam)
-            end
+            if ov or lastOverlay then lastOverlay = ov; pcall(updateOverlays, cam) end
             local ch = Settings.CustomCrosshair or Settings.Hitmarker or Settings.KillEffect
             if ch or lastCross then lastCross = ch; pcall(updateCrosshairAndHitEffects, now) end
         end
         if Settings.PlayerTrail then pcall(updateTrail) end
-        if Settings.KillEffect or #killWaves > 0 then pcall(stepKillEffects, now) end
+        pcall(stepKillEffects, now)
         if Settings.CustomSky and (now - lastSkyGuard) >= 0.25 then
             lastSkyGuard = now
             local spec = SKY_PRESETS[Settings.SkyPreset or "Red Galaxy"] or SKY_PRESETS["Red Galaxy"]
@@ -6637,15 +6627,9 @@ end
 
 if LocalPlayer.Character then bindMovementCharacter(LocalPlayer.Character) end
 trackConn(LocalPlayer.CharacterAdded:Connect(bindMovementCharacter))
-do
-    local lastMoveApply = 0
-    trackConn(RunService.Heartbeat:Connect(function()
-        local now = os.clock()
-        if now - lastMoveApply < 0.2 then return end
-        lastMoveApply = now
-        applyMovementPhysics()
-    end))
-end
+trackConn(RunService.Stepped:Connect(applyMovementPhysics))
+trackConn(RunService.RenderStepped:Connect(applyMovementPhysics))
+trackConn(RunService.Heartbeat:Connect(applyMovementPhysics))
 
 --========================================================--
 -- SPINBOT
@@ -6736,23 +6720,10 @@ end
 for _, p in ipairs(Players:GetPlayers()) do setupPlayer(p) end
 Players.PlayerAdded:Connect(setupPlayer)
 Players.PlayerRemoving:Connect(cleanupPlayer)
-do
-    local lastSprintUpd = 0
-    RunService.RenderStepped:Connect(function()
-        if Settings.ESP then
-            updateESP()
-        elseif next(ESPObjects) then
-            for player in pairs(ESPObjects) do removeESP(player) end
-        end
-        if Settings.Underground then
-            local now = os.clock()
-            if now - lastSprintUpd >= 0.2 then
-                lastSprintUpd = now
-                updateSprint()
-            end
-        end
-    end)
-end
+RunService.RenderStepped:Connect(function()
+    if Settings.ESP then updateESP() end
+    if Settings.Underground then updateSprint() end
+end)
 
 
 --========================================================--
