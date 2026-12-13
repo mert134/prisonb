@@ -1549,107 +1549,135 @@ local function getGiverByWeaponName(weaponName)
     return nil
 end
 
-local function teleportToGiver(target)
-    -- script1-style: teleport to giver, wait for pickup, return
-    local char, hum, root = getCharacter()
-    if not char or not root or not hum then return end
-    if hasShield(char, false) then
-        UI:Notify({ Title = "World", Content = "You can't teleport with a shield", Duration = 3 })
-        return
+local function playerHasGun(weaponName)
+    if not weaponName then return false end
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    local char = LocalPlayer.Character
+    local wl = tostring(weaponName):lower()
+
+    local function matches(container)
+        if not container then return false end
+        local exact = container:FindFirstChild(weaponName)
+        if exact and exact:IsA("Tool") then return true end
+        for _, t in ipairs(container:GetChildren()) do
+            if t:IsA("Tool") then
+                local tn = t.Name:lower()
+                if tn == wl or tn:find(wl, 1, true) or wl:find(tn, 1, true) then
+                    return true
+                end
+            end
+        end
+        return false
     end
 
-    local weaponName = type(target) == "string" and target or nil
+    return matches(backpack) or matches(char)
+end
+
+local function acquireGun(weaponName)
+    -- No-teleport gun acquisition (script1 auto-guns style)
+    local char, hum, root = getCharacter()
+    if not char or not root or not hum then return false end
+    if playerHasGun(weaponName) then return true end
+
     local giver
     pcall(function()
-        giver = type(target) == "function" and target() or getGiverByWeaponName(target)
+        giver = getGiverByWeaponName(weaponName)
     end)
     if not giver or not giver:IsA("BasePart") then
-        UI:Notify({ Title = "World", Content = "TouchGiver not found", Duration = 3 })
-        return
+        return false
     end
 
-    -- already have it?
-    local function hasGun()
-        if not weaponName then return false end
-        local backpack = LocalPlayer:FindFirstChild("Backpack")
-        local c = LocalPlayer.Character
-        local function matches(container)
-            if not container then return false end
-            local exact = container:FindFirstChild(weaponName)
-            if exact and exact:IsA("Tool") then return true end
-            local wl = weaponName:lower()
-            for _, t in ipairs(container:GetChildren()) do
-                if t:IsA("Tool") then
-                    local tn = t.Name:lower()
-                    if tn == wl or tn:find(wl, 1, true) or wl:find(tn, 1, true) then
-                        return true
+    local okTouch = false
+    pcall(function()
+        if typeof(firetouchinterest) == "function" then
+            firetouchinterest(root, giver, 0)
+            firetouchinterest(root, giver, 1)
+            okTouch = true
+        end
+    end)
+
+    -- no teleport fallback: firetouchinterest-only (per user request)
+
+    task.wait(0.05)
+    return playerHasGun(weaponName)
+end
+
+-- Backward-compatible alias (legacy calls)
+local function teleportToGiver(target)
+    local name = type(target) == "string" and target or nil
+    if not name then return end
+    pcall(function() acquireGun(name) end)
+end
+
+local AutoGuns = (function()
+    local Enabled = false
+    local Selected = {}
+    local running = false
+
+    local function hasSelection()
+        for _, v in pairs(Selected) do
+            if v == true then return true end
+        end
+        return false
+    end
+
+    local function loop()
+        if running then return end
+        running = true
+        task.spawn(function()
+            while Enabled do
+                if hasSelection() then
+                    local char, hum, root = getCharacter()
+                    if char and hum and root and hum.Health > 0 then
+                        for gunName, wanted in pairs(Selected) do
+                            if not Enabled then break end
+                            if wanted and not playerHasGun(gunName) then
+                                pcall(function() acquireGun(gunName) end)
+                                task.wait(0.15)
+                            end
+                        end
+                    end
+                end
+                task.wait(0.35)
+            end
+            running = false
+        end)
+    end
+
+    return {
+        SetEnabled = function(v)
+            Enabled = v == true
+            if Enabled then
+                loop()
+            end
+            return Enabled
+        end,
+        GetEnabled = function() return Enabled end,
+        SetGun = function(name, v)
+            if type(name) ~= "string" or name == "" then return end
+            Selected[name] = v == true
+        end,
+        SetGuns = function(list)
+            Selected = {}
+            if type(list) == "table" then
+                for _, n in ipairs(list) do
+                    if type(n) == "string" and n ~= "" then
+                        Selected[n] = true
                     end
                 end
             end
-            return false
-        end
-        return matches(backpack) or matches(c)
-    end
-
-    if hasGun() then
-        -- still try to touch once (re-arm), but don't spam
-    end
-
-    local savedCF = root.CFrame
-    local pickedUp = false
-    local startT = os.clock()
-
-    while os.clock() - startT < 1.2 do
-        local c, h, r = getCharacter()
-        if not c or not h or not r then break end
-        root = r
-        hum = h
-        -- direct teleport onto giver (script1-like touch)
-        pcall(function()
-            r.CFrame = giver.CFrame
-        end)
-        pcall(function()
-            firetouchinterest(r, giver, 0)
-            firetouchinterest(r, giver, 1)
-        end)
-        task.wait(0.08)
-        if weaponName and hasGun() then
-            pickedUp = true
-            break
-        end
-        -- if no weapon name was provided (function target), do a short touch and exit
-        if not weaponName and (os.clock() - startT) > 0.25 then
-            pickedUp = true
-            break
-        end
-    end
-
-    -- final touch attempt
-    pcall(function()
-        local _, _, r = getCharacter()
-        if r and giver and giver.Parent then
-            r.CFrame = giver.CFrame
-            pcall(function()
-                firetouchinterest(r, giver, 0)
-                firetouchinterest(r, giver, 1)
-            end)
-        end
-    end)
-    task.wait(0.05)
-
-    -- restore
-    local _, h2, r2 = getCharacter()
-    if r2 then
-        pcall(function() r2.CFrame = savedCF end)
-    end
-    if h2 then
-        pcall(function() h2:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-    end
-
-    if weaponName and not pickedUp and not hasGun() then
-        -- silent fail (no spam) - UI already has notifications elsewhere if needed
-    end
-end
+        end,
+        GetSelected = function()
+            local out = {}
+            for k, v in pairs(Selected) do if v then table.insert(out, k) end end
+            table.sort(out)
+            return out
+        end,
+        GrabOnce = function(name)
+            return acquireGun(name)
+        end,
+    }
+end)()
 
 --========================================================--
 -- RAPID FIRE (removed; GunMods handles fire rate now)
@@ -9192,10 +9220,6 @@ for _, loc in ipairs({
     DashboardTab:Button({ Title = loc[1], Desc = loc[2], Callback = function() teleportToLocation(loc[3], loc[4]) end })
 end
 
-DashboardTab:Section({ Title = "Quick Armory Grab" })
-for _, gun in ipairs({ { "🔫 Grab Remington Shotgun", "Instant pickup Remington 870", "Remington 870" }, { "🔫 Grab AK-47", "Instant pickup AK-47 from Criminal Base", "AK-47" }, { "🔫 Grab M4A1", "Instant pickup M4A1 rifle", "M4A1" } }) do
-    DashboardTab:Button({ Title = gun[1], Desc = gun[2], Callback = function() teleportToGiver(gun[3]) end })
-end
 
 --========================================================--
 -- 2. PLAYER (MOVEMENT, BHOP, NOCLIP, UNDERGROUND, AUTOMATICS)
@@ -9704,33 +9728,52 @@ Controls.BulletColorEnabled = WeaponsTab:Toggle({
     end,
 })
 
-WeaponsTab:Section({ Title = "Instant Weapon Grab (Teleports)" })
+WeaponsTab:Section({ Title = "Auto Guns" })
 
-WeaponsTab:Button({
-    Title = "Get All Guns",
-    Desc = "Teleports through all gun givers and grabs available weapons",
+Controls.AutoGuns = WeaponsTab:Toggle({
+    Title = "Enable Auto Guns",
+    Desc = "Automatically gets selected guns (no teleport)",
+    Value = false,
+    Callback = function(State)
+        if AutoGuns and AutoGuns.SetEnabled then AutoGuns.SetEnabled(State) end
+    end,
+})
+
+Controls.AutoGunsAll = WeaponsTab:Button({
+    Title = "Get All Guns Once",
+    Desc = "Grabs all available guns one time (no teleport)",
     Callback = function()
         task.spawn(function()
-            -- script1-style: grab all known guns
             local names = { "M9", "Remington 870", "AK-47", "M4A1", "FNFAL", "MP5", "Sniper" }
             for _, n in ipairs(names) do
-                pcall(function() teleportToGiver(n) end)
-                task.wait(0.35)
+                pcall(function() acquireGun(n) end)
+                task.wait(0.15)
             end
-            UI:Notify({ Title = "Guns", Content = "Grabbed available guns.", Duration = 2, Type = "success" })
+            UI:Notify({ Title = "Guns", Content = "Gun grab attempt finished.", Duration = 2, Type = "success" })
         end)
     end,
 })
 
-for _, gun in ipairs({
-    { "🔫 Shotgun (Remington 870)", "Teleport grab Remington 870 shotgun", "Remington 870" },
-    { "🔫 AK-47", "Teleport grab AK-47 assault rifle", "AK-47" },
-    { "🔫 M4A1", "Teleport grab M4A1 rifle", "M4A1" },
-    { "🔫 FNFAL", "Teleport grab FNFAL rifle (if available)", "FNFAL" },
-    { "🔫 MP5", "Teleport grab MP5 submachine gun (if available)", "MP5" },
-    { "🔫 Sniper", "Teleport grab Sniper rifle (if available)", "Sniper" },
-}) do
-    WeaponsTab:Button({ Title = gun[1], Desc = gun[2], Callback = function() teleportToGiver(gun[3]) end })
+local _autoGunList = {
+    { "M9", "M9" },
+    { "Remington 870", "Remington 870" },
+    { "AK-47", "AK-47" },
+    { "M4A1", "M4A1" },
+    { "FNFAL", "FNFAL" },
+    { "MP5", "MP5" },
+    { "Sniper", "Sniper" },
+}
+
+for _, g in ipairs(_autoGunList) do
+    local label, gunName = g[1], g[2]
+    Controls["AutoGun_" .. gunName] = WeaponsTab:Toggle({
+        Title = "Auto Get " .. label,
+        Desc = "Keep this gun in your inventory automatically",
+        Value = false,
+        Callback = function(State)
+            if AutoGuns and AutoGuns.SetGun then AutoGuns.SetGun(gunName, State) end
+        end,
+    })
 end
 
 --========================================================--
@@ -10058,6 +10101,7 @@ Controls.KillfeedNotify = SettingsTab:Toggle({ Title = "Killfeed Notifications",
         "SpinSpeed", "SpinMode", "Spinbot",
         "AntiFling", "AntiKillFreecamSpeed", "AntiKillFreecam", "AntiKillTarget", "AntiInvis", "TaseBypass", "ArrestAura",
         "AlwaysSprint", "GunMods", "GunFireRate", "GunNoSpread", "GunFullAuto", "AutoReload", "GunSwitch", "GunSwitchDelay", "GunSwitchCycleAll", "WeaponSkinEnabled", "WeaponSkinMaterial", "WeaponSkinTransparency", "WeaponTextureEnabled", "WeaponTexture", "BulletColorEnabled", "WeaponSoundPack", "HitSoundEnabled", "HitSound", "KillSoundEnabled", "KillSound",
+        "AutoGuns", "AutoGun_M9", "AutoGun_Remington 870", "AutoGun_AK-47", "AutoGun_M4A1", "AutoGun_FNFAL", "AutoGun_MP5", "AutoGun_Sniper",
         "AimAssist", "AimAssistFOV", "AimAssistSmooth", "TriggerBot", "TriggerBotFOV", "TriggerBotRange", "ExpandReach", "ExpandReachSize", "AutoHeal",
         "HighlightTransparency", "TeamColors", "Highlight", "EspVisual",
         "AmmoHUD", "ReloadHUD", "DamageNumbers",
@@ -10352,7 +10396,7 @@ SettingsTab:Button({
             hum.AutoRotate = true
             if hum.UseJumpPower then hum.JumpPower = 50 else hum.JumpHeight = 7.2 end
         end
-        for _, mod in ipairs({ Noclip, QuickRespawn, ReturnOnDeath, FEInvisible, TaseBypass, AutoCriminal, DamageNumbers, GunMods, AutoHeal, AlwaysSprint, AntiInvis, ExpandReach, TriggerBot, AimAssist, ArrestAura, AutoReload, AutoShoot, GunSwitch, WeaponSkin, BulletColor, WeaponSounds }) do
+        for _, mod in ipairs({ Noclip, QuickRespawn, ReturnOnDeath, FEInvisible, TaseBypass, AutoCriminal, DamageNumbers, GunMods, AutoHeal, AlwaysSprint, AntiInvis, ExpandReach, TriggerBot, AimAssist, ArrestAura, AutoReload, AutoShoot, GunSwitch, WeaponSkin, BulletColor, WeaponSounds, AutoGuns }) do
             if mod and mod.Set then pcall(mod.Set, false) end
             if mod and mod.SetEnabled then pcall(mod.SetEnabled, false) end
         end
