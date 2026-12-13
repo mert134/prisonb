@@ -220,11 +220,15 @@ local function buildValkyrieUI()
         tabHolder.ScrollBarThickness = 2
         tabHolder.ScrollBarImageColor3 = Theme.Red
         tabHolder.CanvasSize = UDim2.new(0,0,0,0)
-        tabHolder.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        tabHolder.AutomaticCanvasSize = Enum.AutomaticSize.None
+        tabHolder.CanvasSize = UDim2.new(0, 0, 0, 320)
         tabHolder.Parent = sidebar
         local tabLayout = Instance.new("UIListLayout", tabHolder)
         tabLayout.Padding = UDim.new(0, 6)
         tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+        tabLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+            tabHolder.CanvasSize = UDim2.new(0, 0, 0, tabLayout.AbsoluteContentSize.Y + 12)
+        end)
 
         local tip = Instance.new("TextLabel")
         tip.BackgroundTransparency = 1
@@ -452,13 +456,17 @@ local function buildValkyrieUI()
             page.ScrollBarThickness = 3
             page.ScrollBarImageColor3 = Theme.Red
             page.CanvasSize = UDim2.new(0, 0, 0, 0)
-            page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+            page.AutomaticCanvasSize = Enum.AutomaticSize.None
+            page.CanvasSize = UDim2.new(0, 0, 0, 2500)
             page.Visible = false
             page.Parent = pagesHost
             local layout = Instance.new("UIListLayout", page)
             layout.Padding = UDim.new(0, 8)
             layout.SortOrder = Enum.SortOrder.LayoutOrder
             pad(page, 2, 8, 2, 6)
+            layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+                page.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 16)
+            end)
 
             local tab = {}
             tab._page = page
@@ -4398,13 +4406,18 @@ local RedBullets = (function()
     end))
     return { CaptureBullet = captureBullet, MarkShot = markLocalShot }
 end)()
+local _lastHudUpdate = 0
 trackConn(RunService.RenderStepped:Connect(function()
     if Settings.SilentAim and Settings.SilentAimShowFOV then
         pcall(updateSilentAimFOV)
     elseif SilentAimFovFrame and SilentAimFovFrame.Visible then
         SilentAimFovFrame.Visible = false
     end
-    WeaponHUD.Update()
+    local now = os.clock()
+    if (now - _lastHudUpdate) >= 0.05 then
+        _lastHudUpdate = now
+        pcall(WeaponHUD.Update)
+    end
 end))
 
 local SilentAim = (function()
@@ -5960,7 +5973,7 @@ local VisualExtras = (function()
             if ch or lastCross then lastCross = ch; pcall(updateCrosshairAndHitEffects, now) end
         end
         if Settings.PlayerTrail then pcall(updateTrail) end
-        pcall(stepKillEffects, now)
+        if Settings.KillEffect or #killWaves > 0 then pcall(stepKillEffects, now) end
         if Settings.CustomSky and (now - lastSkyGuard) >= 0.25 then
             lastSkyGuard = now
             local spec = SKY_PRESETS[Settings.SkyPreset or "Red Galaxy"] or SKY_PRESETS["Red Galaxy"]
@@ -6077,8 +6090,6 @@ end
 
 if LocalPlayer.Character then bindMovementCharacter(LocalPlayer.Character) end
 trackConn(LocalPlayer.CharacterAdded:Connect(bindMovementCharacter))
-trackConn(RunService.Stepped:Connect(applyMovementPhysics))
-trackConn(RunService.RenderStepped:Connect(applyMovementPhysics))
 trackConn(RunService.Heartbeat:Connect(applyMovementPhysics))
 
 --========================================================--
@@ -9772,12 +9783,12 @@ controlSyncConnection = RunService.Heartbeat:Connect(function()
     end
     if os.clock() - lastControlSync < 0.12 then return end
     lastControlSync = os.clock()
-    if Controls.EspDashboard then Controls.EspDashboard:Set(Settings.ESP, true) end
-    if Controls.EspVisual then Controls.EspVisual:Set(Settings.ESP, true) end
-    if Controls.TaseDashboard then Controls.TaseDashboard:Set(Settings.TaseBypass, true) end
-    if Controls.TaseBypass then Controls.TaseBypass:Set(Settings.TaseBypass, true) end
-    if Controls.AntiFlingDashboard then Controls.AntiFlingDashboard:Set(Settings.AntiFling, true) end
-    if Controls.AntiFling then Controls.AntiFling:Set(Settings.AntiFling, true) end
+    if Controls.EspDashboard and Controls.EspDashboard.Get and Controls.EspDashboard:Get() ~= Settings.ESP then Controls.EspDashboard:Set(Settings.ESP, true) end
+    if Controls.EspVisual and Controls.EspVisual.Get and Controls.EspVisual:Get() ~= Settings.ESP then Controls.EspVisual:Set(Settings.ESP, true) end
+    if Controls.TaseDashboard and Controls.TaseDashboard.Get and Controls.TaseDashboard:Get() ~= Settings.TaseBypass then Controls.TaseDashboard:Set(Settings.TaseBypass, true) end
+    if Controls.TaseBypass and Controls.TaseBypass.Get and Controls.TaseBypass:Get() ~= Settings.TaseBypass then Controls.TaseBypass:Set(Settings.TaseBypass, true) end
+    if Controls.AntiFlingDashboard and Controls.AntiFlingDashboard.Get and Controls.AntiFlingDashboard:Get() ~= Settings.AntiFling then Controls.AntiFlingDashboard:Set(Settings.AntiFling, true) end
+    if Controls.AntiFling and Controls.AntiFling.Get and Controls.AntiFling:Get() ~= Settings.AntiFling then Controls.AntiFling:Set(Settings.AntiFling, true) end
     if Controls.WalkSpeedDashboard and math.abs((Controls.WalkSpeedDashboard:Get() or 16) - Settings.DefaultSpeed) > 0.01 then
         Controls.WalkSpeedDashboard:Set(Settings.DefaultSpeed, true)
     end
