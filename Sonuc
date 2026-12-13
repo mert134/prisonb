@@ -1307,7 +1307,7 @@ local Settings = {
     ReturnOnDeath = false,
     ESP = false,
     TeamColors = true,
-    Highlight = true,
+    Highlight = false,
     HighlightColor = Color3.fromRGB(255, 70, 70),
     HighlightTransparency = 0.5,
     Fullbright = false,
@@ -1352,6 +1352,7 @@ _G.Settings = Settings
 local UndergroundConnection = nil
 local UndergroundSavedCFrame = nil
 local ESPObjects = {}
+local ESP_MAX_DIST = 5000
 
 local OriginalLighting = {
     Brightness = Lighting.Brightness,
@@ -1444,21 +1445,65 @@ local function hasShield(char, includeShieldName)
     return false
 end
 
---========================================================--
--- ESP & CLICK TP
---========================================================--
+local function newDrawing(kind, props)
+    local ok, obj = pcall(function() return Drawing.new(kind) end)
+    if not ok or not obj then return nil end
+    if props then
+        for k, v in pairs(props) do
+            pcall(function() obj[k] = v end)
+        end
+    end
+    return obj
+end
+
+local function destroyDrawing(obj)
+    if not obj then return end
+    pcall(function() obj.Visible = false end)
+    pcall(function() obj:Remove() end)
+    pcall(function() obj:Destroy() end)
+end
+
+local function getPlayerColor(player)
+    if Settings.TeamColors and player.Team and player.Team.TeamColor then
+        return player.Team.TeamColor.Color
+    end
+    return Settings.HighlightColor
+end
 
 local function removeESP(player)
     local obj = ESPObjects[player]
     if not obj then return end
-    if obj.Highlight then obj.Highlight:Destroy() end
-    if obj.Billboard then obj.Billboard:Destroy() end
+    if obj.Drawings then
+        for _, d in pairs(obj.Drawings) do
+            destroyDrawing(d)
+        end
+        obj.Drawings = nil
+    end
+    if obj.Highlight then
+        pcall(function() obj.Highlight:Destroy() end)
+        obj.Highlight = nil
+    end
+    if obj.Billboard then
+        pcall(function() obj.Billboard:Destroy() end)
+        obj.Billboard = nil
+    end
     ESPObjects[player] = nil
 end
 
-local function getPlayerColor(player)
-    if Settings.TeamColors and player.Team and player.Team.TeamColor then return player.Team.TeamColor.Color end
-    return Settings.HighlightColor
+local function clearAllESP()
+    for player in pairs(ESPObjects) do
+        removeESP(player)
+    end
+end
+
+local function setESPVisible(obj, visible)
+    if not obj then return end
+    local d = obj.Drawings
+    if not d then return end
+    local v = visible == true
+    for _, item in pairs(d) do
+        pcall(function() item.Visible = v end)
+    end
 end
 
 local function createESP(player)
@@ -1467,63 +1512,304 @@ local function createESP(player)
         return
     end
     if player == LocalPlayer then return end
-    removeESP(player)
+    if ESPObjects[player] then return end
+
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
-    if not root then return end
-    local color = getPlayerColor(player)
-    local hl = Settings.Highlight and mk("Highlight", { Name = "NightfallHighlight", Adornee = char, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop, FillTransparency = Settings.HighlightTransparency, OutlineTransparency = 0, FillColor = color, OutlineColor = color }, char) or nil
-    local bb = mk("BillboardGui", { Name = "NightfallESP", Adornee = root, Size = UDim2.fromOffset(220, 55), StudsOffset = Vector3.new(0, 3.2, 0), AlwaysOnTop = true, Active = true })
-    local lbl = mk("TextButton", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Font = Enum.Font.GothamSemibold, TextSize = 13, TextStrokeTransparency = 0.5, TextColor3 = color, Text = player.DisplayName, AutoButtonColor = false, Active = true, Selectable = false }, bb)
-    lbl:SetAttribute("NF_Owner", player.UserId)
-    bb.Parent = root
-    ESPObjects[player] = { Highlight = hl, Billboard = bb, Label = lbl }
-end
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not root or not hum or hum.Health <= 0 then return end
 
-local lastESPUpdate = 0
-local function updateESP()
-    if not Settings.ESP then
-        for player in pairs(ESPObjects) do removeESP(player) end
+    local color = getPlayerColor(player)
+    local drawings = {}
+    local drawingOk = pcall(function() return Drawing and Drawing.new end)
+    if not drawingOk then drawingOk = false end
+
+    -- Try to create Drawing objects (box ESP)
+    local test = newDrawing("Square", { Visible = false })
+    if test then
+        destroyDrawing(test)
+        local function L(thickness, col, trans)
+            return newDrawing("Line", { Visible = false, Thickness = thickness or 1, Color = col or color, Transparency = trans or 1, ZIndex = 2 })
+        end
+        local function T(sz)
+            return newDrawing("Text", { Visible = false, Center = true, Outline = true, OutlineColor = Color3.new(0,0,0), Color = Color3.new(1,1,1), Size = sz or 13, Font = 2, Text = "", Transparency = 1, ZIndex = 3 })
+        end
+        local function S(filled, col, trans)
+            return newDrawing("Square", { Visible = false, Filled = filled == true, Color = col or color, Transparency = trans or 1, Thickness = 1, ZIndex = 1 })
+        end
+
+        -- corner outlines (behind)
+        drawings.OutTL1 = L(3, Color3.new(0,0,0), 0.9)
+        drawings.OutTL2 = L(3, Color3.new(0,0,0), 0.9)
+        drawings.OutTR1 = L(3, Color3.new(0,0,0), 0.9)
+        drawings.OutTR2 = L(3, Color3.new(0,0,0), 0.9)
+        drawings.OutBL1 = L(3, Color3.new(0,0,0), 0.9)
+        drawings.OutBL2 = L(3, Color3.new(0,0,0), 0.9)
+        drawings.OutBR1 = L(3, Color3.new(0,0,0), 0.9)
+        drawings.OutBR2 = L(3, Color3.new(0,0,0), 0.9)
+
+        -- corner accents
+        drawings.TL1 = L(1, color, 1)
+        drawings.TL2 = L(1, color, 1)
+        drawings.TR1 = L(1, color, 1)
+        drawings.TR2 = L(1, color, 1)
+        drawings.BL1 = L(1, color, 1)
+        drawings.BL2 = L(1, color, 1)
+        drawings.BR1 = L(1, color, 1)
+        drawings.BR2 = L(1, color, 1)
+
+        -- subtle box fill and border
+        drawings.BoxFill = S(true, color, 0.08)
+        drawings.BoxBorder = S(false, color, 0.35)
+
+        -- health bar
+        drawings.HBarBg = S(true, Color3.fromRGB(15,15,15), 0.75)
+        drawings.HBarFill = S(true, Color3.fromRGB(90, 255, 110), 0.95)
+        drawings.HBarBorder = S(false, Color3.new(0,0,0), 0.9)
+
+        -- labels
+        drawings.Name = T(13)
+        drawings.Info = T(12)
+    else
+        -- fallback: simple billboard if Drawing API not available
+        local bb = mk("BillboardGui", { Name = "ValkyrieESP", Adornee = root, Size = UDim2.fromOffset(140, 170), StudsOffset = Vector3.new(0, -0.3, 0), AlwaysOnTop = true, Active = false })
+        local box = mk("Frame", { Name = "Box", BackgroundTransparency = 0.88, BackgroundColor3 = color, Size = UDim2.fromScale(1,1), BorderSizePixel = 0 }, bb)
+        mk("UIStroke", { Color = color, Thickness = 1.5, Transparency = 0.15 }, box)
+        local name = mk("TextLabel", { BackgroundTransparency = 1, Size = UDim2.new(1,0,0,18), Position = UDim2.new(0,0,0,-20), Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = color, TextStrokeTransparency = 0.35, Text = player.DisplayName }, bb)
+        local info = mk("TextLabel", { BackgroundTransparency = 1, Size = UDim2.new(1,0,0,16), Position = UDim2.new(0,0,1,2), Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = Color3.fromRGB(230,230,230), TextStrokeTransparency = 0.35, Text = "" }, bb)
+        local hBg = mk("Frame", { Name = "HBg", BackgroundColor3 = Color3.fromRGB(20,20,20), BorderSizePixel = 0, Size = UDim2.new(0,3,1,0), Position = UDim2.new(0,-6,0,0) }, bb)
+        local hFill = mk("Frame", { Name = "HFill", BackgroundColor3 = Color3.fromRGB(90,255,110), BorderSizePixel = 0, Size = UDim2.new(1,0,1,0), Position = UDim2.new(0,0,0,0) }, hBg)
+        bb.Parent = root
+        ESPObjects[player] = { Billboard = bb, Label = name, Info = info, Box = box, HBg = hBg, HFill = hFill, IsFallback = true }
+        -- still allow highlight on fallback
+        if Settings.Highlight then
+            local hl = mk("Highlight", { Name = "ValkyrieHighlight", Adornee = char, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop, FillTransparency = Settings.HighlightTransparency, OutlineTransparency = 0.2, FillColor = color, OutlineColor = color }, char)
+            ESPObjects[player].Highlight = hl
+        end
         return
     end
+
+    local hl = nil
+    if Settings.Highlight then
+        hl = mk("Highlight", { Name = "ValkyrieHighlight", Adornee = char, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop, FillTransparency = Settings.HighlightTransparency, OutlineTransparency = 0.2, FillColor = color, OutlineColor = color }, char)
+    end
+
+    ESPObjects[player] = { Drawings = drawings, Highlight = hl, IsFallback = false }
+end
+
+local function ensureESPHighlight(player, obj, char, color)
+    if not obj then return end
+    if Settings.Highlight then
+        if not obj.Highlight or not obj.Highlight.Parent then
+            pcall(function() if obj.Highlight then obj.Highlight:Destroy() end end)
+            local ok, hl = pcall(function()
+                return mk("Highlight", { Name = "ValkyrieHighlight", Adornee = char, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop, FillTransparency = Settings.HighlightTransparency, OutlineTransparency = 0.2, FillColor = color, OutlineColor = color }, char)
+            end)
+            obj.Highlight = ok and hl or nil
+        else
+            obj.Highlight.Adornee = char
+            obj.Highlight.FillColor = color
+            obj.Highlight.OutlineColor = color
+            obj.Highlight.FillTransparency = Settings.HighlightTransparency or 0.5
+            obj.Highlight.Enabled = true
+        end
+    else
+        if obj.Highlight then
+            pcall(function() obj.Highlight.Enabled = false end)
+        end
+    end
+end
+
+local function hideESPPlayer(obj)
+    if not obj then return end
+    if obj.Drawings then
+        for _, d in pairs(obj.Drawings) do
+            pcall(function() d.Visible = false end)
+        end
+    end
+    if obj.Billboard then pcall(function() obj.Billboard.Enabled = false end) end
+    if obj.Highlight then pcall(function() obj.Highlight.Enabled = false end) end
+end
+
+local lastESPScan = 0
+local function updateESP()
+    if not Settings.ESP then
+        if next(ESPObjects) ~= nil then clearAllESP() end
+        return
+    end
+
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+
     local now = os.clock()
-    if now - lastESPUpdate < 0.1 then return end
-    lastESPUpdate = now
+    local doScan = (now - lastESPScan) >= 0.25
+    if doScan then lastESPScan = now end
+
     local _, _, myRoot = getCharacter()
     local myPos = myRoot and myRoot.Position
-    for _, player in ipairs(Players:GetPlayers()) do
-        if player ~= LocalPlayer then
-            local char = player.Character
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            local root = char and char:FindFirstChild("HumanoidRootPart")
-            if char and root and hum and hum.Health > 0 then
-                local existing = ESPObjects[player]
-                if not existing or (Settings.Highlight and not existing.Highlight) or (not Settings.Highlight and existing.Highlight) then
-                    createESP(player)
-                end
-                local obj = ESPObjects[player]
-                if obj and obj.Label then
-                    local dist = myPos and math.floor((root.Position - myPos).Magnitude) or 0
-                    local hp = math.floor(hum.Health)
-                    if obj.LastDist ~= dist or obj.LastHP ~= hp then
-                        obj.LastDist, obj.LastHP = dist, hp
-                        obj.Label.Text = string.format("%s [%dm] | %d HP", player.DisplayName, dist, hp)
+
+    -- periodic scan: ensure objects exist / cleanup invalid
+    if doScan then
+        local seen = {}
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then
+                seen[player] = true
+                local char = player.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                if char and hum and root and hum.Health > 0 then
+                    if not ESPObjects[player] then
+                        createESP(player)
                     end
-                    local col = getPlayerColor(player)
-                    if obj.LastColor ~= col then
-                        obj.LastColor = col
-                        obj.Label.TextColor3 = col
-                        if obj.Highlight then
-                            obj.Highlight.FillColor = col
-                            obj.Highlight.OutlineColor = col
-                        end
-                    end
-                    local alpha = Settings.HighlightTransparency or 0.5
-                    if obj.Highlight and obj.Highlight.FillTransparency ~= alpha then obj.Highlight.FillTransparency = alpha end
+                else
+                    if ESPObjects[player] then removeESP(player) end
                 end
-            elseif ESPObjects[player] then
+            end
+        end
+        for player in pairs(ESPObjects) do
+            if not seen[player] or not player.Parent then
                 removeESP(player)
             end
+        end
+    end
+
+    local function setLine(line, from, to, col, visible)
+        if not line then return end
+        line.Visible = visible
+        line.From = from
+        line.To = to
+        line.Color = col
+    end
+
+    local function setText(t, text, pos, col, visible)
+        if not t then return end
+        t.Visible = visible
+        t.Text = text
+        t.Position = pos
+        t.Color = col
+    end
+
+    local function setSquare(sq, pos, size, col, visible)
+        if not sq then return end
+        sq.Visible = visible
+        sq.Position = pos
+        sq.Size = size
+        sq.Color = col
+    end
+
+    -- per-frame update (positions/visuals) for existing objects
+    for player, obj in pairs(ESPObjects) do
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local head = char and char:FindFirstChild("Head")
+        if not (char and hum and root and hum.Health > 0) then
+            hideESPPlayer(obj)
+            continue
+        end
+
+        local color = getPlayerColor(player)
+        local dist = myPos and (root.Position - myPos).Magnitude or 0
+        if dist > ESP_MAX_DIST then
+            hideESPPlayer(obj)
+            continue
+        end
+
+        ensureESPHighlight(player, obj, char, color)
+
+        if obj.IsFallback and obj.Billboard then
+            local hp = math.floor(hum.Health)
+            local maxHp = math.max(hum.MaxHealth, 1)
+            local hpFrac = math.clamp(hp / maxHp, 0, 1)
+            pcall(function()
+                obj.Billboard.Adornee = root
+                obj.Billboard.Enabled = true
+                if obj.Label then obj.Label.Text = player.DisplayName; obj.Label.TextColor3 = color end
+                if obj.Info then obj.Info.Text = string.format("[%dm]  %d HP", math.floor(dist), hp) end
+                if obj.Box then
+                    obj.Box.BackgroundColor3 = color
+                    local stroke = obj.Box:FindFirstChildOfClass("UIStroke")
+                    if stroke then stroke.Color = color end
+                end
+                if obj.HFill then
+                    obj.HFill.Size = UDim2.new(1, 0, hpFrac, 0)
+                    obj.HFill.Position = UDim2.new(0, 0, 1 - hpFrac, 0)
+                    obj.HFill.BackgroundColor3 = Color3.fromHSV((hpFrac * 0.33), 0.85, 1)
+                end
+            end)
+            continue
+        end
+
+        local d = obj.Drawings
+        if not d then continue end
+
+        local headPos = head and (head.Position + Vector3.new(0, 1.6, 0)) or (root.Position + Vector3.new(0, 3.2, 0))
+        local feetPos = root.Position - Vector3.new(0, 3.4, 0)
+        local top2, topOn = cam:WorldToViewportPoint(headPos)
+        local bot2, botOn = cam:WorldToViewportPoint(feetPos)
+
+        if not (topOn or botOn) or top2.Z <= 0 or bot2.Z <= 0 then
+            hideESPPlayer(obj)
+            continue
+        end
+
+        local boxH = math.abs(bot2.Y - top2.Y)
+        local boxW = math.clamp(boxH * 0.58, 18, 260)
+        boxH = math.clamp(boxH, 20, 420)
+        local x = top2.X - (boxW / 2)
+        local y = math.min(top2.Y, bot2.Y)
+        local x2 = x + boxW
+        local y2 = y + boxH
+
+        local hp = math.floor(hum.Health)
+        local maxHp = math.max(hum.MaxHealth, 1)
+        local hpFrac = math.clamp(hp / maxHp, 0, 1)
+        local hpColor = Color3.fromHSV((hpFrac * 0.33), 0.85, 1)
+
+        local corner = math.clamp(math.floor(boxW * 0.28), 6, 18)
+
+        local okDraw = pcall(function()
+            -- Box fill/border
+            setSquare(d.BoxFill, Vector2.new(x, y), Vector2.new(boxW, boxH), color, true)
+            setSquare(d.BoxBorder, Vector2.new(x, y), Vector2.new(boxW, boxH), color, true)
+
+            -- Corner outlines
+            setLine(d.OutTL1, Vector2.new(x, y), Vector2.new(x + corner, y), Color3.new(0,0,0), true)
+            setLine(d.OutTL2, Vector2.new(x, y), Vector2.new(x, y + corner), Color3.new(0,0,0), true)
+            setLine(d.OutTR1, Vector2.new(x2, y), Vector2.new(x2 - corner, y), Color3.new(0,0,0), true)
+            setLine(d.OutTR2, Vector2.new(x2, y), Vector2.new(x2, y + corner), Color3.new(0,0,0), true)
+            setLine(d.OutBL1, Vector2.new(x, y2), Vector2.new(x + corner, y2), Color3.new(0,0,0), true)
+            setLine(d.OutBL2, Vector2.new(x, y2), Vector2.new(x, y2 - corner), Color3.new(0,0,0), true)
+            setLine(d.OutBR1, Vector2.new(x2, y2), Vector2.new(x2 - corner, y2), Color3.new(0,0,0), true)
+            setLine(d.OutBR2, Vector2.new(x2, y2), Vector2.new(x2, y2 - corner), Color3.new(0,0,0), true)
+
+            -- Corner accents
+            setLine(d.TL1, Vector2.new(x, y), Vector2.new(x + corner, y), color, true)
+            setLine(d.TL2, Vector2.new(x, y), Vector2.new(x, y + corner), color, true)
+            setLine(d.TR1, Vector2.new(x2, y), Vector2.new(x2 - corner, y), color, true)
+            setLine(d.TR2, Vector2.new(x2, y), Vector2.new(x2, y + corner), color, true)
+            setLine(d.BL1, Vector2.new(x, y2), Vector2.new(x + corner, y2), color, true)
+            setLine(d.BL2, Vector2.new(x, y2), Vector2.new(x, y2 - corner), color, true)
+            setLine(d.BR1, Vector2.new(x2, y2), Vector2.new(x2 - corner, y2), color, true)
+            setLine(d.BR2, Vector2.new(x2, y2), Vector2.new(x2, y2 - corner), color, true)
+
+            -- Health bar (left side)
+            local barW = 3
+            local barX = x - 6
+            local barH = boxH
+            local fillH = math.max(1, math.floor(barH * hpFrac))
+            setSquare(d.HBarBg, Vector2.new(barX - 1, y - 1), Vector2.new(barW + 2, barH + 2), Color3.fromRGB(10,10,10), true)
+            setSquare(d.HBarFill, Vector2.new(barX, y + (barH - fillH)), Vector2.new(barW, fillH), hpColor, true)
+            setSquare(d.HBarBorder, Vector2.new(barX - 1, y - 1), Vector2.new(barW + 2, barH + 2), Color3.new(0,0,0), true)
+
+            -- Text
+            local distText = string.format("[%dm]", math.floor(dist))
+            local hpText = string.format("%d HP", hp)
+            setText(d.Name, player.DisplayName, Vector2.new(x + (boxW / 2), y - 16), color, true)
+            setText(d.Info, distText .. "  " .. hpText, Vector2.new(x + (boxW / 2), y2 + 2), Color3.fromRGB(230,230,230), true)
+        end)
+        if not okDraw then
+            pcall(removeESP, player)
         end
     end
 end
@@ -1538,20 +1824,24 @@ UserInputService.InputBegan:Connect(function(input, gpe)
     if gpe or not _tpKeyHeld then return end
     local isClick = input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
     if not isClick or (os.clock() - _lastTeleportTime) < 0.3 then return end
+    if not Settings.ESP then return end
     local cam = workspace.CurrentCamera
     local _, _, myRoot = getCharacter()
     if not cam or not myRoot then return end
     local clickPos = (input.UserInputType == Enum.UserInputType.Touch)
         and Vector2.new(input.Position.X, input.Position.Y)
         or UserInputService:GetMouseLocation()
-    local bestPlayer, bestDist = nil, 60
-    for player, obj in pairs(ESPObjects) do
-        local bb = obj.Billboard
-        if bb and bb.Adornee and bb.Parent then
-            local sp, onScreen = cam:WorldToViewportPoint(bb.Adornee.Position + bb.StudsOffset)
-            if onScreen then
-                local d = (Vector2.new(sp.X, sp.Y) - clickPos).Magnitude
-                if d < bestDist then bestDist, bestPlayer = d, player end
+    local bestPlayer, bestDist = nil, 80
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            local root = player.Character:FindFirstChild("HumanoidRootPart")
+            local hum = player.Character:FindFirstChildOfClass("Humanoid")
+            if root and hum and hum.Health > 0 then
+                local sp, onScreen = cam:WorldToViewportPoint(root.Position)
+                if onScreen then
+                    local d = (Vector2.new(sp.X, sp.Y) - clickPos).Magnitude
+                    if d < bestDist then bestDist, bestPlayer = d, player end
+                end
             end
         end
     end
@@ -2807,18 +3097,7 @@ trackConn(UserInputService.InputEnded:Connect(function(input)
 end))
 
 local function updateSprint()
-    local Character = LocalPlayer.Character
-    if not Character then return end
-    local Humanoid = Character:FindFirstChildOfClass("Humanoid")
-    if not Humanoid or Humanoid.Health <= 0 then return end
-    if Settings.Underground then
-        local ug = tonumber(Settings.UndergroundSpeed) or 20
-        if math.abs(Humanoid.WalkSpeed - ug) > 0.05 then Humanoid.WalkSpeed = ug end
-        return
-    end
-    local base = tonumber(Settings.DefaultSpeed) or 16
-    local speed = (Settings.AutoSprint or (SprintState and SprintState.ShiftHeld)) and (base + 8) or base
-    if math.abs(Humanoid.WalkSpeed - speed) > 0.05 then Humanoid.WalkSpeed = speed end
+    -- no-op: movement is enforced by applyMovementPhysics() Heartbeat loop.
 end
 
 --========================================================--
@@ -6528,6 +6807,16 @@ Settings.JumpPower = 50
 Settings.Gravity = 196.2
 
 local applyingMovement = false
+
+local function movementNeedsEnforcement()
+    if Settings.Underground then return true end
+    if Settings.AutoSprint or (SprintState and SprintState.ShiftHeld) then return true end
+    if math.abs((tonumber(Settings.DefaultSpeed) or 16) - 16) > 0.1 then return true end
+    if math.abs((tonumber(Settings.JumpPower) or 50) - 50) > 0.1 then return true end
+    if math.abs((tonumber(Settings.Gravity) or 196.2) - 196.2) > 0.1 then return true end
+    return false
+end
+
 local function getDesiredWalkSpeed()
     local baseSpeed = tonumber(Settings.DefaultSpeed) or 16
     if Settings.Underground then
@@ -6538,8 +6827,9 @@ local function getDesiredWalkSpeed()
     return baseSpeed
 end
 
-local function applyMovementPhysics()
+local function applyMovementPhysics(force)
     if applyingMovement then return end
+    if not force and not movementNeedsEnforcement() then return end
     applyingMovement = true
     local targetGrav = tonumber(Settings.Gravity) or 196.2
     if math.abs(workspace.Gravity - targetGrav) > 0.05 then workspace.Gravity = targetGrav end
@@ -6570,10 +6860,9 @@ local function bindMovementCharacter(char)
     task.spawn(function()
         local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
         if not hum or not char.Parent then return end
-        applyMovementPhysics()
+        applyMovementPhysics(true)
         trackConn(hum:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
-            if not applyingMovement and hum.Health > 0
-                and (Settings.AutoSprint or Settings.Underground or math.abs((tonumber(Settings.DefaultSpeed) or 16) - 16) > 0.1 or (SprintState and SprintState.ShiftHeld)) then
+            if not applyingMovement and hum.Health > 0 and movementNeedsEnforcement() then
                 local want = getDesiredWalkSpeed()
                 if math.abs(hum.WalkSpeed - want) > 0.05 then
                     applyingMovement = true
@@ -6582,32 +6871,40 @@ local function bindMovementCharacter(char)
                 end
             end
         end))
-        task.delay(0.15, applyMovementPhysics)
+        task.delay(0.15, function() applyMovementPhysics(true) end)
     end)
 end
 
 local function setWalkSpeed(speed)
     Settings.DefaultSpeed = tonumber(speed) or 16
     Settings.SprintSpeed = Settings.DefaultSpeed + 8
-    applyMovementPhysics()
+    applyMovementPhysics(true)
 end
 
 local function setJumpPower(power)
     Settings.JumpPower = tonumber(power) or 50
-    applyMovementPhysics()
+    applyMovementPhysics(true)
 end
 
 local function setGravity(gravity)
     Settings.Gravity = tonumber(gravity) or 196.2
     workspace.Gravity = Settings.Gravity
-    applyMovementPhysics()
+    applyMovementPhysics(true)
 end
 
 if LocalPlayer.Character then bindMovementCharacter(LocalPlayer.Character) end
 trackConn(LocalPlayer.CharacterAdded:Connect(bindMovementCharacter))
-trackConn(RunService.Stepped:Connect(applyMovementPhysics))
-trackConn(RunService.RenderStepped:Connect(applyMovementPhysics))
-trackConn(RunService.Heartbeat:Connect(applyMovementPhysics))
+local wasEnforcingMovement = false
+trackConn(RunService.Heartbeat:Connect(function()
+    local need = movementNeedsEnforcement()
+    if need then
+        wasEnforcingMovement = true
+        applyMovementPhysics(false)
+    elseif wasEnforcingMovement then
+        wasEnforcingMovement = false
+        applyMovementPhysics(true) -- one restore pass to defaults
+    end
+end))
 
 --========================================================--
 -- SPINBOT
@@ -6699,8 +6996,9 @@ for _, p in ipairs(Players:GetPlayers()) do setupPlayer(p) end
 Players.PlayerAdded:Connect(setupPlayer)
 Players.PlayerRemoving:Connect(cleanupPlayer)
 RunService.RenderStepped:Connect(function()
-    if Settings.ESP then updateESP() end
-    if Settings.Underground then updateSprint() end
+    if Settings.ESP then
+        updateESP()
+    end
 end)
 
 
@@ -7028,48 +7326,30 @@ end)()
 --========================================================--
 local AlwaysSprint = (function()
     local Enabled = false
-    local CharAddedConn = nil
-    local HumanoidConns = {}
-
-    local function clearConns()
-        for _, c in ipairs(HumanoidConns) do pcall(function() c:Disconnect() end) end
-        HumanoidConns = {}
-    end
-
-    local function lockWalkSpeed(character)
-        if not Enabled or not character then return end
-        local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 5)
-        if not humanoid or not Enabled then return end
-        if humanoid.WalkSpeed ~= 0 then humanoid.WalkSpeed = math.max(humanoid.WalkSpeed, 24) end
-        local conn = humanoid:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
-            if not Enabled then return end
-            local current = humanoid.WalkSpeed
-            if current ~= 0 and current < 24 then
-                humanoid.WalkSpeed = 24
-            end
-        end)
-        HumanoidConns[#HumanoidConns + 1] = conn
-    end
 
     local function enable()
         if Enabled then return end
         Enabled = true
         Settings.AutoSprint = true
-        clearConns()
-        if LocalPlayer.Character then task.spawn(lockWalkSpeed, LocalPlayer.Character) end
-        CharAddedConn = LocalPlayer.CharacterAdded:Connect(function(char)
-            clearConns()
-            task.spawn(lockWalkSpeed, char)
-        end)
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum and hum.Health > 0 and not Settings.Underground then
+            local base = tonumber(Settings.DefaultSpeed) or 16
+            local want = base + 8
+            if math.abs(hum.WalkSpeed - want) > 0.05 then hum.WalkSpeed = want end
+        end
     end
 
     local function disable()
         if not Enabled then return end
         Enabled = false
         Settings.AutoSprint = false
-        clearConns()
-        if CharAddedConn then CharAddedConn:Disconnect(); CharAddedConn = nil end
-        pcall(updateSprint)
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum and hum.Health > 0 and not Settings.Underground then
+            local base = tonumber(Settings.DefaultSpeed) or 16
+            if math.abs(hum.WalkSpeed - base) > 0.05 then hum.WalkSpeed = base end
+        end
     end
 
     return {
@@ -9656,7 +9936,7 @@ local Controls = {}
 
 DashboardTab:Section({ Title = "Quick Features" })
 
-Controls.EspDashboard = DashboardTab:Toggle({ Title = "ESP", Desc = "See all players and items through walls", Value = Settings.ESP, Callback = function(State) Settings.ESP = State updateESP() end })
+Controls.EspDashboard = DashboardTab:Toggle({ Title = "ESP", Desc = "Clean box ESP with health, name, and distance", Value = Settings.ESP, Callback = function(State) Settings.ESP = State updateESP() end })
 
 
 DashboardTab:Section({ Title = "Player Speed & Jump" })
@@ -9773,7 +10053,7 @@ Controls.UndergroundSpeed = PlayerTab:Slider({
     Value = { Min = 16, Max = 150, Default = 20 },
     Callback = function(Value)
         Settings.UndergroundSpeed = tonumber(Value) or 20
-        if Settings.Underground then updateSprint() end
+        if Settings.Underground then applyMovementPhysics(true) end
     end
 })
 
@@ -10316,7 +10596,7 @@ end
 
 VisualsTab:Section({ Title = "ESP & Highlights" })
 
-Controls.EspVisual = VisualsTab:Toggle({ Title = "ESP", Desc = "Shows player ESP boxes and names", Value = false, Callback = function(State) Settings.ESP = State updateESP() end })
+Controls.EspVisual = VisualsTab:Toggle({ Title = "ESP", Desc = "Shows clean box ESP with health, name, and distance", Value = false, Callback = function(State) Settings.ESP = State updateESP() end })
 
 Controls.TeamColors = VisualsTab:Toggle({
     Title = "Team Colors",
@@ -10330,10 +10610,10 @@ Controls.TeamColors = VisualsTab:Toggle({
 })
 
 Controls.Highlight = VisualsTab:Toggle({
-    Title = "Highlight",
+    Title = "Chams Highlight",
     Parent = "ESP",
-    Desc = "Applies glowing chams highlight to characters",
-    Value = true,
+    Desc = "Optional 3D chams highlight on characters (box ESP stays on)",
+    Value = false,
     Callback = function(State)
         Settings.Highlight = State
         if Settings.ESP then updateESP() end
@@ -10975,7 +11255,7 @@ task.spawn(function()
     task.wait(1)
     updateFullbright()
     updateJump()
-    updateSprint()
+    applyMovementPhysics(true)
     if Settings.ESP then updateESP() end
 end)
 print("[Nightfall] Loaded.")
