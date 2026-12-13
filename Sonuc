@@ -604,7 +604,6 @@ local Settings = {
     NoFog = false,
     TargetTeam = false,
     SilentAim = false,
-    Wallbang = false,
     SilentAimFOV = 180,
     SilentAimHitPart = "Head",
     SilentAimHitChance = 100,
@@ -4445,37 +4444,36 @@ local SilentAim = (function()
         return ok and v or nil
     end
 
-    local function discoverGun()
-        local gui = LocalPlayer.PlayerGui:FindFirstChild("Home")
-        gui = gui and gui:FindFirstChild("hud")
-        gui = gui and gui:FindFirstChild("ActionArea")
-        if not gui then return end
-        for _, connection in ipairs(getconnections(gui.InputBegan)) do
-            local fn = connection.Function
-            if fn then
-                local shoot = safeUpvalue(fn, 2)
-                if type(shoot) == "function" then
-                    local bullet = safeUpvalue(shoot, 16)
-                    if type(bullet) == "function" then
-                        return shoot, safeUpvalue(shoot, 2), bullet, safeUpvalue(shoot, 10)
-                    end
-                end
-            end
-        end
-    end
-
     local function getShootFunction()
         if pl.Bullet and pl.Shoot then return true end
 
-        local shoot, reload, bullet, gunData = discoverGun()
-        if bullet then
-            pl.Shoot, pl.Reload, pl.Bullet, pl.GunData = shoot, reload, bullet, gunData
-            if type(pl.Reload) == "function" then
-                pl.PlaySound = safeUpvalue(pl.Reload, 3)
-            end
-            local params = safeUpvalue(bullet, 2)
-            if typeof(params) == "RaycastParams" then
-                castRayParams = params
+        local gui = LocalPlayer.PlayerGui:FindFirstChild("Home")
+        gui = gui and gui:FindFirstChild("hud")
+        gui = gui and gui:FindFirstChild("ActionArea")
+        if gui then
+            for _, connection in ipairs(getconnections(gui.InputBegan)) do
+                local fn = connection.Function
+                if fn then
+                    local shoot = safeUpvalue(fn, 2)
+                    if type(shoot) == "function" then
+                        local bullet = safeUpvalue(shoot, 16)
+                        if type(bullet) == "function" then
+                            pl.Shoot     = shoot
+                            pl.Reload    = safeUpvalue(shoot, 2)
+                            pl.Bullet    = bullet
+                            pl.GunData   = safeUpvalue(shoot, 10)
+                            if type(pl.Reload) == "function" then
+                                pl.PlaySound = safeUpvalue(pl.Reload, 3)
+                            end
+
+                            local params = safeUpvalue(bullet, 2)
+                            if typeof(params) == "RaycastParams" then
+                                castRayParams = params
+                            end
+                            break
+                        end
+                    end
+                end
             end
         end
 
@@ -4712,10 +4710,6 @@ local SilentAim = (function()
     end
     function api.SetSkipDowned(v) SKIP_DOWNED = not not v end
     function api.GetTarget() return lastTargetPlayer, lastTargetPart end -- compat
-    function api.DiscoverBullet()
-        local _, _, bullet = discoverGun()
-        return bullet
-    end
 
     task.spawn(function()
         local attempts = 0
@@ -4728,178 +4722,6 @@ local SilentAim = (function()
         end
     end)
 
-    return api
-end)()
-
--- Wallbang: lets the gun's own bullet raycast continue past walls so a shot can
--- reach a character behind them. It hooks the namecall Raycast entry and only
--- rewrites calls made from inside the game's bullet function (Prison Life style
--- GunController), so unrelated raycasts are untouched.
-local Wallbang = (function()
-    local enabled, installed = false, false
-    local metatable, currentWrapper, previousNamecall = nil, nil, nil
-    local bulletFunction = nil
-    local MAX_OBSTACLES   = 6   -- parts one bullet may pass through
-    local MAX_PENETRATION = 25  -- extra studs allowed past the first wall
-    local STACK_DEPTH     = 8   -- bounded stack scan, not a game offset
-    local lastResolve     = 0
-
-    local function resolveBullet()
-        local ok, fn = pcall(function() return SilentAim.DiscoverBullet() end)
-        bulletFunction = (ok and type(fn) == "function") and fn or nil
-        lastResolve = os.clock()
-        return bulletFunction
-    end
-
-    local function apisAvailable()
-        return type(getrawmetatable) == "function" and type(setreadonly) == "function"
-            and type(isreadonly) == "function" and type(getnamecallmethod) == "function"
-            and type(debug) == "table" and type(debug.info) == "function"
-    end
-
-    local function inBulletCall()
-        if not bulletFunction and os.clock() - lastResolve > 2 then
-            resolveBullet()
-        end
-        if not bulletFunction then return false end
-        for level = 2, STACK_DEPTH do
-            local ok, fn = pcall(debug.info, level, "f")
-            if not ok or fn == nil then break end
-            if fn == bulletFunction then return true end
-        end
-        if os.clock() - lastResolve > 2 then resolveBullet() end
-        return false
-    end
-
-    local function characterOf(instance)
-        local node = instance
-        for _ = 1, 16 do
-            if not node or node == Workspace then return nil end
-            if node:IsA("Model") and node:FindFirstChildOfClass("Humanoid") then return node end
-            node = node.Parent
-        end
-    end
-
-    local function copyParams(params)
-        if params ~= nil and typeof(params) ~= "RaycastParams" then return nil end
-        local copy = RaycastParams.new()
-        if params == nil then return copy end
-        if params.FilterType ~= Enum.RaycastFilterType.Exclude then return nil end
-        copy.FilterType = params.FilterType
-        copy.FilterDescendantsInstances = table.clone(params.FilterDescendantsInstances)
-        copy.IgnoreWater = params.IgnoreWater
-        copy.CollisionGroup = params.CollisionGroup
-        copy.RespectCanCollide = params.RespectCanCollide
-        pcall(function() copy.BruteForceAllSlow = params.BruteForceAllSlow end)
-        return copy
-    end
-
-    local function penetrate(previous, self, first, origin, direction, params)
-        if not first or typeof(origin) ~= "Vector3" or typeof(direction) ~= "Vector3" then return first end
-        if direction.Magnitude <= 0 or characterOf(first.Instance) then return first end
-        local copy = copyParams(params)
-        if not copy then return first end
-        local ignored, seen, hit = table.clone(copy.FilterDescendantsInstances), {}, first
-        for _ = 1, MAX_OBSTACLES do
-            local obstacle = hit and hit.Instance
-            if not obstacle or seen[obstacle] or not obstacle:IsDescendantOf(Workspace) then return first end
-            seen[obstacle] = true
-            table.insert(ignored, obstacle)
-            copy.FilterDescendantsInstances = ignored
-            hit = previous(self, origin, direction, copy)
-            if not hit then return first end
-            if characterOf(hit.Instance) then
-                return ((hit.Position - first.Position).Magnitude <= MAX_PENETRATION) and hit or first
-            end
-            if (hit.Position - first.Position).Magnitude > MAX_PENETRATION then return first end
-        end
-        return first
-    end
-
-    local function setMetaValue(mt, value)
-        local readOk, wasReadonly = pcall(isreadonly, mt)
-        if not readOk or type(wasReadonly) ~= "boolean" then return false, "cannot read metatable state" end
-        local previous = mt.__namecall
-        local ok, err = pcall(function()
-            setreadonly(mt, false)
-            mt.__namecall = value
-            setreadonly(mt, wasReadonly)
-        end)
-        if not ok then
-            local rolledBack = pcall(function() setreadonly(mt, false); mt.__namecall = previous; setreadonly(mt, wasReadonly) end)
-            return false, tostring(err) .. (rolledBack and "" or "; rollback failed, restart executor")
-        end
-        return true
-    end
-
-    local function buildWrapper(previous)
-        local function handler(self, ...)
-            if not enabled or self ~= Workspace then return previous(self, ...) end
-            local methodOk, method = pcall(getnamecallmethod)
-            if not methodOk or method ~= "Raycast" then return previous(self, ...) end
-            local callOk, inside = pcall(inBulletCall)
-            if not callOk or not inside then return previous(self, ...) end
-            local args = table.pack(...)
-            local first = previous(self, table.unpack(args, 1, args.n))
-            local rayOk, result = pcall(penetrate, previous, self, first, args[1], args[2], args[3])
-            return rayOk and result or first
-        end
-        if type(newcclosure) == "function" then
-            local wrapOk, closure = pcall(newcclosure, handler)
-            if wrapOk and type(closure) == "function" then return closure end
-        end
-        return handler
-    end
-
-    local function install()
-        local ok, mt = pcall(getrawmetatable, game)
-        if not ok or type(mt) ~= "table" or type(mt.__namecall) ~= "function" then return false, "Wallbang: namecall hook unavailable" end
-        metatable = mt
-        if installed and mt.__namecall == currentWrapper then return true end
-        -- First enable, or another module hooked above us since. Each wrapper
-        -- keeps its own previous function so chaining can never form a cycle.
-        previousNamecall = mt.__namecall
-        currentWrapper = buildWrapper(previousNamecall)
-        local installedOk, err = setMetaValue(metatable, currentWrapper)
-        if not installedOk then return false, "Wallbang: hook install failed: " .. tostring(err) end
-        installed = true
-        return true
-    end
-
-    local function stop()
-        enabled = false
-        if not installed then return true end
-        if metatable.__namecall ~= currentWrapper then
-            return false, "Wallbang disabled; hook is still chained and remains pass-through"
-        end
-        local ok, err = setMetaValue(metatable, previousNamecall)
-        if not ok then return false, "Wallbang disabled; hook restore failed: " .. tostring(err) end
-        installed = false
-        return true
-    end
-
-    local api = {}
-    function api.Set(value)
-        if not value then return stop() end
-        if not apisAvailable() then
-            return false, "Wallbang needs getrawmetatable/setreadonly/isreadonly/getnamecallmethod"
-        end
-        if not resolveBullet() then
-            return false, "Gun function not found yet - equip a gun, then try again"
-        end
-        local ok, err = install()
-        if not ok then
-            local stopped, stopErr = stop()
-            return false, tostring(err) .. (stopped and "" or "; " .. tostring(stopErr))
-        end
-        enabled = true
-        return true
-    end
-    function api.Get() return enabled end
-    function api.Stop() return stop() end
-    local env = (typeof(getgenv) == "function" and getgenv()) or _G
-    if type(env._NF_WallbangStop) == "function" then pcall(env._NF_WallbangStop) end
-    env._NF_WallbangStop = api.Stop
     return api
 end)()
 
@@ -9576,26 +9398,6 @@ end
 -- 3. COMBAT (TARGET KILLER, SPINBOT, DEFENSE)
 --========================================================--
 
-Tabs.Combat:Section({ Title = "Wallbang" })
-Controls.Wallbang = Tabs.Combat:Toggle({
-    Title = "Wallbang",
-    Desc = "Bullets pass through walls and keep going to hit enemies behind them (pairs with Silent Aim)",
-    Value = false,
-    Callback = function(state)
-        local ok, reason = Wallbang.Set(state)
-        Settings.Wallbang = state and ok or false
-        if not ok then
-            warn("[Wallbang] " .. tostring(reason))
-            UI:Notify({ Title = state and "Wallbang unavailable" or "Wallbang disabled", Content = tostring(reason), Duration = 5, Type = "warn" })
-            if state and Controls.Wallbang then
-                task.defer(function() Controls.Wallbang:Set(false, true) end)
-            end
-        elseif state then
-            UI:Notify({ Title = "Wallbang", Content = "Shots now pass through walls", Duration = 3, Type = "success" })
-        end
-    end,
-})
-
 Tabs.Combat:Section({ Title = "Silent Aim" })
 
 Controls.SilentAim = Tabs.Combat:Toggle({ Title = "Silent Aim", Desc = "Silently redirects gun bullets to nearest enemy in FOV", Value = Settings.SilentAim or false, Callback = function(State)
@@ -10404,7 +10206,7 @@ Controls.KillfeedNotify = Tabs.Settings:Toggle({ Title = "Killfeed Notifications
         "Noclip", "Invisible", "UndergroundDepth", "UndergroundSpeed", "Underground",
         "QuickRespawn", "ReturnOnDeath", "AutoCriminal", "AntiAFK",
         "CarFlySpeed", "CarFly", "CarThrowForce", "CarTelekinesis", "CarHighlightMode", "CarHighlight", "CarTornadoRadius", "CarTornadoSpeed", "CarTornado",
-        "Wallbang", "SilentAimFOVColorName", "SilentAimFOVThickness", "SilentAimFOVFilled", "SilentAimFOVFillTransparency", "SilentAimFOVRainbow", "SilentAimFOVRainbowSpeed", "SilentAimFOVCenterDot", "SilentAimHitPart", "SilentAimFOV", "SilentAimHitChance", "SilentAimWall", "SilentAimTeam", "SilentAimFov", "SilentAim",
+        "SilentAimFOVColorName", "SilentAimFOVThickness", "SilentAimFOVFilled", "SilentAimFOVFillTransparency", "SilentAimFOVRainbow", "SilentAimFOVRainbowSpeed", "SilentAimFOVCenterDot", "SilentAimHitPart", "SilentAimFOV", "SilentAimHitChance", "SilentAimWall", "SilentAimTeam", "SilentAimFov", "SilentAim",
         "TargetKillerWeapon", "TargetAntiAimbot",
         "SpinSpeed", "SpinMode", "Spinbot",
         "AntiFling", "AntiKillFreecamSpeed", "AntiKillFreecam", "AntiKillTarget", "AntiInvis", "TaseBypass", "ArrestAura",
@@ -10678,16 +10480,13 @@ Tabs.Settings:Button({
     Icon = "trash",
     Callback = function()
         for _, k in ipairs({
-            "ESP", "SilentAim", "SilentAimTeamCheck", "SilentAimWallCheck", "Wallbang",
+            "ESP", "SilentAim", "SilentAimTeamCheck", "SilentAimWallCheck",
             "AntiJump", "AntiAFK", "AntiFling",
             "AntiKillTarget", "AntiKillFreecam", "CarFly", "CarTelekinesis", "CarHighlight", "CarTornado", "TaseBypass", "AmmoHUD", "ReloadHUD",
             "InfJump", "AutoSprint", "QuickRespawn", "ReturnOnDeath", "Noclip", "Spinbot",
         }) do
             Settings[k] = false
         end
-        local wallbangStopped, wallbangStopError = Wallbang.Stop()
-        if Controls.Wallbang then Controls.Wallbang:Set(false, true) end
-        if not wallbangStopped then warn("[Wallbang] " .. tostring(wallbangStopError)) end
         updateAntiFling()
         updateAntiKillTarget()
         stopAntiKillFreecam()
