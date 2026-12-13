@@ -32,58 +32,383 @@ do
     env._NF_Conns = {}
 end
 
--- Source: script2 uses Entervalov/NightFall/nightfall_gui.lua; URL pinned to the
--- upstream commit that contains the verified CreateWindow/Tab API.
-local NightFallUIConfig = {
-    url = "https://raw.githubusercontent.com/Entervalov/NightFall/0879ab1a58e11ca6435d82ff970197fd3f6ef26e/nightfall_gui.lua",
-    localFiles = { "NightFallSource.Lua", "nightfall_guiV2.lua", "nightfall_gui.lua" },
-}
+-- UI adapted from testmenu's matte-black, silver-accented page design.
+-- Kept inside Sonuc so it does not depend on a separate UI download.
+local UI = (function()
+    local colors = {
+        window = Color3.fromRGB(10, 10, 11),
+        panel = Color3.fromRGB(15, 15, 17),
+        card = Color3.fromRGB(20, 20, 22),
+        hover = Color3.fromRGB(28, 28, 31),
+        border = Color3.fromRGB(48, 48, 53),
+        text = Color3.fromRGB(243, 243, 245),
+        muted = Color3.fromRGB(168, 168, 176),
+        accent = Color3.fromRGB(180, 180, 189),
+        recess = Color3.fromRGB(7, 7, 8),
+        silver = Color3.fromRGB(214, 214, 220),
+    }
+    local api = {}
+    local screen, main
 
-local function loadNightFallUI()
-    local failures = {}
+    local function make(className, properties, parent)
+        local instance = Instance.new(className)
+        for key, value in pairs(properties or {}) do instance[key] = value end
+        instance.Parent = parent
+        return instance
+    end
 
-    local function trySource(label, fetch)
-        local ok, result = pcall(function()
-            local source = fetch()
-            if type(source) ~= "string" or source == "" then
-                error("source is empty or not text")
-            end
-            local chunk, compileErr = loadstring(source)
-            if type(chunk) ~= "function" then
-                error("compile failed: " .. tostring(compileErr))
-            end
-            local lib = chunk()
-            if type(lib) ~= "table" or type(lib.CreateWindow) ~= "function" then
-                error("library is missing CreateWindow")
-            end
-            return lib
+    local function round(parent, radius)
+        return make("UICorner", { CornerRadius = UDim.new(0, radius or 6) }, parent)
+    end
+
+    local function outline(parent)
+        return make("UIStroke", { Color = colors.border, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, parent)
+    end
+
+    local function text(parent, value, size, color)
+        return make("TextLabel", {
+            BackgroundTransparency = 1, BorderSizePixel = 0, Font = Enum.Font.Code,
+            Text = tostring(value or ""), TextSize = size or 15, TextColor3 = color or colors.text,
+            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+        }, parent)
+    end
+
+    local function button(parent, value)
+        local b = make("TextButton", {
+            BackgroundColor3 = colors.card, BorderSizePixel = 0, AutoButtonColor = false,
+            Font = Enum.Font.Code, Text = value or "", TextSize = 15, TextColor3 = colors.text,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+        }, parent)
+        round(b, 6)
+        outline(b)
+        b.MouseEnter:Connect(function() b.BackgroundColor3 = colors.hover end)
+        b.MouseLeave:Connect(function() b.BackgroundColor3 = colors.card end)
+        return b
+    end
+
+    local function callback(options, ...)
+        if type(options.Callback) ~= "function" then return end
+        local ok, err = pcall(options.Callback, ...)
+        if not ok then warn("[Nightfall UI] " .. tostring(options.Title) .. ": " .. tostring(err)) end
+    end
+
+    function api:Notify(options)
+        if not screen or not screen.Parent then return end
+        options = options or {}
+        local note = make("Frame", {
+            AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -12, 1, -12),
+            Size = UDim2.fromOffset(300, 56), BackgroundColor3 = colors.panel, BorderSizePixel = 0,
+            ZIndex = 20,
+        }, screen)
+        round(note, 7)
+        outline(note)
+        local heading = text(note, options.Title or "Nightfall", 14, colors.silver)
+        heading.Position, heading.Size, heading.ZIndex = UDim2.fromOffset(10, 5), UDim2.new(1, -20, 0, 19), 21
+        local body = text(note, options.Content or "", 12, colors.muted)
+        body.Position, body.Size, body.ZIndex = UDim2.fromOffset(10, 25), UDim2.new(1, -20, 0, 24), 21
+        task.delay(math.max(tonumber(options.Duration) or 3, 0), function()
+            if note.Parent then note:Destroy() end
         end)
-        if ok then return result end
-        table.insert(failures, label .. ": " .. tostring(result))
-        return nil
     end
 
-    local lib = trySource(NightFallUIConfig.url, function()
-        return game:HttpGet(NightFallUIConfig.url, true)
-    end)
-    if lib then return lib end
+    function api:CreateWindow(options)
+        options = options or {}
+        local env = (typeof(getgenv) == "function" and getgenv()) or _G
+        if env.NightFallGUI then pcall(function() env.NightFallGUI:Destroy() end) end
 
-    if typeof(readfile) == "function" then
-        for _, filename in ipairs(NightFallUIConfig.localFiles) do
-            lib = trySource(filename, function() return readfile(filename) end)
-            if lib then
-                warn("[Valkyrie] NightFall UI loaded from " .. filename .. " after remote failure: " .. failures[1])
-                return lib
-            end
+        screen = make("ScreenGui", {
+            Name = "NightFallGUI", ResetOnSpawn = false, IgnoreGuiInset = true,
+            ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 1000,
+        })
+        local parent
+        if type(gethui) == "function" then
+            local ok, result = pcall(gethui)
+            if ok then parent = result end
         end
-    else
-        table.insert(failures, "local fallback unavailable: readfile is not supported")
+        local ok = pcall(function() screen.Parent = parent or game:GetService("CoreGui") end)
+        if not ok then screen.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+        env.NightFallGUI = screen
+
+        main = make("Frame", {
+            Name = "MainFrame", AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(380, 340),
+            BackgroundColor3 = colors.window, BorderSizePixel = 0, ClipsDescendants = true,
+            Active = true,
+        }, screen)
+        round(main, 9)
+        outline(main)
+        local scale = make("UIScale", { Scale = tonumber(options.Scale) or 0.9 }, main)
+        local top = make("Frame", {
+            BackgroundColor3 = colors.panel, BorderSizePixel = 0,
+            Size = UDim2.new(1, 0, 0, 34), Active = true,
+        }, main)
+        local title = text(top, "NIGHTFALL  /  PRISON LIFE", 15, colors.silver)
+        title.Position, title.Size = UDim2.fromOffset(12, 0), UDim2.new(1, -55, 1, 0)
+        local minimize = button(top, "—")
+        minimize.AnchorPoint, minimize.Position, minimize.Size = Vector2.new(1, 0.5), UDim2.new(1, -6, 0.5, 0), UDim2.fromOffset(27, 24)
+        local separator = make("Frame", { BackgroundColor3 = colors.border, BorderSizePixel = 0, Position = UDim2.new(0, 8, 1, -1), Size = UDim2.new(1, -16, 0, 1) }, top)
+        local sheen = make("Frame", {
+            BackgroundColor3 = colors.silver, BackgroundTransparency = 0.94, BorderSizePixel = 0,
+            Position = UDim2.fromOffset(0, 34), Size = UDim2.new(1, 0, 0, 2),
+        }, main)
+        local content = make("Frame", {
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(7, 39),
+            Size = UDim2.new(1, -14, 1, -72), ClipsDescendants = true,
+        }, main)
+        local footer = text(main, "NIGHTFALL   •   RIGHT SHIFT / INSERT", 10, colors.muted)
+        footer.Position, footer.Size, footer.TextXAlignment = UDim2.new(0, 10, 1, -27), UDim2.new(1, -20, 0, 22), Enum.TextXAlignment.Center
+        local reopen = button(screen, "NIGHTFALL  +")
+        reopen.AnchorPoint, reopen.Position, reopen.Size = Vector2.new(0, 0.5), UDim2.new(0, 12, 0.5, 0), UDim2.fromOffset(125, 32)
+        reopen.Visible = false
+        local function setVisible(visible)
+            main.Visible = visible
+            reopen.Visible = not visible
+        end
+        minimize.Activated:Connect(function() setVisible(false) end)
+        reopen.Activated:Connect(function() setVisible(true) end)
+        trackConn(UserInputService.InputBegan:Connect(function(input, processed)
+            if not processed and not UserInputService:GetFocusedTextBox()
+                and (input.KeyCode == Enum.KeyCode.RightShift or input.KeyCode == Enum.KeyCode.Insert) then
+                setVisible(not main.Visible)
+            end
+        end))
+
+        local dragging, dragStart, startPosition
+        top.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging, dragStart, startPosition = input, input.Position, main.Position
+            end
+        end)
+        local activeSlider
+        trackConn(UserInputService.InputChanged:Connect(function(input)
+            if dragging and (input == dragging or (dragging.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)) then
+                local delta = input.Position - dragStart
+                main.Position = UDim2.new(startPosition.X.Scale, startPosition.X.Offset + delta.X, startPosition.Y.Scale, startPosition.Y.Offset + delta.Y)
+            end
+            if activeSlider and (input == activeSlider.input or (activeSlider.input.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)) then
+                activeSlider.update(input.Position.X)
+            end
+        end))
+        trackConn(UserInputService.InputEnded:Connect(function(input)
+            if input == dragging then dragging = nil end
+            if activeSlider and input == activeSlider.input then activeSlider = nil end
+        end))
+
+        local function scrollPage()
+            local page = make("ScrollingFrame", {
+                BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1),
+                CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                ScrollBarThickness = 3, ScrollBarImageColor3 = colors.accent,
+                ScrollingDirection = Enum.ScrollingDirection.Y, Visible = false,
+            }, content)
+            make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5) }, page)
+            local padding = make("UIPadding", {}, page)
+            padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 4), UDim.new(0, 8)
+            padding.PaddingTop, padding.PaddingBottom = UDim.new(0, 5), UDim.new(0, 8)
+            return page
+        end
+        local home = scrollPage()
+        local pages = { home }
+        local order = 0
+        local homeTitle = text(home, "NIGHTFALL", 18, colors.silver)
+        homeTitle.Size, homeTitle.LayoutOrder, homeTitle.TextXAlignment = UDim2.new(1, 0, 0, 28), -2, Enum.TextXAlignment.Center
+        local subtitle = text(home, "SELECT A PAGE", 11, colors.muted)
+        subtitle.Size, subtitle.LayoutOrder, subtitle.TextXAlignment = UDim2.new(1, 0, 0, 18), -1, Enum.TextXAlignment.Center
+        local function show(page)
+            for _, p in ipairs(pages) do p.Visible = p == page end
+        end
+        show(home)
+        local window = {}
+        function window:Home() show(home) end
+        function window:Center() main.Position = UDim2.fromScale(0.5, 0.5) end
+        function window:SetScale(value)
+            local requested = math.clamp(tonumber(value) or 0.9, 0.45, 1.2)
+            local camera = Workspace.CurrentCamera
+            if camera then
+                local size = camera.ViewportSize
+                if size.X > 0 and size.Y > 0 then
+                    requested = math.min(requested, math.max(0.3, math.min((size.X - 20) / 380, (size.Y - 20) / 340)))
+                end
+            end
+            scale.Scale = requested
+        end
+        function window:SetSmoke(enabled) sheen.Visible = enabled == true end
+        window:SetScale(options.Scale or 0.9)
+
+        function window:Tab(config)
+            config = config or {}
+            order = order + 1
+            local page = scrollPage()
+            table.insert(pages, page)
+            local nav = button(home, tostring(config.Title or "Page") .. "  >")
+            nav.Size, nav.LayoutOrder = UDim2.new(1, 0, 0, 33), order
+            nav.Activated:Connect(function() show(page) end)
+            local back = button(page, "<  Back")
+            back.Size, back.LayoutOrder = UDim2.new(1, 0, 0, 30), -2
+            back.Activated:Connect(function() show(home) end)
+            local heading = text(page, string.upper(tostring(config.Title or "Page")), 15, colors.silver)
+            heading.Size, heading.LayoutOrder, heading.TextXAlignment = UDim2.new(1, 0, 0, 24), -1, Enum.TextXAlignment.Center
+            local tab, nextOrder = {}, 0
+            local function nextItem(instance, height)
+                nextOrder = nextOrder + 1
+                instance.LayoutOrder = nextOrder
+                instance.Size = UDim2.new(1, 0, 0, height)
+                return instance
+            end
+            local function describe(frame, config, width)
+                if not config.Desc or config.Desc == "" then return end
+                local description = text(frame, config.Desc, 10, colors.muted)
+                description.Position, description.Size = UDim2.fromOffset(4, 22), UDim2.new(width or 0.58, -6, 0, 16)
+            end
+            local function row(config, height)
+                local frame = nextItem(make("Frame", { BackgroundTransparency = 1, BorderSizePixel = 0 }, page), height)
+                local label = text(frame, (config.Parent and "  " or "") .. tostring(config.Title or ""), 15)
+                label.Position, label.Size = UDim2.fromOffset(4, 0), UDim2.new(0.58, -4, 0, 25)
+                describe(frame, config)
+                return frame, label
+            end
+            function tab:Select() show(page) end
+            function tab:Section(config)
+                local label = nextItem(text(page, string.upper(tostring((config or {}).Title or "")), 12, colors.muted), 25)
+                label.TextXAlignment = Enum.TextXAlignment.Center
+                local line = make("Frame", { BackgroundColor3 = colors.border, BorderSizePixel = 0, Position = UDim2.new(0, 6, 1, -1), Size = UDim2.new(1, -12, 0, 1) }, label)
+                return label
+            end
+            function tab:Button(config)
+                config = config or {}
+                local b = nextItem(button(page, ""), 42)
+                local label = text(b, config.Title or "Button", 15)
+                label.Position, label.Size, label.TextXAlignment = UDim2.fromOffset(6, 2), UDim2.new(1, -12, 0, 21), Enum.TextXAlignment.Center
+                if config.Desc and config.Desc ~= "" then
+                    local description = text(b, config.Desc, 10, colors.muted)
+                    description.Position, description.Size, description.TextXAlignment = UDim2.fromOffset(6, 22), UDim2.new(1, -12, 0, 15), Enum.TextXAlignment.Center
+                end
+                b.Activated:Connect(function() callback(config) end)
+                return { SetText = function(_, value) label.Text = tostring(value) end }
+            end
+            function tab:Toggle(config)
+                config = config or {}
+                local frame = row(config, 44)
+                local switch = button(frame, "")
+                switch.AnchorPoint, switch.Position, switch.Size = Vector2.new(1, 0.5), UDim2.new(1, -3, 0, 22), UDim2.fromOffset(46, 24)
+                local dot = make("Frame", { BackgroundColor3 = colors.silver, BorderSizePixel = 0, Size = UDim2.fromOffset(18, 18), Position = UDim2.fromOffset(3, 3) }, switch)
+                round(dot, 5)
+                local value = config.Value == true
+                local control = {}
+                local function render()
+                    dot.Position = value and UDim2.new(1, -21, 0, 3) or UDim2.fromOffset(3, 3)
+                    dot.BackgroundColor3 = value and colors.silver or colors.muted
+                    switch.BackgroundColor3 = value and colors.hover or colors.recess
+                end
+                function control:Set(v, silent) value = v == true; render(); if not silent then callback(config, value) end end
+                function control:Get() return value end
+                switch.Activated:Connect(function() control:Set(not value) end)
+                switch.MouseLeave:Connect(render)
+                render()
+                return control
+            end
+            function tab:Slider(config)
+                config = config or {}
+                local spec = type(config.Value) == "table" and config.Value or {}
+                local min, max = tonumber(spec.Min) or 0, tonumber(spec.Max) or 100
+                if max < min then min, max = max, min end
+                local step = tonumber(config.Step or spec.Step)
+                if not step or step <= 0 then step = (max - min <= 2 and 0.01) or (max - min <= 10 and 0.1) or 1 end
+                local frame = row(config, 68)
+                local box = make("TextBox", {
+                    AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -3, 0, 3), Size = UDim2.fromOffset(68, 27),
+                    BackgroundColor3 = colors.recess, BorderSizePixel = 0, Font = Enum.Font.Code, TextSize = 14,
+                    TextColor3 = colors.text, ClearTextOnFocus = false,
+                }, frame)
+                round(box, 5); outline(box)
+                local bar = button(frame, "")
+                bar.Position, bar.Size = UDim2.fromOffset(5, 48), UDim2.new(1, -10, 0, 13)
+                bar.BackgroundColor3 = colors.recess
+                local fill = make("Frame", { BackgroundColor3 = colors.accent, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1) }, bar)
+                round(fill, 6)
+                local value = min
+                local control = {}
+                function control:Set(v, silent)
+                    local number = tonumber(v)
+                    if not number or number ~= number or number == math.huge or number == -math.huge then return end
+                    number = math.clamp(number, min, max)
+                    value = math.clamp(min + math.floor((number - min) / step + 0.5) * step, min, max)
+                    value = tonumber(string.format("%.6f", value))
+                    box.Text = tostring(value)
+                    fill.Size = UDim2.fromScale(max == min and 0 or (value - min) / (max - min), 1)
+                    if not silent then callback(config, value) end
+                end
+                function control:Get() return value end
+                local function update(x)
+                    if bar.AbsoluteSize.X > 0 then control:Set(min + math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1) * (max - min)) end
+                end
+                bar.InputBegan:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                        activeSlider = { input = input, update = update }
+                        update(input.Position.X)
+                    end
+                end)
+                box.FocusLost:Connect(function() local v = tonumber(box.Text); if v then control:Set(v) else box.Text = tostring(value) end end)
+                local initial = spec.Default
+                if initial == nil and type(config.Value) ~= "table" then initial = config.Value end
+                control:Set(initial == nil and min or initial, true)
+                return control
+            end
+            function tab:Dropdown(config)
+                config = config or {}
+                local outer = nextItem(make("Frame", { BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.Y }, page), 0)
+                make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, outer)
+                local header = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 44), LayoutOrder = 1 }, outer)
+                local label = text(header, (config.Parent and "  " or "") .. tostring(config.Title or ""), 15)
+                label.Position, label.Size = UDim2.fromOffset(4, 0), UDim2.new(0.49, -4, 0, 25)
+                describe(header, config, 0.49)
+                local choice = button(header, "")
+                choice.AnchorPoint, choice.Position, choice.Size = Vector2.new(1, 0.5), UDim2.new(1, -3, 0.5, 0), UDim2.new(0.49, 0, 0, 28)
+                local list = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false, LayoutOrder = 2 }, outer)
+                make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, list)
+                local values, value = {}, config.Value
+                local control = {}
+                local function render() choice.Text = tostring(value == nil and "Select" or value) .. "  ▾" end
+                function control:Set(v, silent) value = v; render(); if not silent then callback(config, value) end end
+                function control:Get() return value end
+                function control:Refresh(newValues)
+                    values = type(newValues) == "table" and newValues or {}
+                    for _, child in ipairs(list:GetChildren()) do if child:IsA("TextButton") then child:Destroy() end end
+                    for index, item in ipairs(values) do
+                        local option = button(list, tostring(item))
+                        option.LayoutOrder, option.Size = index, UDim2.new(1, 0, 0, 28)
+                        option.Activated:Connect(function() list.Visible = false; control:Set(item) end)
+                    end
+                end
+                choice.Activated:Connect(function() list.Visible = not list.Visible end)
+                control:Refresh(config.Values)
+                render()
+                return control
+            end
+            function tab:Input(config)
+                config = config or {}
+                local frame = row(config, 44)
+                local box = make("TextBox", {
+                    AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -3, 0, 22), Size = UDim2.new(0.48, 0, 0, 28),
+                    BackgroundColor3 = colors.recess, BorderSizePixel = 0, Font = Enum.Font.Code,
+                    TextSize = 14, TextColor3 = colors.text, PlaceholderColor3 = colors.muted,
+                    PlaceholderText = tostring(config.Placeholder or ""), ClearTextOnFocus = false,
+                }, frame)
+                round(box, 5); outline(box)
+                local value = tostring(config.Value or "")
+                local control = {}
+                function control:Set(v, silent) value = tostring(v or ""); box.Text = value; if not silent then callback(config, value) end end
+                function control:Get() return value end
+                box.FocusLost:Connect(function() control:Set(box.Text) end)
+                control:Set(value, true)
+                return control
+            end
+            return tab
+        end
+        return window
     end
-
-    error("[Valkyrie] NightFall UI could not be loaded:\n" .. table.concat(failures, "\n"))
-end
-
-local UI = loadNightFallUI()
+    return api
+end)()
 
 local Settings = {
     AntiJump = true,
@@ -10007,7 +10332,7 @@ Controls.KillfeedNotify = Tabs.Settings:Toggle({ Title = "Killfeed Notifications
 end)()
 
 Tabs.Settings:Section({ Title = "Nightfall Control" })
-Tabs.Settings:Toggle({ Title = "Atmospheric Smoke", Desc = "Subtle red smoke around the window", Icon = "moon", Value = true, Callback = function(state) Window:SetSmoke(state) end })
+Tabs.Settings:Toggle({ Title = "Window Sheen", Desc = "Subtle silver highlight under the header", Icon = "moon", Value = true, Callback = function(state) Window:SetSmoke(state) end })
 
 Tabs.Settings:Dropdown({ Title = "Interface Size", Desc = "Apply a preset without continuous resizing", Values = { "Compact", "Comfort", "Large" }, Value = "Comfort", Callback = function(value) local scales = { Compact = 0.67, Comfort = 0.90, Large = 1 } Window:SetScale(scales[value]) end })
 
@@ -10072,7 +10397,7 @@ Tabs.Settings:Button({
     end,
 })
 
-Tabs.Dashboard:Select()
+Window:Home()
 
 --========================================================--
 -- INITIALIZATION

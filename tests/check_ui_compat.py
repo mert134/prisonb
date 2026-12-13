@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+"""Exercise the embedded UI adapter with lightweight Roblox mocks, not Roblox itself."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parent.parent
+source = (root / "Sonuc").read_text(encoding="utf-8")
+start = source.index("-- UI adapted from testmenu")
+end = source.index("\nlocal Settings = {", start)
+harness = (root / "tests/ui_compat_mock.luau").read_text(encoding="utf-8")
+script = harness.replace("-- INSERT UI HERE", source[start:end], 1)
+
+with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory) / "ui_compat.luau"
+    path.write_text(script, encoding="utf-8")
+    subprocess.run([os.environ.get("LUAU", "luau"), str(path)], check=True)
