@@ -32,20 +32,20 @@ do
     env._NF_Conns = {}
 end
 
--- UI adapted from testmenu's matte-black, silver-accented page design.
+-- UI adapted from ornekmenu's Valkyrie red-and-black dashboard.
 -- Kept inside Sonuc so it does not depend on a separate UI download.
 local UI = (function()
     local colors = {
-        window = Color3.fromRGB(10, 10, 11),
-        panel = Color3.fromRGB(15, 15, 17),
-        card = Color3.fromRGB(20, 20, 22),
-        hover = Color3.fromRGB(28, 28, 31),
-        border = Color3.fromRGB(48, 48, 53),
-        text = Color3.fromRGB(243, 243, 245),
-        muted = Color3.fromRGB(168, 168, 176),
-        accent = Color3.fromRGB(180, 180, 189),
-        recess = Color3.fromRGB(7, 7, 8),
-        silver = Color3.fromRGB(214, 214, 220),
+        window = Color3.fromRGB(20, 20, 20),
+        panel = Color3.fromRGB(14, 10, 12),
+        card = Color3.fromRGB(35, 35, 35),
+        hover = Color3.fromRGB(55, 23, 27),
+        border = Color3.fromRGB(60, 60, 60),
+        text = Color3.fromRGB(235, 225, 225),
+        muted = Color3.fromRGB(165, 150, 152),
+        accent = Color3.fromRGB(200, 25, 35),
+        recess = Color3.fromRGB(25, 25, 25),
+        silver = Color3.fromRGB(255, 255, 255),
     }
     local api = {}
     local screen, main
@@ -79,7 +79,7 @@ local UI = (function()
             Font = Enum.Font.Code, Text = value or "", TextSize = 15, TextColor3 = colors.text,
             TextTruncate = Enum.TextTruncate.AtEnd,
         }, parent)
-        round(b, 6)
+        round(b, 3)
         outline(b)
         b.MouseEnter:Connect(function() b.BackgroundColor3 = colors.hover end)
         b.MouseLeave:Connect(function() b.BackgroundColor3 = colors.card end)
@@ -131,33 +131,79 @@ local UI = (function()
 
         main = make("Frame", {
             Name = "MainFrame", AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(380, 340),
+            Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(830, 600),
             BackgroundColor3 = colors.window, BorderSizePixel = 0, ClipsDescendants = true,
             Active = true,
         }, screen)
-        round(main, 9)
-        outline(main)
+        local frameBorder = outline(main)
+        frameBorder.Color = colors.accent
         local scale = make("UIScale", { Scale = tonumber(options.Scale) or 0.9 }, main)
         local top = make("Frame", {
-            BackgroundColor3 = colors.panel, BorderSizePixel = 0,
-            Size = UDim2.new(1, 0, 0, 34), Active = true,
+            BackgroundColor3 = Color3.fromRGB(12, 8, 10), BorderSizePixel = 0,
+            Size = UDim2.new(1, 0, 0, 38), Active = true,
         }, main)
-        local title = text(top, "NIGHTFALL  /  PRISON LIFE", 15, colors.silver)
-        title.Position, title.Size = UDim2.fromOffset(12, 0), UDim2.new(1, -55, 1, 0)
-        local minimize = button(top, "—")
-        minimize.AnchorPoint, minimize.Position, minimize.Size = Vector2.new(1, 0.5), UDim2.new(1, -6, 0.5, 0), UDim2.fromOffset(27, 24)
-        local separator = make("Frame", { BackgroundColor3 = colors.border, BorderSizePixel = 0, Position = UDim2.new(0, 8, 1, -1), Size = UDim2.new(1, -16, 0, 1) }, top)
+        local logo = make("ImageLabel", {
+            Name = "ValkLogo", Size = UDim2.fromOffset(24, 24), Position = UDim2.fromOffset(14, 7),
+            BackgroundTransparency = 1, BorderSizePixel = 0, ScaleType = Enum.ScaleType.Fit,
+            Image = "rbxthumb://type=Asset&id=100969753210820&w=420&h=420",
+        }, top)
+        local title = text(top, "VALKYRIE  |  [RIGHT SHIFT / INSERT] Toggle Menu", 13, colors.text)
+        title.Font = Enum.Font.GothamBold
+        title.Position, title.Size = UDim2.fromOffset(52, 0), UDim2.new(0, 410, 1, 0)
+        local fpsLabel = text(top, "| FPS: --", 11, Color3.fromRGB(0, 229, 255))
+        fpsLabel.Position, fpsLabel.Size = UDim2.fromOffset(470, 0), UDim2.fromOffset(105, 38)
+        local frameCount, frameTime = 0, 0
+        local fpsConnection = trackConn(RunService.RenderStepped:Connect(function(dt)
+            frameCount, frameTime = frameCount + 1, frameTime + dt
+            if frameTime >= 0.5 then
+                fpsLabel.Text = string.format("| FPS: %d", math.floor(frameCount / frameTime + 0.5))
+                frameCount, frameTime = 0, 0
+            end
+        end))
+        screen.Destroying:Connect(function() fpsConnection:Disconnect() end)
+        local minimize = button(top, "×")
+        minimize.Font, minimize.TextSize = Enum.Font.GothamBold, 20
+        minimize.AnchorPoint, minimize.Position, minimize.Size = Vector2.new(1, 0.5), UDim2.new(1, -5, 0.5, 0), UDim2.fromOffset(32, 30)
         local sheen = make("Frame", {
-            BackgroundColor3 = colors.silver, BackgroundTransparency = 0.94, BorderSizePixel = 0,
-            Position = UDim2.fromOffset(0, 34), Size = UDim2.new(1, 0, 0, 2),
+            BackgroundColor3 = colors.accent, BackgroundTransparency = 0.25, BorderSizePixel = 0,
+            Position = UDim2.fromOffset(0, 37), Size = UDim2.new(1, 0, 0, 1),
         }, main)
+        local sidebar = make("Frame", {
+            Name = "Sidebar", BackgroundColor3 = colors.panel, BorderSizePixel = 0,
+            Position = UDim2.fromOffset(0, 38), Size = UDim2.new(0, 170, 1, -38),
+        }, main)
+        make("Frame", { BackgroundColor3 = Color3.fromRGB(45, 15, 18), BorderSizePixel = 0, Position = UDim2.new(1, -1, 0, 0), Size = UDim2.new(0, 1, 1, 0) }, sidebar)
+        local tabList = make("ScrollingFrame", {
+            Name = "TabList", BackgroundTransparency = 1, BorderSizePixel = 0,
+            Size = UDim2.new(1, -1, 1, -68), CanvasSize = UDim2.new(),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 2,
+            ScrollBarImageColor3 = colors.accent, ScrollingDirection = Enum.ScrollingDirection.Y,
+        }, sidebar)
+        make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }, tabList)
+        local tabsPadding = make("UIPadding", {}, tabList)
+        tabsPadding.PaddingTop, tabsPadding.PaddingLeft, tabsPadding.PaddingRight = UDim.new(0, 10), UDim.new(0, 8), UDim.new(0, 8)
+        local card = make("Frame", {
+            Name = "PlayerCard", BackgroundColor3 = Color3.fromRGB(24, 15, 18), BorderSizePixel = 0,
+            Position = UDim2.new(0, 8, 1, -56), Size = UDim2.new(1, -17, 0, 48),
+        }, sidebar)
+        round(card, 8)
+        local avatar = make("ImageLabel", {
+            BackgroundColor3 = Color3.fromRGB(40, 25, 28), BorderSizePixel = 0,
+            Position = UDim2.fromOffset(8, 7), Size = UDim2.fromOffset(34, 34),
+            Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(LocalPlayer.UserId) .. "&w=100&h=100",
+        }, card)
+        round(avatar, 18)
+        local playerName = text(card, LocalPlayer.DisplayName or LocalPlayer.Name or "Player", 12, colors.text)
+        playerName.Font = Enum.Font.GothamBold
+        playerName.Position, playerName.Size = UDim2.fromOffset(50, 7), UDim2.new(1, -56, 0, 18)
+        local playerHandle = text(card, "@" .. tostring(LocalPlayer.Name or "Player"), 10, colors.muted)
+        playerHandle.Font = Enum.Font.Gotham
+        playerHandle.Position, playerHandle.Size = UDim2.fromOffset(50, 25), UDim2.new(1, -56, 0, 14)
         local content = make("Frame", {
-            BackgroundTransparency = 1, Position = UDim2.fromOffset(7, 39),
-            Size = UDim2.new(1, -14, 1, -72), ClipsDescendants = true,
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(170, 38),
+            Size = UDim2.new(1, -170, 1, -38), ClipsDescendants = true,
         }, main)
-        local footer = text(main, "NIGHTFALL   •   RIGHT SHIFT / INSERT", 10, colors.muted)
-        footer.Position, footer.Size, footer.TextXAlignment = UDim2.new(0, 10, 1, -27), UDim2.new(1, -20, 0, 22), Enum.TextXAlignment.Center
-        local reopen = button(screen, "NIGHTFALL  +")
+        local reopen = button(screen, "VALKYRIE  +")
         reopen.AnchorPoint, reopen.Position, reopen.Size = Vector2.new(0, 0.5), UDim2.new(0, 12, 0.5, 0), UDim2.fromOffset(125, 32)
         reopen.Visible = false
         local function setVisible(visible)
@@ -194,61 +240,119 @@ local UI = (function()
             if activeSlider and input == activeSlider.input then activeSlider = nil end
         end))
 
-        local function scrollPage()
-            local page = make("ScrollingFrame", {
-                BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1),
-                CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-                ScrollBarThickness = 3, ScrollBarImageColor3 = colors.accent,
-                ScrollingDirection = Enum.ScrollingDirection.Y, Visible = false,
-            }, content)
-            make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5) }, page)
-            local padding = make("UIPadding", {}, page)
-            padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 4), UDim.new(0, 8)
-            padding.PaddingTop, padding.PaddingBottom = UDim.new(0, 5), UDim.new(0, 8)
-            return page
-        end
-        local home = scrollPage()
-        local pages = { home }
-        local order = 0
-        local homeTitle = text(home, "NIGHTFALL", 18, colors.silver)
-        homeTitle.Size, homeTitle.LayoutOrder, homeTitle.TextXAlignment = UDim2.new(1, 0, 0, 28), -2, Enum.TextXAlignment.Center
-        local subtitle = text(home, "SELECT A PAGE", 11, colors.muted)
-        subtitle.Size, subtitle.LayoutOrder, subtitle.TextXAlignment = UDim2.new(1, 0, 0, 18), -1, Enum.TextXAlignment.Center
+        local pages, order, firstPage = {}, 0, nil
         local function show(page)
-            for _, p in ipairs(pages) do p.Visible = p == page end
+            for _, entry in ipairs(pages) do
+                local selected = entry.page == page
+                entry.page.Visible = selected
+                entry.nav.BackgroundTransparency = selected and 0.1 or 1
+                entry.bar.Visible = selected
+                entry.dot.BackgroundColor3 = selected and colors.accent or Color3.fromRGB(90, 60, 64)
+                entry.label.TextColor3 = selected and colors.silver or colors.muted
+            end
         end
-        show(home)
         local window = {}
-        function window:Home() show(home) end
+        function window:Home() if firstPage then show(firstPage) end end
         function window:Center() main.Position = UDim2.fromScale(0.5, 0.5) end
-        function window:SetScale(value)
-            local requested = math.clamp(tonumber(value) or 0.9, 0.45, 1.2)
+        local requestedScale = 0.9
+        local function applyScale()
+            local fitted = requestedScale
             local camera = Workspace.CurrentCamera
             if camera then
                 local size = camera.ViewportSize
                 if size.X > 0 and size.Y > 0 then
-                    requested = math.min(requested, math.max(0.3, math.min((size.X - 20) / 380, (size.Y - 20) / 340)))
+                    fitted = math.min(fitted, math.max(0.15, math.min((size.X - 20) / 830, (size.Y - 20) / 600)))
                 end
             end
-            scale.Scale = requested
+            scale.Scale = fitted
+        end
+        function window:SetScale(value)
+            requestedScale = math.clamp(tonumber(value) or 0.9, 0.3, 1.2)
+            applyScale()
         end
         function window:SetSmoke(enabled) sheen.Visible = enabled == true end
+        local viewportConnection
+        local function bindCamera()
+            if viewportConnection then viewportConnection:Disconnect(); viewportConnection = nil end
+            local camera = Workspace.CurrentCamera
+            if camera then
+                viewportConnection = trackConn(camera:GetPropertyChangedSignal("ViewportSize"):Connect(applyScale))
+            end
+            applyScale()
+        end
+        trackConn(Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindCamera))
         window:SetScale(options.Scale or 0.9)
+        bindCamera()
 
         function window:Tab(config)
             config = config or {}
             order = order + 1
-            local page = scrollPage()
-            table.insert(pages, page)
-            local nav = button(home, tostring(config.Title or "Page") .. "  >")
-            nav.Size, nav.LayoutOrder = UDim2.new(1, 0, 0, 33), order
+            local page = make("ScrollingFrame", {
+                Name = tostring(config.Title or "Page") .. "Page", BackgroundTransparency = 1, BorderSizePixel = 0,
+                Size = UDim2.fromScale(1, 1), CanvasSize = UDim2.new(), ScrollBarThickness = 4,
+                ScrollBarImageColor3 = colors.accent, ScrollingDirection = Enum.ScrollingDirection.Y, Visible = false,
+            }, content)
+            local nav = make("TextButton", {
+                Name = tostring(config.Title or "Page"), Text = "", AutoButtonColor = false,
+                Size = UDim2.new(1, 0, 0, 38), LayoutOrder = order,
+                BackgroundColor3 = Color3.fromRGB(45, 15, 20), BackgroundTransparency = 1, BorderSizePixel = 0,
+            }, tabList)
+            round(nav, 8)
+            local bar = make("Frame", { BackgroundColor3 = colors.accent, BorderSizePixel = 0, Size = UDim2.fromOffset(3, 18), Position = UDim2.new(0, 0, 0.5, -9), Visible = false }, nav)
+            round(bar, 3)
+            local dot = make("Frame", { BackgroundColor3 = Color3.fromRGB(90, 60, 64), BorderSizePixel = 0, Size = UDim2.fromOffset(8, 8), Position = UDim2.new(0, 16, 0.5, -4) }, nav)
+            round(dot, 4)
+            local label = text(nav, config.Title or "Page", 13, colors.muted)
+            label.Font = Enum.Font.GothamMedium
+            label.Position, label.Size = UDim2.fromOffset(36, 0), UDim2.new(1, -44, 1, 0)
+            table.insert(pages, { page = page, nav = nav, bar = bar, dot = dot, label = label })
+            if not firstPage then firstPage = page; show(page) end
             nav.Activated:Connect(function() show(page) end)
-            local back = button(page, "<  Back")
-            back.Size, back.LayoutOrder = UDim2.new(1, 0, 0, 30), -2
-            back.Activated:Connect(function() show(home) end)
-            local heading = text(page, string.upper(tostring(config.Title or "Page")), 15, colors.silver)
-            heading.Size, heading.LayoutOrder, heading.TextXAlignment = UDim2.new(1, 0, 0, 24), -1, Enum.TextXAlignment.Center
-            local tab, nextOrder = {}, 0
+            nav.MouseEnter:Connect(function() if not page.Visible then nav.BackgroundTransparency = 0.65 end end)
+            nav.MouseLeave:Connect(function() if not page.Visible then nav.BackgroundTransparency = 1 end end)
+            local heading = text(page, string.upper(tostring(config.Title or "Page")), 18, colors.text)
+            heading.Font = Enum.Font.GothamBold
+            heading.Position, heading.Size = UDim2.fromOffset(18, 12), UDim2.new(1, -36, 0, 27)
+            local subtitle = text(page, "VALKYRIE  /  PRISON LIFE", 11, colors.muted)
+            subtitle.Position, subtitle.Size = UDim2.fromOffset(18, 39), UDim2.new(1, -36, 0, 17)
+            local columns, layouts = {}, {}
+            local function updateCanvas()
+                local left, right = layouts[1].AbsoluteContentSize.Y, layouts[2].AbsoluteContentSize.Y
+                columns[1].Size = UDim2.new(0.5, -21, 0, left)
+                columns[2].Size = UDim2.new(0.5, -21, 0, right)
+                page.CanvasSize = UDim2.fromOffset(0, math.max(left, right) + 82)
+            end
+            for i = 1, 2 do
+                columns[i] = make("Frame", {
+                    Name = "Column" .. i, BackgroundTransparency = 1, BorderSizePixel = 0,
+                    Position = UDim2.new(i == 1 and 0 or 0.5, i == 1 and 14 or 7, 0, 68),
+                    Size = UDim2.new(0.5, -21, 0, 0),
+                }, page)
+                layouts[i] = make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 14) }, columns[i])
+            end
+            for i = 1, 2 do layouts[i]:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updateCanvas) end
+            local tab, nextOrder, sectionOrder, group = {}, 0, 0, nil
+            local function createGroup(titleText)
+                sectionOrder = sectionOrder + 1
+                group = make("Frame", {
+                    Name = "Section_" .. tostring(titleText), BackgroundColor3 = colors.recess,
+                    BorderColor3 = Color3.fromRGB(50, 50, 50), BorderSizePixel = 1,
+                    Size = UDim2.new(1, 0, 0, 32), LayoutOrder = sectionOrder,
+                }, columns[(sectionOrder - 1) % 2 + 1])
+                local layout = make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, group)
+                local pad = make("UIPadding", {}, group)
+                pad.PaddingTop, pad.PaddingBottom, pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 5), UDim.new(0, 7), UDim.new(0, 8), UDim.new(0, 8)
+                local groupTitle = text(group, "  " .. tostring(titleText), 12, colors.silver)
+                groupTitle.LayoutOrder, groupTitle.Size = 0, UDim2.new(1, 0, 0, 24)
+                local accent = make("Frame", { BackgroundColor3 = colors.accent, BorderSizePixel = 0, Size = UDim2.new(0, 2, 1, -8), Position = UDim2.fromOffset(0, 4) }, groupTitle)
+                local thisGroup = group
+                local function resizeGroup()
+                    thisGroup.Size = UDim2.new(1, 0, 0, layout.AbsoluteContentSize.Y + 12)
+                end
+                layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(resizeGroup)
+                return group
+            end
+            local function currentGroup() return group or createGroup("General") end
             local function nextItem(instance, height)
                 nextOrder = nextOrder + 1
                 instance.LayoutOrder = nextOrder
@@ -258,25 +362,23 @@ local UI = (function()
             local function describe(frame, config, width)
                 if not config.Desc or config.Desc == "" then return end
                 local description = text(frame, config.Desc, 10, colors.muted)
-                description.Position, description.Size = UDim2.fromOffset(4, 22), UDim2.new(width or 0.58, -6, 0, 16)
+                description.Position, description.Size = UDim2.fromOffset(4, 26), UDim2.new(width or 0.58, -6, 0, 12)
             end
             local function row(config, height)
-                local frame = nextItem(make("Frame", { BackgroundTransparency = 1, BorderSizePixel = 0 }, page), height)
-                local label = text(frame, (config.Parent and "  " or "") .. tostring(config.Title or ""), 15)
-                label.Position, label.Size = UDim2.fromOffset(4, 0), UDim2.new(0.58, -4, 0, 25)
+                local frame = nextItem(make("Frame", { BackgroundTransparency = 1, BorderSizePixel = 0 }, currentGroup()), height)
+                local label = text(frame, (config.Parent and "  " or "") .. tostring(config.Title or ""), 13)
+                label.TextWrapped, label.TextTruncate = true, Enum.TextTruncate.None
+                label.Position, label.Size = UDim2.fromOffset(4, 0), UDim2.new(0.65, -4, 0, 25)
                 describe(frame, config)
                 return frame, label
             end
             function tab:Select() show(page) end
             function tab:Section(config)
-                local label = nextItem(text(page, string.upper(tostring((config or {}).Title or "")), 12, colors.muted), 25)
-                label.TextXAlignment = Enum.TextXAlignment.Center
-                local line = make("Frame", { BackgroundColor3 = colors.border, BorderSizePixel = 0, Position = UDim2.new(0, 6, 1, -1), Size = UDim2.new(1, -12, 0, 1) }, label)
-                return label
+                return createGroup((config or {}).Title or "General")
             end
             function tab:Button(config)
                 config = config or {}
-                local b = nextItem(button(page, ""), 42)
+                local b = nextItem(button(currentGroup(), ""), 42)
                 local label = text(b, config.Title or "Button", 15)
                 label.Position, label.Size, label.TextXAlignment = UDim2.fromOffset(6, 2), UDim2.new(1, -12, 0, 21), Enum.TextXAlignment.Center
                 if config.Desc and config.Desc ~= "" then
@@ -297,7 +399,7 @@ local UI = (function()
                 local control = {}
                 local function render()
                     dot.Position = value and UDim2.new(1, -21, 0, 3) or UDim2.fromOffset(3, 3)
-                    dot.BackgroundColor3 = value and colors.silver or colors.muted
+                    dot.BackgroundColor3 = value and Color3.fromRGB(46, 204, 113) or Color3.fromRGB(255, 65, 65)
                     switch.BackgroundColor3 = value and colors.hover or colors.recess
                 end
                 function control:Set(v, silent) value = v == true; render(); if not silent then callback(config, value) end end
@@ -356,10 +458,11 @@ local UI = (function()
             end
             function tab:Dropdown(config)
                 config = config or {}
-                local outer = nextItem(make("Frame", { BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.Y }, page), 0)
+                local outer = nextItem(make("Frame", { BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.Y }, currentGroup()), 0)
                 make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, outer)
                 local header = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 44), LayoutOrder = 1 }, outer)
-                local label = text(header, (config.Parent and "  " or "") .. tostring(config.Title or ""), 15)
+                local label = text(header, (config.Parent and "  " or "") .. tostring(config.Title or ""), 13)
+                label.TextWrapped, label.TextTruncate = true, Enum.TextTruncate.None
                 label.Position, label.Size = UDim2.fromOffset(4, 0), UDim2.new(0.49, -4, 0, 25)
                 describe(header, config, 0.49)
                 local choice = button(header, "")
@@ -10332,7 +10435,7 @@ Controls.KillfeedNotify = Tabs.Settings:Toggle({ Title = "Killfeed Notifications
 end)()
 
 Tabs.Settings:Section({ Title = "Nightfall Control" })
-Tabs.Settings:Toggle({ Title = "Window Sheen", Desc = "Subtle silver highlight under the header", Icon = "moon", Value = true, Callback = function(state) Window:SetSmoke(state) end })
+Tabs.Settings:Toggle({ Title = "Window Accent", Desc = "Red highlight under the header", Icon = "moon", Value = true, Callback = function(state) Window:SetSmoke(state) end })
 
 Tabs.Settings:Dropdown({ Title = "Interface Size", Desc = "Apply a preset without continuous resizing", Values = { "Compact", "Comfort", "Large" }, Value = "Comfort", Callback = function(value) local scales = { Compact = 0.67, Comfort = 0.90, Large = 1 } Window:SetScale(scales[value]) end })
 
