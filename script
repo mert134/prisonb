@@ -691,6 +691,7 @@ y0ungDarePlayerGui = playerGui
 
 holder = Instance.new("ScreenGui")
 holder.Name = "y0ungDareMenuv45"
+y0ungDareMenuv45 = holder
 holder.ResetOnSpawn = false
 holder.IgnoreGuiInset = true
 holder.DisplayOrder = 50
@@ -752,6 +753,8 @@ byline.Name = "YDPortByline"
 byline.Text = "By @y0ungdare"
 byline.Parent = Frame
 back = makeRow(Frame, "YDPortBack", "< BACK", 14, 72)
+GetAllGuns = makeRow(Frame, "GetAllGuns", "Get All Guns")
+LanguageToggle = makeRow(Frame, "LanguageToggle", "Language")
 
 shared = shared or {}
 mouse = player:GetMouse()
@@ -2166,7 +2169,7 @@ end)()
 -- TASE BYPASS
 --========================================================--
 
-local TaseBypass = (function()
+local TaseBypassCtl = (function()
     -- script1 TaseBypass (ported)
     local TASE_ANIMS = {
         ["rbxassetid://279227693"] = true,
@@ -14079,6 +14082,62 @@ end
 --===== PORT: e10_vehicleshells =====--
 do
 local function yd_port10()
+-- Ported from the old script (was defined outside the sliced region).
+                    local function bindVehicleColorSlider(connect, track, hit, setHue)
+                        local inputService = game:GetService("UserInputService")
+                        local activeInput
+                        local function visible()
+                            return ydAlive and Frame.Visible and vehiclePage.Visible
+                                and hit:IsDescendantOf(vehiclePage) and hit.Visible
+                                and hit.Parent.Visible and track.AbsoluteSize.X > 0
+                        end
+                        local function pick(position)
+                            setHue(math.clamp((position.X - track.AbsolutePosition.X)
+                                / math.max(1, track.AbsoluteSize.X), 0, 1))
+                        end
+                        local function begin(input)
+                            if not visible() or activeInput then return end
+                            if input.UserInputType ~= Enum.UserInputType.MouseButton1
+                                and input.UserInputType ~= Enum.UserInputType.Touch then return end
+                            activeInput = input
+                            pick(input.Position)
+                        end
+                        connect(hit.InputBegan, begin)
+                        connect(track.InputBegan, begin)
+                        -- A GUI overlay can intercept InputBegan; recover the drag using the
+                        -- same enlarged slider hit area, without requiring another click.
+                        connect(inputService.InputBegan, function(input)
+                            if not visible() or activeInput then return end
+                            if input.UserInputType ~= Enum.UserInputType.MouseButton1
+                                and input.UserInputType ~= Enum.UserInputType.Touch then return end
+                            local position, topLeft, size = input.Position, hit.AbsolutePosition, hit.AbsoluteSize
+                            if position.X >= topLeft.X and position.X <= topLeft.X + size.X
+                                and position.Y >= topLeft.Y and position.Y <= topLeft.Y + size.Y then
+                                begin(input)
+                            end
+                        end)
+                        connect(inputService.InputChanged, function(input)
+                            if not visible() then activeInput = nil; return end
+                            if not activeInput then return end
+                            if input == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1
+                                and input.UserInputType == Enum.UserInputType.MouseMovement) then
+                                pick(input.Position)
+                            end
+                        end)
+                        connect(inputService.InputEnded, function(input)
+                            if input == activeInput or (activeInput
+                                and activeInput.UserInputType == Enum.UserInputType.MouseButton1
+                                and input.UserInputType == Enum.UserInputType.MouseButton1) then
+                                activeInput = nil
+                            end
+                        end)
+                        connect(vehiclePage:GetPropertyChangedSignal("Visible"), function()
+                            if not vehiclePage.Visible then activeInput = nil end
+                        end)
+                        connect(Frame:GetPropertyChangedSignal("Visible"), function()
+                            if not Frame.Visible then activeInput = nil end
+                        end)
+                    end
                     local function initVehicleAppearance()
                         local run = game:GetService("RunService")
                         local styles = {
@@ -18940,7 +18999,7 @@ Controls.AntiKillFreecamSpeed = Tabs.Player:Slider({ Title = "Freecam Speed", Pa
 
 Controls.AntiInvis = Tabs.Player:Toggle({ Title = "Anti-Invis", Desc = "Reveals invisible exploiters so you can see them", Value = false, Callback = function(State) AntiInvis.Set(State) end })
 
-Controls.TaseBypass = Tabs.Player:Toggle({ Title = "Tase Bypass", Desc = "Immunity against guard tasers", Value = false, Callback = function(State) Settings.TaseBypass = State TaseBypass.Set(State) end })
+Controls.TaseBypass = Tabs.Player:Toggle({ Title = "Tase Bypass", Desc = "Immunity against guard tasers", Value = false, Callback = function(State) Settings.TaseBypass = State TaseBypassCtl.Set(State) end })
 
 
 Tabs.Player:Section({ Title = "Doors (y0ungDare)" })
@@ -20384,7 +20443,7 @@ Tabs.Configs:Button({
             hum.AutoRotate = true
             if hum.UseJumpPower then hum.JumpPower = 50 else hum.JumpHeight = 7.2 end
         end
-        for _, mod in ipairs({ Noclip or false, QuickRespawn or false, ReturnOnDeath or false, FEInvisible or false, TaseBypass or false, AutoCriminal or false, DamageNumbers or false, GunMods or false, AutoHeal or false, AlwaysSprint or false, AntiInvis or false, ExpandReach or false, TriggerBot or false, AimAssist or false, ArrestAura or false, AutoReload or false, AutoShoot or false, GunSwitch or false, WeaponSkin or false, BulletColor or false, WeaponSounds or false, AutoGuns or false }) do
+        for _, mod in ipairs({ Noclip or false, QuickRespawn or false, ReturnOnDeath or false, FEInvisible or false, TaseBypassCtl or false, AutoCriminal or false, DamageNumbers or false, GunMods or false, AutoHeal or false, AlwaysSprint or false, AntiInvis or false, ExpandReach or false, TriggerBot or false, AimAssist or false, ArrestAura or false, AutoReload or false, AutoShoot or false, GunSwitch or false, WeaponSkin or false, BulletColor or false, WeaponSounds or false, AutoGuns or false }) do
             if mod and mod.Set then pcall(mod.Set, false) end
             if mod and mod.SetEnabled then pcall(mod.SetEnabled, false) end
         end
