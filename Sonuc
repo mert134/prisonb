@@ -548,13 +548,6 @@ local Settings = {
     AntiJump = true,
     AntiAFK = true,
     AntiFling = false,
-    AntiArrest = false,
-    AntiVoid = false,
-    AntiSitBring = false,
-    AntiElectricFence = false,
-    AntiSkyBarrier = false,
-    AntiRagdoll = false,
-    AntiKick = false,
     AntiKillTarget = false,
     AntiKillFreecam = true,
     AntiKillFreecamSpeed = 60,
@@ -567,16 +560,6 @@ local Settings = {
     CarTornado = false,
     CarTornadoRadius = 28,
     CarTornadoSpeed = 2.5,
-    VehicleAppearance = false,
-    VehicleAppearanceStyle = "Cyber Cyan",
-    VehicleRimColor = false,
-    VehicleRimColorName = "Cyan",
-    VehicleUnderglow = false,
-    VehicleUnderglowColor = "Cyan",
-    VehicleSoundEnabled = false,
-    VehicleSoundPreset = "Engine Loop 1",
-    FlingCar = false,
-    FlingCarTarget = "",
     TargetAntiAimbot = true,
     TaseBypass = false,
     AmmoHUD = true,
@@ -627,12 +610,6 @@ local Settings = {
     SilentAimTeamCheck = false,
     SilentAimWallCheck = false,
     SilentAimShowFOV = true,
-    Wallbang = false,
-    WallbangV2 = false,
-    RiotShieldWallbang = false,
-    VehicleWallbang = false,
-    MeleeAura = false,
-    CustomWeaponAppearance = false,
     TargetKillerWeapon = "AK-47",
     Spinbot = false,
     SpinSpeed = 30,
@@ -1159,8 +1136,6 @@ end)
 local CustomWeapon = (function()
     local state = { Enabled = false, Saved = {}, Applied = {} }
     local MESHES, TEXTURES = {}, {}
-    local toolConnections, characterConnections = {}, {}
-    local characterAddedConnection
     for _, name in ipairs({ "AK-47", "M4A1", "M9", "MP5", "Taser", "Remington 870", "Revolver" }) do
         MESHES[name] = "rbxassetid://96327891060480"
         TEXTURES[name] = "rbxassetid://128702198330575"
@@ -1198,70 +1173,40 @@ local CustomWeapon = (function()
         end
         state.Applied[tool], state.Saved[tool] = nil, nil
     end
-    local function disconnectMap(map)
-        for key, connections in pairs(map) do
-            for _, connection in ipairs(connections) do pcall(function() connection:Disconnect() end) end
-            map[key] = nil
-        end
-    end
+    local hooked = {}
     local function hookTool(tool)
-        if not tool or not tool:IsA("Tool") or toolConnections[tool] then return end
-        toolConnections[tool] = {
-            tool.Equipped:Connect(function() if state.Enabled then apply(tool) end end),
-            tool.Unequipped:Connect(function() remove(tool) end),
-        }
+        if not tool or not tool:IsA("Tool") or hooked[tool] then return end
+        hooked[tool] = true
+        tool.Equipped:Connect(function() if state.Enabled then apply(tool) end end)
+        tool.Unequipped:Connect(function() remove(tool) end)
         if state.Enabled then apply(tool) end
     end
-    local function unhookCharacter(char)
-        local connections = characterConnections[char]
-        if connections then
-            for _, connection in ipairs(connections) do pcall(function() connection:Disconnect() end) end
-            characterConnections[char] = nil
+    local function hookChar(char)
+        for _, ch in ipairs(char:GetChildren()) do
+            if ch:IsA("Tool") then hookTool(ch) end
         end
+        char.ChildAdded:Connect(function(ch)
+            if ch:IsA("Tool") then task.wait(0.2); hookTool(ch) end
+        end)
+        char.ChildRemoved:Connect(function(ch)
+            if ch:IsA("Tool") then remove(ch) end
+        end)
     end
-    local function hookCharacter(char)
-        if not char or characterConnections[char] then return end
-        for _, child in ipairs(char:GetChildren()) do
-            if child:IsA("Tool") then hookTool(child) end
-        end
-        characterConnections[char] = {
-            char.ChildAdded:Connect(function(child)
-                if child:IsA("Tool") then
-                    task.delay(0.2, function()
-                        if state.Enabled and child.Parent == char then hookTool(child) end
-                    end)
-                end
-            end),
-            char.ChildRemoved:Connect(function(child)
-                if child:IsA("Tool") then
-                    remove(child)
-                    local connections = toolConnections[child]
-                    if connections then
-                        for _, connection in ipairs(connections) do pcall(function() connection:Disconnect() end) end
-                        toolConnections[child] = nil
-                    end
-                end
-            end),
-        }
-    end
-    local function clearHooks()
-        if characterAddedConnection then characterAddedConnection:Disconnect(); characterAddedConnection = nil end
-        disconnectMap(characterConnections)
-        disconnectMap(toolConnections)
-    end
+    local charHooked = false
     local function setEnabled(v)
-        v = v == true
         if v == state.Enabled then return state.Enabled end
         state.Enabled = v
         if v then
-            if LocalPlayer.Character then hookCharacter(LocalPlayer.Character) end
-            characterAddedConnection = LocalPlayer.CharacterAdded:Connect(function(char)
-                if state.Enabled then hookCharacter(char) end
-            end)
+            if LocalPlayer.Character then hookChar(LocalPlayer.Character) end
+            if not charHooked then
+                charHooked = true
+                LocalPlayer.CharacterAdded:Connect(function(c)
+                    if state.Enabled then hookChar(c) end
+                end)
+            end
         else
             for tool in pairs(state.Applied) do remove(tool) end
             state.Applied, state.Saved = {}, {}
-            clearHooks()
         end
         return state.Enabled
     end
@@ -1270,7 +1215,6 @@ local CustomWeapon = (function()
         Get = function() return state.Enabled end,
         SetMeshes = function(tbl) table.clear(MESHES); for k, v in pairs(tbl) do MESHES[k] = v end end,
         SetTextures = function(tbl) table.clear(TEXTURES); for k, v in pairs(tbl) do TEXTURES[k] = v end end,
-        Unload = function() setEnabled(false); clearHooks() end,
     }
 end)()
 
@@ -4481,9 +4425,6 @@ end))
 local SilentAim = (function()
     -- script1 SilentAim (ported)
     local Enabled     = false
-    local WallbangEnabled = false
-    local WallbangV2Enabled = false
-    local VehicleWallbangEnabled = false
     local HitChance   = 85
     local WORLD_RANGE = 500
     local FOV_PIXELS  = 250
@@ -4494,10 +4435,6 @@ local SilentAim = (function()
     local pl              = {}
     local oldBulletHook   = nil
     local castRayParams   = nil
-    local lastTargetPlayer, lastTargetPart = nil, nil
-    local wallbangQueryParams = RaycastParams.new()
-    wallbangQueryParams.FilterType = Enum.RaycastFilterType.Include
-    wallbangQueryParams.IgnoreWater = true
 
     local function isVector3(v) return typeof(v) == "Vector3" end
 
@@ -4509,9 +4446,6 @@ local SilentAim = (function()
 
     local function getShootFunction()
         if pl.Bullet and pl.Shoot then return true end
-        if type(getconnections) ~= "function" or type(debug) ~= "table" or type(debug.getupvalue) ~= "function" then
-            return false
-        end
 
         local gui = LocalPlayer.PlayerGui:FindFirstChild("Home")
         gui = gui and gui:FindFirstChild("hud")
@@ -4633,75 +4567,6 @@ local SilentAim = (function()
         return true
     end
 
-    local function canBeDamaged(plr)
-        if not fallbackCanBeDamaged(plr) then return false end
-        if pl.CanBeDamaged then
-            local ok, result = pcall(pl.CanBeDamaged, plr)
-            if ok then return result == true end
-        end
-        return true
-    end
-
-    local function collectWallbangCharacters()
-        local characters = {}
-        for _, plr in ipairs(Players:GetPlayers()) do
-            local character = plr ~= LocalPlayer and plr.Character or nil
-            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-            if character and humanoid and humanoid.Health > 0 and canBeDamaged(plr) then
-                table.insert(characters, character)
-            end
-        end
-        return characters
-    end
-
-    local function getWeaponRange()
-        local range = tonumber(pl.GunData and pl.GunData.Range)
-        local tool = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildWhichIsA("Tool")
-        range = range or (tool and tonumber(tool:GetAttribute("Range"))) or WORLD_RANGE
-        return math.clamp(range, 1, 5000)
-    end
-
-    local function findWallbangHit(origin, aimPoint, useCursorRay)
-        local characters = collectWallbangCharacters()
-        if #characters == 0 then return nil end
-        local rayOrigin, direction
-        if useCursorRay then
-            local camera = Workspace.CurrentCamera
-            if not camera then return nil end
-            local mousePosition = getMousePosition()
-            local ray
-            if UserInputService.TouchEnabled then
-                ray = camera:ViewportPointToRay(mousePosition.X, mousePosition.Y)
-            else
-                ray = camera:ScreenPointToRay(mousePosition.X, mousePosition.Y)
-            end
-            rayOrigin, direction = ray.Origin, ray.Direction
-        else
-            if not isVector3(origin) or not isVector3(aimPoint) then return nil end
-            rayOrigin = origin
-            direction = aimPoint - origin
-        end
-        if not direction or direction.Magnitude < 0.001 then return nil end
-        wallbangQueryParams.FilterDescendantsInstances = characters
-        local result = Workspace:Raycast(rayOrigin, direction.Unit * getWeaponRange(), wallbangQueryParams)
-        if not result then return nil end
-        for _, character in ipairs(characters) do
-            if result.Instance:IsDescendantOf(character) then
-                local player = Players:GetPlayerFromCharacter(character)
-                if player then
-                    return { Player = player, Character = character, Part = result.Instance, Position = result.Position }
-                end
-            end
-        end
-        return nil
-    end
-
-    local function isTaserEquipped()
-        local tool = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildWhichIsA("Tool")
-        return (tool and tool.Name:lower():find("taser", 1, true) ~= nil)
-            or (type(pl.GunData) == "table" and pl.GunData.Behavior == "Taser")
-    end
-
     local function getTarget(origin)
         if rand:NextNumber(0, 100) > HitChance then return end
 
@@ -4769,162 +4634,73 @@ local SilentAim = (function()
         lastTargetPlayer, lastTargetPart = nil, nil
     end
 
-    local api = {}
-    api._pending = false
-    local retryThread, characterAddedConnection
-    local characterGeneration = 0
+    local function Hook(...)
+        local args   = table.pack(...)
+        local origin = args[1]
 
-    local function callOriginal(args, includedCharacter)
-        if not oldBulletHook then return nil end
-        local params = castRayParams
-        if not params or (not includedCharacter and not VehicleWallbangEnabled) then
+        if not isVector3(origin) then
             return oldBulletHook(table.unpack(args, 1, args.n))
         end
 
-        local previousType, previousFilter = params.FilterType, params.FilterDescendantsInstances
-        local nextType, nextFilter
-        if includedCharacter then
-            nextType = Enum.RaycastFilterType.Include
-            nextFilter = { includedCharacter }
-        elseif VehicleWallbangEnabled and previousType == Enum.RaycastFilterType.Exclude then
-            nextType = previousType
-            nextFilter = table.clone(previousFilter or {})
-            local cars = Workspace:FindFirstChild("CarContainer")
-            if cars and not table.find(nextFilter, cars) then table.insert(nextFilter, cars) end
+        local target = getTarget(origin)
+        if not target then
+            return oldBulletHook(table.unpack(args, 1, args.n))
         end
 
-        if nextType then
-            pcall(function()
-                params.FilterType = nextType
-                params.FilterDescendantsInstances = nextFilter
-            end)
+        args[2] = target.Part.Position
+
+        if type(args[3]) == "number" then
+            args[3] = 0
         end
-        local ok, result = pcall(function()
-            return table.pack(oldBulletHook(table.unpack(args, 1, args.n)))
-        end)
-        pcall(function()
-            params.FilterType = previousType
-            params.FilterDescendantsInstances = previousFilter
-        end)
-        if not ok then error(result, 0) end
-        return table.unpack(result, 1, result.n)
+
+        return oldBulletHook(table.unpack(args, 1, args.n))
     end
 
-    local function Hook(...)
-        local args = table.pack(...)
-        local origin = args[1]
-        if not isVector3(origin) then
-            return callOriginal(args, nil)
-        end
+    local api = {}
+    api._pending = false
+    local lastTargetPlayer, lastTargetPart = nil, nil
 
-        local target
-        if Enabled then
-            local ok, result = pcall(getTarget, origin)
-            if ok then target = result end
-        end
-        if target and target.Part then args[2] = target.Part.Position end
-        local wallHit = nil
-        if (WallbangV2Enabled or WallbangEnabled) and not isTaserEquipped() then
-            local ok, result = pcall(findWallbangHit, origin, args[2], WallbangV2Enabled)
-            if ok then wallHit = result end
-        end
-        local includedCharacter = nil
-        if wallHit then
-            args[2] = wallHit.Position
-            includedCharacter = wallHit.Character
-            lastTargetPlayer, lastTargetPart = wallHit.Player, wallHit.Part
-        elseif target then
-            lastTargetPlayer, lastTargetPart = target.Player, target.Part
-        end
-        if (target or wallHit) and type(args[3]) == "number" then args[3] = 0 end
-        return callOriginal(args, includedCharacter)
-    end
-
-    local function hookNeeded()
-        return Enabled or WallbangEnabled or WallbangV2Enabled or VehicleWallbangEnabled
-    end
-
-    local function removeHook()
-        if not oldBulletHook then return true end
-        local bullet = pl.Bullet
-        local ok = pcall(function()
-            if type(restorefunction) == "function" then
-                restorefunction(bullet)
-            elseif type(hookfunction) == "function" then
-                hookfunction(bullet, oldBulletHook)
-            else
-                error("hook restoration API unavailable")
+    function api.Set(state)
+        if state then
+            if not pl.Bullet and not getShootFunction() then
+                api._pending = true
+                return false
             end
-        end)
-        if ok then oldBulletHook = nil end
-        return ok
-    end
+            Enabled = true
+            api._pending = false
 
-    local function syncHook()
-        if not hookNeeded() then
-            return removeHook()
-        end
-        if oldBulletHook then return true end
-        if type(hookfunction) ~= "function" then
-            warn("[SilentAim/Wallbang] Executor hookfunction API is unavailable.")
-            return false
-        end
-        local ok, discovered = pcall(getShootFunction)
-        if not ok or not discovered or type(pl.Bullet) ~= "function" then
-            return false
-        end
-        local success, original = pcall(hookfunction, pl.Bullet, Hook)
-        if not success or type(original) ~= "function" then
-            warn("[SilentAim/Wallbang] Hook failed: " .. tostring(original))
-            return false
-        end
-        oldBulletHook = original
-        return true
-    end
-
-    local function scheduleHookRetry()
-        if retryThread then return end
-        retryThread = task.spawn(function()
-            for _ = 1, 80 do
-                if not hookNeeded() or not api._pending then break end
-                task.wait(0.25)
-                if hookNeeded() then api._pending = not syncHook() end
+            if not oldBulletHook then
+                local ok, err = pcall(function()
+                    oldBulletHook = hookfunction(pl.Bullet, Hook)
+                end)
+                if not ok or not oldBulletHook then
+                    warn("[SilentAim] hook failed: " .. tostring(err))
+                    Enabled = false
+                    return false
+                end
             end
-            retryThread = nil
-        end)
-    end
-
-    local function setMode(mode, value)
-        value = value == true
-        if mode == "SilentAim" then Enabled = value
-        elseif mode == "Wallbang" then WallbangEnabled = value
-        elseif mode == "WallbangV2" then WallbangV2Enabled = value
-        elseif mode == "VehicleWallbang" then VehicleWallbangEnabled = value end
-        local hookReady = syncHook()
-        api._pending = hookNeeded() and not hookReady
-        if api._pending then scheduleHookRetry() end
-        if not hookNeeded() then lastTargetPlayer, lastTargetPart = nil, nil end
-        return not api._pending
-    end
-
-    function api.Set(state) return setMode("SilentAim", state) end
-    function api.SetWallbang(state) return setMode("Wallbang", state) end
-    function api.SetWallbangV2(state) return setMode("WallbangV2", state) end
-    function api.SetVehicleWallbang(state) return setMode("VehicleWallbang", state) end
-    function api.Unload()
-        Enabled, WallbangEnabled, WallbangV2Enabled, VehicleWallbangEnabled = false, false, false, false
-        api._pending = false
-        characterGeneration += 1
-        if characterAddedConnection then characterAddedConnection:Disconnect(); characterAddedConnection = nil end
-        lastTargetPlayer, lastTargetPart = nil, nil
-        return syncHook()
+        else
+            Enabled = false
+            api._pending = false
+            if oldBulletHook then
+                pcall(function()
+                    if restorefunction then
+                        restorefunction(pl.Bullet)
+                    else
+                        hookfunction(pl.Bullet, oldBulletHook)
+                    end
+                end)
+                oldBulletHook = nil
+            end
+        end
+        return Enabled
     end
 
     function api.Get() return Enabled end
     function api.SetHitChance(v) HitChance = math.clamp(tonumber(v) or HitChance, 0, 100) end
     function api.SetRange(world, fov)
         if world then WORLD_RANGE = math.max(1, tonumber(world) or WORLD_RANGE) end
-        if fov then FOV_PIXELS = math.max(1, tonumber(fov) or FOV_PIXELS) end
+        if fov   then FOV_PIXELS  = math.max(1, tonumber(fov)   or FOV_PIXELS)  end
     end
     function api.SetWalls(v) WALLS = not not v end
     function api.SetAimPart(name)
@@ -4933,119 +4709,20 @@ local SilentAim = (function()
         end
     end
     function api.SetSkipDowned(v) SKIP_DOWNED = not not v end
-    function api.GetTarget() return lastTargetPlayer, lastTargetPart end
-
-    characterAddedConnection = LocalPlayer.CharacterAdded:Connect(function()
-        characterGeneration += 1
-        local token = characterGeneration
-        task.delay(0.75, function()
-            if token ~= characterGeneration then return end
-            if oldBulletHook and not removeHook() then
-                warn("[SilentAim/Wallbang] Could not detach the previous character's bullet hook.")
-                return
-            end
-            table.clear(pl)
-            castRayParams = nil
-            lastTargetPlayer, lastTargetPart = nil, nil
-            if hookNeeded() then
-                api._pending = not syncHook()
-                if api._pending then scheduleHookRetry() end
-            end
-        end)
-    end)
+    function api.GetTarget() return lastTargetPlayer, lastTargetPart end -- compat
 
     task.spawn(function()
-        for _ = 1, 100 do
-            local ok, discovered = pcall(getShootFunction)
-            if ok and discovered then
-                if hookNeeded() then api._pending = not syncHook() end
-                break
-            end
+        local attempts = 0
+        while not getShootFunction() and attempts < 100 do
             task.wait(0.1)
+            attempts += 1
+        end
+        if pl.Bullet and api._pending then
+            api.Set(true)
         end
     end)
 
     return api
-end)()
-
-local RiotShieldWallbang = (function()
-    local Enabled = false
-    local Original = setmetatable({}, { __mode = "k" })
-    local PlayerConnections = {}
-
-    local function applyPart(object)
-        if not Enabled or not object:IsA("BasePart") or object.Name ~= "RiotShieldPart" then return end
-        if Original[object] == nil then Original[object] = object.CanQuery end
-        pcall(function() object.CanQuery = false end)
-    end
-    local function bindCharacter(player, character)
-        local old = PlayerConnections[player]
-        if old and old.Descendant then old.Descendant:Disconnect(); old.Descendant = nil end
-        if player == LocalPlayer or not character then return end
-        for _, object in ipairs(character:GetDescendants()) do applyPart(object) end
-        PlayerConnections[player] = PlayerConnections[player] or {}
-        PlayerConnections[player].Descendant = character.DescendantAdded:Connect(applyPart)
-    end
-    local function unbindPlayer(player)
-        local connections = PlayerConnections[player]
-        if connections then
-            for _, connection in pairs(connections) do
-                if connection then pcall(function() connection:Disconnect() end) end
-            end
-            PlayerConnections[player] = nil
-        end
-        local character = player and player.Character
-        if character then
-            for object, original in pairs(Original) do
-                if object and object:IsDescendantOf(character) then
-                    if object.Parent then pcall(function() object.CanQuery = original end) end
-                    Original[object] = nil
-                end
-            end
-        end
-    end
-    local function restore()
-        for object, original in pairs(Original) do
-            if object and object.Parent then pcall(function() object.CanQuery = original end) end
-            Original[object] = nil
-        end
-    end
-    local function setEnabled(value)
-        value = value == true
-        if value == Enabled then return Enabled end
-        Enabled = value
-        if value then
-            for _, player in ipairs(Players:GetPlayers()) do
-                if player ~= LocalPlayer then
-                    bindCharacter(player, player.Character)
-                    PlayerConnections[player] = PlayerConnections[player] or {}
-                    PlayerConnections[player].Character = player.CharacterAdded:Connect(function(character)
-                        bindCharacter(player, character)
-                    end)
-                end
-            end
-            PlayerConnections._Added = Players.PlayerAdded:Connect(function(player)
-                if player == LocalPlayer then return end
-                PlayerConnections[player] = PlayerConnections[player] or {}
-                PlayerConnections[player].Character = player.CharacterAdded:Connect(function(character)
-                    bindCharacter(player, character)
-                end)
-                bindCharacter(player, player.Character)
-            end)
-            PlayerConnections._Removing = Players.PlayerRemoving:Connect(unbindPlayer)
-        else
-            for player in pairs(PlayerConnections) do
-                if typeof(player) == "Instance" and player:IsA("Player") then unbindPlayer(player) end
-            end
-            for _, key in ipairs({ "_Added", "_Removing" }) do
-                local connection = PlayerConnections[key]
-                if connection then connection:Disconnect(); PlayerConnections[key] = nil end
-            end
-            restore()
-        end
-        return Enabled
-    end
-    return { Set = setEnabled, Get = function() return Enabled end, Unload = function() setEnabled(false) end }
 end)()
 
 local VisualExtras = (function()
@@ -7685,56 +7362,8 @@ local AimAssist = (function()
 end)()
 
 --========================================================--
--- MELEE AURA
+-- ARREST AURA (ported from script1)
 --========================================================--
--- Preserve the reference loop: all other living players are targeted without team/range/ForceField checks.
-local MeleeAura = (function()
-    local Enabled = false
-    local Generation = 0
-
-    local function setEnabled(value)
-        value = value == true
-        if value == Enabled then return Enabled end
-        Enabled = value
-        Generation += 1
-        if not Enabled then return false end
-
-        local token = Generation
-        task.spawn(function()
-            local meleeEvent = ReplicatedStorage:FindFirstChild("meleeEvent")
-            if not meleeEvent then meleeEvent = ReplicatedStorage:WaitForChild("meleeEvent", 5) end
-            if not meleeEvent or not meleeEvent:IsA("RemoteEvent") then
-                if Enabled and token == Generation then Enabled = false end
-                warn("[Melee Aura] ReplicatedStorage.meleeEvent is unavailable.")
-                return
-            end
-            while Enabled and token == Generation do
-                local _, localHumanoid = getCharacter()
-                if localHumanoid and localHumanoid.Health > 0 then
-                    for _, player in ipairs(Players:GetPlayers()) do
-                        if not Enabled or token ~= Generation then break end
-                        if player ~= LocalPlayer then
-                            local character = player.Character
-                            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-                            if humanoid and humanoid.Health > 0 then
-                                pcall(function() meleeEvent:FireServer(player, 1, 1) end)
-                            end
-                        end
-                    end
-                end
-                task.wait(0.5)
-            end
-        end)
-        return true
-    end
-
-    return {
-        Set = setEnabled,
-        Get = function() return Enabled end,
-        Unload = function() setEnabled(false) end,
-    }
-end)()
-
 local ArrestAura = (function()
     local COOLDOWN      = 7
     local ARREST_RANGE  = 7.5
@@ -8753,301 +8382,15 @@ local AntiFling = (function()
     }
 end)()
 
--- Character-side protection complements the existing CarContainer anti-fling.
--- The single Anti-Fling control drives both without duplicating UI.
-local PlayerAntiFling = (function()
-    local Enabled = false
-    local HeartbeatConn
-    local LastApply = 0
-    local Saved = setmetatable({}, { __mode = "k" })
-    local TemporaryProperties = PhysicalProperties.new(0.01, 0, 0)
-
-    local function apply()
-        for _, player in ipairs(Players:GetPlayers()) do
-            local character = player ~= LocalPlayer and player.Character or nil
-            if character then
-                for _, part in ipairs(character:GetDescendants()) do
-                    if part:IsA("BasePart") then
-                        if Saved[part] == nil then
-                            Saved[part] = { CanCollide = part.CanCollide, Physical = part.CustomPhysicalProperties }
-                        end
-                        pcall(function()
-                            part.CanCollide = false
-                            part.CustomPhysicalProperties = TemporaryProperties
-                        end)
-                    end
-                end
-            end
-        end
-    end
-
-    local function restore()
-        for part, original in pairs(Saved) do
-            if part and part.Parent then
-                pcall(function()
-                    part.CanCollide = original.CanCollide
-                    part.CustomPhysicalProperties = original.Physical
-                end)
-            end
-            Saved[part] = nil
-        end
-    end
-
-    local function setEnabled(value)
-        value = value == true
-        if value == Enabled then return Enabled end
-        Enabled = value
-        if Enabled then
-            LastApply = 0
-            apply()
-            HeartbeatConn = RunService.Heartbeat:Connect(function()
-                local now = os.clock()
-                if Enabled and now - LastApply >= 0.1 then
-                    LastApply = now
-                    apply()
-                end
-            end)
-        else
-            if HeartbeatConn then HeartbeatConn:Disconnect(); HeartbeatConn = nil end
-            restore()
-        end
-        return Enabled
-    end
-
-    return { Set = setEnabled, Get = function() return Enabled end, Unload = function() setEnabled(false) end }
-end)()
-
--- Defensive toggles share one short-lived heartbeat and restore every local edit.
-local SafetyProtections = (function()
-    local Flags = {
-        AntiArrest = false, AntiVoid = false, AntiSitBring = false,
-        AntiElectricFence = false, AntiSkyBarrier = false, AntiRagdoll = false, AntiKick = false,
-    }
-    local HeartbeatConn, FenceAddedConn
-    local LastCheck, LastArrestAttempt = 0, 0
-    local ArrestBusy, Generation = false, 0
-    local SafeCFrame
-    local OriginalSeated = setmetatable({}, { __mode = "k" })
-    local OriginalFallingDown = setmetatable({}, { __mode = "k" })
-    local OriginalFenceTouch = setmetatable({}, { __mode = "k" })
-
-    local function restoreStateMap(map, stateType)
-        for humanoid, original in pairs(map) do
-            if humanoid and humanoid.Parent then
-                pcall(function() humanoid:SetStateEnabled(stateType, original) end)
-            end
-            map[humanoid] = nil
-        end
-    end
-
-    local function belongsToFence(part)
-        local current = part
-        while current and current ~= Workspace do
-            if current.Name == "Prison_Fences" then return true end
-            current = current.Parent
-        end
-        return false
-    end
-
-    local function disableFencePart(part)
-        if not Flags.AntiElectricFence or not part or not part:IsA("BasePart")
-            or part.Name ~= "damagePart" or not belongsToFence(part) then return end
-        if OriginalFenceTouch[part] == nil then
-            OriginalFenceTouch[part] = { CanTouch = part.CanTouch, CanQuery = part.CanQuery }
-        end
-        pcall(function() part.CanTouch = false; part.CanQuery = false end)
-    end
-
-    local function restoreFence()
-        if FenceAddedConn then FenceAddedConn:Disconnect(); FenceAddedConn = nil end
-        for part, original in pairs(OriginalFenceTouch) do
-            if part and part.Parent then
-                pcall(function() part.CanTouch = original.CanTouch; part.CanQuery = original.CanQuery end)
-            end
-            OriginalFenceTouch[part] = nil
-        end
-    end
-
-    local function setFenceEnabled(value)
-        if value then
-            local folder = Workspace:FindFirstChild("Prison_Fences")
-            if folder then
-                for _, part in ipairs(folder:GetDescendants()) do disableFencePart(part) end
-            end
-            if not FenceAddedConn then
-                FenceAddedConn = Workspace.DescendantAdded:Connect(function(object)
-                    if object.Name == "Prison_Fences" then
-                        for _, part in ipairs(object:GetDescendants()) do disableFencePart(part) end
-                    else
-                        disableFencePart(object)
-                    end
-                end)
-            end
-        else
-            restoreFence()
-        end
-    end
-
-    local function hasArrestAnimation(humanoid)
-        local ok, tracks = pcall(function() return humanoid:GetPlayingAnimationTracks() end)
-        if not ok then return false end
-        for _, track in ipairs(tracks) do
-            local animation = track.Animation
-            local id = animation and tonumber(tostring(animation.AnimationId):match("%d+"))
-            if id == 287112271 then return true end
-        end
-        return false
-    end
-
-    local function attemptAntiArrest(root)
-        local now = os.clock()
-        if ArrestBusy or now - LastArrestAttempt < 2.5 then return end
-        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-        local request = remotes and remotes:FindFirstChild("RequestTeamChange")
-        local neutral = Teams:FindFirstChild("Neutral") or Teams:FindFirstChild("Civilian")
-        local originalTeam = LocalPlayer.Team
-        if not request or not neutral or not originalTeam or originalTeam == neutral then return end
-
-        ArrestBusy = true
-        LastArrestAttempt = now
-        Generation += 1
-        local token = Generation
-        local savedCFrame = root and root.CFrame
-        task.spawn(function()
-            for _ = 1, 2 do
-                if not Flags.AntiArrest or token ~= Generation then break end
-                pcall(function() request:InvokeServer(neutral, 1) end)
-                task.wait(0.12)
-                if not Flags.AntiArrest or token ~= Generation then break end
-                pcall(function() request:InvokeServer(originalTeam, 1) end)
-                task.wait(0.16)
-                local character = LocalPlayer.Character
-                local currentRoot = character and character:FindFirstChild("HumanoidRootPart")
-                if currentRoot and savedCFrame then pcall(function() currentRoot.CFrame = savedCFrame end) end
-                if LocalPlayer.Team == originalTeam then break end
-            end
-            ArrestBusy = false
-        end)
-    end
-
-    local function hasAnyFlag()
-        for _, value in pairs(Flags) do if value then return true end end
-        return false
-    end
-
-    local function step()
-        local now = os.clock()
-        if now - LastCheck < 0.05 then return end
-        LastCheck = now
-        local character, humanoid, root = getCharacter()
-
-        if Flags.AntiArrest and humanoid and hasArrestAnimation(humanoid) then
-            attemptAntiArrest(root)
-        end
-
-        if humanoid then
-            if Flags.AntiSitBring then
-                if OriginalSeated[humanoid] == nil then
-                    OriginalSeated[humanoid] = humanoid:GetStateEnabled(Enum.HumanoidStateType.Seated)
-                end
-                pcall(function() humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, false) end)
-                if humanoid.Sit or humanoid.SeatPart then
-                    humanoid.Sit = false
-                    pcall(function() humanoid:ChangeState(Enum.HumanoidStateType.Running) end)
-                end
-            elseif OriginalSeated[humanoid] ~= nil then
-                pcall(function() humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, OriginalSeated[humanoid]) end)
-                OriginalSeated[humanoid] = nil
-            end
-
-            if Flags.AntiRagdoll then
-                if OriginalFallingDown[humanoid] == nil then
-                    OriginalFallingDown[humanoid] = humanoid:GetStateEnabled(Enum.HumanoidStateType.FallingDown)
-                end
-                pcall(function() humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false) end)
-            elseif OriginalFallingDown[humanoid] ~= nil then
-                pcall(function() humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, OriginalFallingDown[humanoid]) end)
-                OriginalFallingDown[humanoid] = nil
-            end
-        end
-
-        if root and humanoid and humanoid.Health > 0 then
-            local position = root.Position
-            local velocity = root.AssemblyLinearVelocity
-            if Flags.AntiVoid and position.Y < 1 then
-                if humanoid.Sit then humanoid.Sit = false end
-                local safePosition = Vector3.new(position.X, 169, position.Z)
-                root.CFrame = CFrame.new(safePosition, safePosition + root.CFrame.LookVector)
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-            elseif Flags.AntiSkyBarrier and (position.Y >= 190 or (velocity.Y > 0 and position.Y + velocity.Y * 0.35 >= 190)) then
-                root.CFrame = CFrame.new(position.X, 145, position.Z) * root.CFrame.Rotation
-                root.AssemblyLinearVelocity = Vector3.new(velocity.X, math.min(velocity.Y, -12), velocity.Z)
-                root.AssemblyAngularVelocity = Vector3.zero
-            end
-
-            if Flags.AntiKick then
-                if not humanoid.Sit then
-                    SafeCFrame = root.CFrame
-                else
-                    local seat = humanoid.SeatPart
-                    if seat and (seat.AssemblyLinearVelocity.Magnitude > 350 or seat.AssemblyAngularVelocity.Magnitude > 150) then
-                        humanoid.Sit = false
-                        pcall(function() humanoid:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-                        root.AssemblyLinearVelocity = Vector3.zero
-                        root.AssemblyAngularVelocity = Vector3.zero
-                        if SafeCFrame then root.CFrame = SafeCFrame + Vector3.new(0, 3, 0) end
-                    end
-                end
-            else
-                SafeCFrame = nil
-            end
-        end
-
-        if not Flags.AntiSitBring then restoreStateMap(OriginalSeated, Enum.HumanoidStateType.Seated) end
-        if not Flags.AntiRagdoll then restoreStateMap(OriginalFallingDown, Enum.HumanoidStateType.FallingDown) end
-    end
-
-    local function set(name, value)
-        if Flags[name] == nil then return false end
-        value = value == true
-        if Flags[name] == value then return value end
-        Flags[name] = value
-        if name == "AntiElectricFence" then setFenceEnabled(value) end
-        if name == "AntiArrest" and not value then Generation += 1; ArrestBusy = false end
-        if value and not HeartbeatConn then
-            LastCheck = 0
-            HeartbeatConn = RunService.Heartbeat:Connect(step)
-        elseif not hasAnyFlag() then
-            if HeartbeatConn then HeartbeatConn:Disconnect(); HeartbeatConn = nil end
-            restoreStateMap(OriginalSeated, Enum.HumanoidStateType.Seated)
-            restoreStateMap(OriginalFallingDown, Enum.HumanoidStateType.FallingDown)
-            if Flags.AntiElectricFence == false then restoreFence() end
-            SafeCFrame = nil
-        end
-        return value
-    end
-
-    local function unload()
-        for name in pairs(Flags) do set(name, false) end
-        if HeartbeatConn then HeartbeatConn:Disconnect(); HeartbeatConn = nil end
-        restoreStateMap(OriginalSeated, Enum.HumanoidStateType.Seated)
-        restoreStateMap(OriginalFallingDown, Enum.HumanoidStateType.FallingDown)
-        restoreFence()
-        SafeCFrame = nil
-        Generation += 1
-    end
-
-    return { Set = set, Get = function(name) return Flags[name] == true end, Unload = unload }
-end)()
-
 local activeTeleCar = nil
 local controlledCarModels = setmetatable({}, { __mode = "k" })
 
 local function updateAntiFling()
-    local enabled = Settings.AntiFling == true
-    if AntiFling and AntiFling.Set then AntiFling.Set(enabled) end
-    if PlayerAntiFling and PlayerAntiFling.Set then PlayerAntiFling.Set(enabled) end
+    if Settings.AntiFling then
+        if AntiFling and AntiFling.Set then AntiFling.Set(true) end
+    else
+        if AntiFling and AntiFling.Set then AntiFling.Set(false) end
+    end
 end
 
 -- Keep feature-local state in a separate function to leave room for UI locals.
@@ -9850,561 +9193,6 @@ local VehicleExtras = (function()
     }
 end)()
 
--- Local-only vehicle paint, rim tint, underglow, and engine-sound presets.
--- Original instance properties are cached and restored when each effect is disabled.
-local VehicleCosmetics = (function()
-    local Flags = { Appearance = false, Rim = false, Underglow = false, Sound = false }
-    local appearanceStyle, rimColorName, glowColorName, soundPreset = "Cyber Cyan", "Cyan", "Cyan", "Engine Loop 1"
-    local partOriginals = setmetatable({}, { __mode = "k" })
-    local soundOriginals = setmetatable({}, { __mode = "k" })
-    local glows = setmetatable({}, { __mode = "k" })
-    local cachedVehicles, heartbeatConn, glowFolder = {}, nil, nil
-    local scanElapsed = 0
-
-    local appearanceStyles = {
-        ["Cyber Cyan"] = { Color = Color3.fromRGB(45, 210, 255), Material = Enum.Material.Neon },
-        ["Crimson Chrome"] = { Color = Color3.fromRGB(205, 35, 55), Material = Enum.Material.Metal },
-        ["Matte Black"] = { Color = Color3.fromRGB(28, 30, 36), Material = Enum.Material.SmoothPlastic },
-        ["Gold Rush"] = { Color = Color3.fromRGB(235, 175, 55), Material = Enum.Material.Metal },
-        ["Pearl White"] = { Color = Color3.fromRGB(235, 240, 250), Material = Enum.Material.SmoothPlastic },
-    }
-    local palette = {
-        Red = Color3.fromRGB(255, 55, 65), Cyan = Color3.fromRGB(55, 220, 255),
-        Blue = Color3.fromRGB(65, 125, 255), Green = Color3.fromRGB(70, 240, 120),
-        Purple = Color3.fromRGB(175, 90, 255), Gold = Color3.fromRGB(255, 190, 55),
-        White = Color3.fromRGB(245, 250, 255), Pink = Color3.fromRGB(255, 90, 190),
-    }
-    local soundPresets = {
-        ["Engine Loop 1"] = "6593564565",
-        ["Engine Loop 2"] = "6667206753",
-        ["Engine Loop 4"] = "6667206649",
-        ["Engine Loop 5"] = "6667206583",
-        ["Engine Loop 7"] = "6667206432",
-        ["Engine Loop 6"] = "6667206505",
-    }
-    local soundNames = { "Engine Loop 1", "Engine Loop 2", "Engine Loop 4", "Engine Loop 5", "Engine Loop 7", "Engine Loop 6" }
-
-    local function anyEnabled()
-        for _, enabled in pairs(Flags) do if enabled then return true end end
-        return false
-    end
-
-    local function hasVehicleSeat(model)
-        return model and model:IsA("Model") and model:FindFirstChildWhichIsA("VehicleSeat", true) ~= nil
-    end
-
-    local function collectVehicles()
-        local result, seen = {}, {}
-        local function add(model)
-            if model and not seen[model] and hasVehicleSeat(model) and not Players:GetPlayerFromCharacter(model) then
-                seen[model] = true
-                table.insert(result, model)
-            end
-        end
-        local foundFolder = false
-        for _, name in ipairs({ "CarContainer", "Cars", "Vehicles" }) do
-            local folder = Workspace:FindFirstChild(name)
-            if folder then
-                foundFolder = true
-                for _, child in ipairs(folder:GetChildren()) do
-                    add(child)
-                    for _, descendant in ipairs(child:GetDescendants()) do
-                        if descendant:IsA("Model") then add(descendant) end
-                    end
-                end
-            end
-        end
-        if not foundFolder then
-            for _, descendant in ipairs(Workspace:GetDescendants()) do
-                if descendant:IsA("Model") then add(descendant) end
-            end
-        end
-        return result
-    end
-
-    local excludedBodyWords = {
-        "wheel", "tire", "tyre", "rim", "hubcap", "glass", "window", "windshield", "light", "lamp",
-        "seat", "interior", "engine", "exhaust", "grille", "grill", "logo", "badge", "plate", "mirror",
-        "wiper", "handle", "brake", "caliper", "rotor", "axle", "suspension", "steering",
-    }
-    local function normalizedName(value)
-        return tostring(value or ""):lower():gsub("[^%w]", "")
-    end
-    local function isBodyPart(part)
-        if not part:IsA("BasePart") or part:IsA("Seat") or part:IsA("VehicleSeat") or part.Transparency > 0.92 then return false end
-        if part.Material == Enum.Material.Glass or part.Material == Enum.Material.Neon then return false end
-        local node = part
-        while node do
-            local name = normalizedName(node.Name)
-            for _, word in ipairs(excludedBodyWords) do
-                if name:find(word, 1, true) then return false end
-            end
-            if node:IsA("Model") and node.Name == "CarContainer" then break end
-            node = node.Parent
-        end
-        return part.Size.Magnitude >= 0.65
-    end
-    local function isRimPart(part)
-        if not part:IsA("BasePart") or part.Transparency > 0.95 then return false end
-        local name = normalizedName(part.Name)
-        return name:find("rim", 1, true) ~= nil or name:find("hubcap", 1, true) ~= nil
-            or name:find("wheelhub", 1, true) ~= nil or name:find("spoke", 1, true) ~= nil
-    end
-    local function rememberPart(part)
-        if not partOriginals[part] then
-            partOriginals[part] = { Color = part.Color, Material = part.Material, Reflectance = part.Reflectance }
-        end
-        return partOriginals[part]
-    end
-    local function restorePart(part)
-        local original = partOriginals[part]
-        if not original then return end
-        if part and part.Parent then
-            pcall(function()
-                part.Color = original.Color
-                part.Material = original.Material
-                part.Reflectance = original.Reflectance
-            end)
-        end
-    end
-    local function restoreSound(sound)
-        local original = soundOriginals[sound]
-        if not original then return end
-        if sound and sound.Parent then
-            pcall(function() sound.SoundId = original.SoundId; sound.PlaybackSpeed = original.PlaybackSpeed end)
-        end
-        soundOriginals[sound] = nil
-    end
-    local function isEngineSound(sound, model)
-        if not sound:IsA("Sound") or sound.Name == "NF_CustomVehicleDriveAudio" then return false end
-        local name = sound.Name:lower()
-        for _, word in ipairs({ "horn", "siren", "brak", "skid", "crash", "impact", "door", "tire", "tyre", "radio", "music", "alarm", "shift" }) do
-            if name:find(word, 1, true) then return false end
-        end
-        for _, word in ipairs({ "engine", "motor", "drive", "driving", "running", "exhaust", "rev", "idle", "accel", "rpm", "throttle" }) do
-            if name:find(word, 1, true) then return true end
-        end
-        if not sound.Looped then return false end
-        local parent = sound.Parent
-        while parent and parent ~= model do
-            local parentName = parent.Name:lower()
-            if parentName:find("engine", 1, true) or parentName:find("motor", 1, true) then return true end
-            parent = parent.Parent
-        end
-        return sound.Name:lower() == "sound" or sound.Name:lower() == "loop"
-    end
-
-    local function ensureGlowFolder()
-        if not glowFolder or not glowFolder.Parent then
-            glowFolder = Instance.new("Folder")
-            glowFolder.Name = "NF_VehicleCosmetics"
-            glowFolder.Parent = Workspace
-        end
-        return glowFolder
-    end
-    local function updateGlow(model)
-        if not Flags.Underglow or not model.Parent then return end
-        local ok, boxCFrame, boxSize = pcall(function() return model:GetBoundingBox() end)
-        if not ok or not boxSize then return end
-        local entry = glows[model]
-        if not entry or not entry.Part or not entry.Part.Parent then
-            local part = Instance.new("Part")
-            part.Name = "NF_VehicleUnderglow"
-            part.Anchored = true
-            part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
-            part.CastShadow, part.Massless = false, true
-            part.Material = Enum.Material.Neon
-            part.Transparency = 0.52
-            part.Parent = ensureGlowFolder()
-            local light = Instance.new("PointLight")
-            light.Name = "NF_VehicleUnderglowLight"
-            light.Range, light.Brightness = 14, 1.5
-            light.Parent = part
-            entry = { Part = part, Light = light }
-            glows[model] = entry
-        end
-        local color = palette[glowColorName] or palette.Cyan
-        local part = entry.Part
-        part.Color = color
-        part.Size = Vector3.new(math.clamp(boxSize.X * 0.82, 2, 20), 0.08, math.clamp(boxSize.Z * 0.82, 3, 28))
-        part.CFrame = boxCFrame * CFrame.new(0, -boxSize.Y / 2 - 0.16, 0)
-        entry.Light.Color = color
-    end
-    local function clearGlows()
-        for model, entry in pairs(glows) do
-            if entry.Part then pcall(function() entry.Part:Destroy() end) end
-            glows[model] = nil
-        end
-        if glowFolder then pcall(function() glowFolder:Destroy() end); glowFolder = nil end
-    end
-
-    local function applyVehicle(model)
-        if not model or not model.Parent then return end
-        local bodyStyle = appearanceStyles[appearanceStyle] or appearanceStyles["Cyber Cyan"]
-        local rimColor = palette[rimColorName] or palette.Cyan
-        for _, object in ipairs(model:GetDescendants()) do
-            if object:IsA("BasePart") then
-                local paintBody = Flags.Appearance and isBodyPart(object)
-                local paintRim = Flags.Rim and isRimPart(object)
-                if paintBody or paintRim then
-                    rememberPart(object)
-                    pcall(function()
-                        object.Color = paintBody and bodyStyle.Color or rimColor
-                        if paintBody then object.Material = bodyStyle.Material end
-                    end)
-                elseif partOriginals[object] then
-                    restorePart(object)
-                end
-            elseif object:IsA("Sound") then
-                if Flags.Sound and isEngineSound(object, model) then
-                    if not soundOriginals[object] then
-                        soundOriginals[object] = { SoundId = object.SoundId, PlaybackSpeed = object.PlaybackSpeed }
-                    end
-                    local id = soundPresets[soundPreset]
-                    if id then pcall(function() object.SoundId = "rbxassetid://" .. id end) end
-                elseif soundOriginals[object] then
-                    restoreSound(object)
-                end
-            end
-        end
-        if Flags.Underglow then updateGlow(model) end
-    end
-
-    local function restoreAll()
-        for part in pairs(partOriginals) do
-            restorePart(part)
-            partOriginals[part] = nil
-        end
-        for sound in pairs(soundOriginals) do restoreSound(sound) end
-        clearGlows()
-        cachedVehicles = {}
-    end
-    local function scanNow()
-        cachedVehicles = collectVehicles()
-        for _, model in ipairs(cachedVehicles) do applyVehicle(model) end
-    end
-    local function tick(dt)
-        scanElapsed += dt
-        if scanElapsed >= 0.65 then
-            scanElapsed = 0
-            scanNow()
-        end
-        if Flags.Underglow then
-            for _, model in ipairs(cachedVehicles) do updateGlow(model) end
-            for model, entry in pairs(glows) do
-                if not model.Parent or not hasVehicleSeat(model) then
-                    if entry.Part then entry.Part:Destroy() end
-                    glows[model] = nil
-                end
-            end
-        end
-    end
-    local function sync()
-        if anyEnabled() then
-            if not heartbeatConn then heartbeatConn = RunService.Heartbeat:Connect(tick) end
-            scanNow()
-        else
-            if heartbeatConn then heartbeatConn:Disconnect(); heartbeatConn = nil end
-            restoreAll()
-        end
-    end
-    local function setFlag(name, value)
-        if Flags[name] == nil then return false end
-        Flags[name] = value == true
-        sync()
-        return Flags[name]
-    end
-    return {
-        SetAppearance = function(value) return setFlag("Appearance", value) end,
-        SetAppearanceStyle = function(value) if appearanceStyles[value] then appearanceStyle = value; if anyEnabled() then scanNow() end end end,
-        SetRim = function(value) return setFlag("Rim", value) end,
-        SetRimColor = function(value) if palette[value] then rimColorName = value; if anyEnabled() then scanNow() end end end,
-        SetUnderglow = function(value) return setFlag("Underglow", value) end,
-        SetUnderglowColor = function(value) if palette[value] then glowColorName = value; if anyEnabled() then scanNow() end end end,
-        SetSound = function(value) return setFlag("Sound", value) end,
-        SetSoundPreset = function(value) if soundPresets[value] then soundPreset = value; if anyEnabled() then scanNow() end end end,
-        GetSoundPresets = function() return table.clone(soundNames) end,
-        Unload = function()
-            for name in pairs(Flags) do Flags[name] = false end
-            sync()
-        end,
-    }
-end)()
-
--- VehicleFling port: uses script1's spawner/seat loop with executor API guards and cleanup.
-local VehicleFling = (function()
-    local CONFIG = {
-        MAX_CARS = 8, CAR_LIFETIME = 2.5, OSC_PERIOD = 1.6,
-        POS_A = Vector3.new(624.04, 95.30, 2494.65), POS_B = Vector3.new(589.04, 95.30, 2494.25),
-        BUTTON_INDEX_A = 4, BUTTON_INDEX_B = 5,
-    }
-    local Enabled, LoopActive = false, false
-    local TargetName, Notifier = nil, nil
-    local Remote, Buttons, CarContainer = nil, nil, nil
-    local PoolConnection, OscConnection, CharacterConnection
-    local PoolThread, MainThread
-    local carPool, spawnCenter = {}, nil
-    local spawnWindow, lastEnd, savedCFrame, lastControlledPosition = false, nil, nil, nil
-    local spawnGeneration = 0
-    local oscStart = 0
-
-    local function ensureRefs()
-        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-        if not Remote or not Remote.Parent then Remote = remotes and remotes:FindFirstChild("InteractWithItem") end
-        local items = Workspace:FindFirstChild("Prison_ITEMS")
-        if not Buttons or not Buttons.Parent then Buttons = items and items:FindFirstChild("buttons") end
-        if not CarContainer or not CarContainer.Parent then CarContainer = Workspace:FindFirstChild("CarContainer") end
-        return Remote ~= nil and Buttons ~= nil and CarContainer ~= nil
-    end
-    local function getRoot()
-        local character = LocalPlayer.Character
-        return character and character:FindFirstChild("HumanoidRootPart")
-    end
-    local function getCarRoot(model)
-        if not model or not model.Parent then return nil end
-        return model:FindFirstChildWhichIsA("VehicleSeat", true)
-            or model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
-    end
-    local function getSpawner(index)
-        if not Buttons then return nil end
-        local holder = Buttons:GetChildren()[index]
-        local spawner = holder and (holder:FindFirstChild("Car Spawner") or holder:FindFirstChild("Car Spawner", true))
-        return spawner and spawner:IsA("BasePart") and spawner or nil
-    end
-    local function closestSpawner()
-        local root = getRoot()
-        if not root or not Buttons then return nil end
-        local best, bestDistance
-        for _, object in ipairs(Buttons:GetDescendants()) do
-            if object.Name == "Car Spawner" and object:IsA("BasePart") then
-                local distance = (object.Position - root.Position).Magnitude
-                if not bestDistance or distance < bestDistance then best, bestDistance = object, distance end
-            end
-        end
-        return best
-    end
-    local function notify(message)
-        if type(Notifier) == "function" then task.spawn(function() pcall(Notifier, message) end) end
-    end
-    local function trackSpawnedCar(model)
-        if not spawnWindow or not model or not model:IsA("Model") then return end
-        task.delay(0.2, function()
-            if not Enabled or not spawnWindow or not CarContainer or model.Parent ~= CarContainer then return end
-            local root = getCarRoot(model)
-            if not root or not spawnCenter or (root.Position - spawnCenter).Magnitude > 90 then return end
-            for _, entry in ipairs(carPool) do if entry.Model == model then return end end
-            table.insert(carPool, { Model = model, Born = os.clock() })
-        end)
-    end
-    local function fireSpawner(spawner)
-        if not spawner or not Remote then return end
-        spawnGeneration += 1
-        local token = spawnGeneration
-        spawnCenter, spawnWindow = spawner.Position, true
-        task.delay(0.55, function()
-            if token == spawnGeneration then spawnWindow = false end
-        end)
-        task.spawn(function() pcall(function() Remote:InvokeServer(spawner) end) end)
-    end
-    local function maintainPool()
-        local now = os.clock()
-        for i = #carPool, 1, -1 do
-            local entry = carPool[i]
-            if not entry.Model or not entry.Model.Parent then
-                table.remove(carPool, i)
-            elseif now - entry.Born >= CONFIG.CAR_LIFETIME then
-                pcall(function() entry.Model:Destroy() end)
-                table.remove(carPool, i)
-            end
-        end
-        while #carPool > CONFIG.MAX_CARS do
-            local entry = table.remove(carPool, 1)
-            if entry and entry.Model and entry.Model.Parent then pcall(function() entry.Model:Destroy() end) end
-        end
-    end
-    local function startPool()
-        if PoolThread then return end
-        PoolThread = task.spawn(function()
-            local tries = 0
-            while Enabled and not ensureRefs() and tries < 40 do
-                tries += 1
-                task.wait(0.25)
-            end
-            if not Enabled or not ensureRefs() then PoolThread = nil; return end
-            if PoolConnection then PoolConnection:Disconnect() end
-            PoolConnection = CarContainer.ChildAdded:Connect(trackSpawnedCar)
-            while Enabled do maintainPool(); task.wait(0.1) end
-            PoolThread = nil
-        end)
-    end
-    local function stopPool()
-        if PoolConnection then PoolConnection:Disconnect(); PoolConnection = nil end
-        if PoolThread then pcall(task.cancel, PoolThread); PoolThread = nil end
-        spawnGeneration += 1
-        spawnWindow = false
-        for _, entry in ipairs(carPool) do
-            if entry.Model and entry.Model.Parent then pcall(function() entry.Model:Destroy() end) end
-        end
-        table.clear(carPool)
-    end
-    local function ownsSeat(seat)
-        if type(isnetworkowner) == "function" then
-            local ok, owned = pcall(isnetworkowner, seat)
-            if ok then return owned == true end
-        end
-        local ok, owner = pcall(function() return seat:GetNetworkOwner() end)
-        return ok and owner == LocalPlayer
-    end
-    local function applyExploit(seat, targetRoot)
-        if not seat or not seat.Parent or not targetRoot or not targetRoot.Parent then return end
-        pcall(function()
-            seat.AssemblyLinearVelocity = Vector3.new(10000, 10000, 0)
-            seat.CFrame = CFrame.new(targetRoot.Position) * CFrame.new(-2, 0, -12)
-        end)
-        if type(sethiddenproperty) == "function" then
-            pcall(sethiddenproperty, seat, "PhysicsRepRootPart", targetRoot)
-            local env = (type(getgenv) == "function" and getgenv()) or _G
-            local handleType = env and env.InstanceHandle
-            if type(handleType) == "table" and type(handleType.new) == "function" then
-                pcall(function() sethiddenproperty(seat, "PhysicsRepRootRef", handleType.new(targetRoot)) end)
-            end
-        end
-    end
-    local function restoreLocalPosition()
-        local root = getRoot()
-        if root and savedCFrame and lastControlledPosition and (root.Position - lastControlledPosition).Magnitude < 80 then
-            pcall(function() root.CFrame = savedCFrame; root.AssemblyLinearVelocity = Vector3.zero end)
-        end
-        savedCFrame, lastControlledPosition = nil, nil
-    end
-    local function onOscStep()
-        if not Enabled or not LoopActive then return end
-        local root = getRoot()
-        if not root then return end
-        if not savedCFrame then savedCFrame = root.CFrame end
-        local phase = ((os.clock() - oscStart) % CONFIG.OSC_PERIOD) / CONFIG.OSC_PERIOD
-        local tri = phase < 0.5 and phase * 2 or 2 - phase * 2
-        local t = (1 - math.cos(tri * math.pi)) * 0.5
-        local position = CONFIG.POS_A:Lerp(CONFIG.POS_B, t)
-        root.CFrame = CFrame.new(position)
-        root.AssemblyLinearVelocity = Vector3.zero
-        root.AssemblyAngularVelocity = Vector3.zero
-        lastControlledPosition = position
-        local endpoint = tri < 0.05 and "A" or (tri > 0.95 and "B" or nil)
-        if endpoint and endpoint ~= lastEnd then
-            lastEnd = endpoint
-            local spawner = getSpawner(endpoint == "A" and CONFIG.BUTTON_INDEX_A or CONFIG.BUTTON_INDEX_B) or closestSpawner()
-            if spawner then fireSpawner(spawner) end
-        end
-    end
-    local function startOscillation()
-        if OscConnection then return end
-        oscStart, lastEnd = os.clock(), nil
-        OscConnection = RunService.Heartbeat:Connect(onOscStep)
-    end
-    local function stopOscillation()
-        if OscConnection then OscConnection:Disconnect(); OscConnection = nil end
-        lastEnd = nil
-        restoreLocalPosition()
-    end
-    local function mainLoop()
-        while Enabled and LoopActive do
-            local target = TargetName and Players:FindFirstChild(TargetName)
-            if not target then
-                if TargetName then notify("Fling Car target left; select another player.") end
-                TargetName = nil
-                break
-            end
-            local character = target.Character
-            local targetRoot = character and character:FindFirstChild("HumanoidRootPart")
-            local targetHumanoid = character and character:FindFirstChildOfClass("Humanoid")
-            if not targetRoot or (targetHumanoid and targetHumanoid.Health <= 0) then
-                task.wait(0.2)
-            else
-                for _, entry in ipairs(carPool) do
-                    local model = entry.Model
-                    if model and model.Parent then
-                        for _, object in ipairs(model:GetDescendants()) do
-                            if object:IsA("VehicleSeat") and ownsSeat(object) then
-                                pcall(applyExploit, object, targetRoot)
-                            end
-                        end
-                    end
-                end
-                task.wait()
-            end
-        end
-        LoopActive = false
-        stopOscillation()
-    end
-    local function startLoop()
-        if LoopActive or not Enabled or not TargetName or not ensureRefs() then return false end
-        LoopActive = true
-        startOscillation()
-        MainThread = task.spawn(function()
-            local ok, err = pcall(mainLoop)
-            if not ok then warn("[VehicleFling] " .. tostring(err)) end
-            LoopActive = false
-            stopOscillation()
-            MainThread = nil
-        end)
-        return true
-    end
-    local function stopLoop()
-        LoopActive = false
-        stopOscillation()
-        if MainThread then pcall(task.cancel, MainThread); MainThread = nil end
-    end
-    local function setEnabled(value)
-        value = value == true
-        if value == Enabled then return Enabled end
-        Enabled = value
-        if value then
-            if not ensureRefs() then
-                Enabled = false
-                return false
-            end
-            startPool()
-            if TargetName then startLoop() end
-            if not CharacterConnection then
-                CharacterConnection = LocalPlayer.CharacterAdded:Connect(function()
-                    savedCFrame, lastControlledPosition = nil, nil
-                    if Enabled and TargetName then task.delay(0.25, startLoop) end
-                end)
-            end
-        else
-            stopLoop()
-            stopPool()
-            if CharacterConnection then CharacterConnection:Disconnect(); CharacterConnection = nil end
-        end
-        return Enabled
-    end
-    local function setTarget(target)
-        if target == nil then
-            TargetName = nil
-            stopLoop()
-            return nil
-        end
-        local name
-        if typeof(target) == "Instance" and target:IsA("Player") then name = target.Name
-        elseif type(target) == "string" then name = target end
-        if not name or name == LocalPlayer.Name or not Players:FindFirstChild(name) then return nil end
-        if TargetName ~= name then
-            TargetName = name
-            if Enabled then stopLoop(); startLoop() end
-        end
-        return TargetName
-    end
-    return {
-        Set = setEnabled,
-        Get = function() return Enabled end,
-        SetTarget = setTarget,
-        GetTarget = function() return TargetName end,
-        SetNotifier = function(fn) Notifier = fn end,
-        Unload = function() setEnabled(false); setTarget(nil) end,
-    }
-end)()
-
 local function updateNoclip()
     if Noclip and Noclip.Set then Noclip.Set(Settings.Noclip == true) end
 end
@@ -10430,7 +9218,6 @@ Tabs.Settings  = Window:Tab({ Title = "Settings", Icon = "settings" })
 --========================================================--
 
 local Controls = {}
-local flingPlayerAddedConnection, flingPlayerRemovingConnection
 
 Tabs.Dashboard:Section({ Title = "Quick Features" })
 
@@ -10605,178 +9392,6 @@ Controls.CarTornado = Tabs.Vehicles:Toggle({ Title = "Car Tornado", Icon = "cart
 Controls.CarTornadoRadius = Tabs.Vehicles:Slider({ Title = "Tornado Radius", Parent = "Car Tornado", Desc = "Orbit distance around you", Value = { Min = 14, Max = 75, Default = 28 }, Callback = function(Value) Settings.CarTornadoRadius = tonumber(Value) or 28 end })
 
 Controls.CarTornadoSpeed = Tabs.Vehicles:Slider({ Title = "Tornado Speed", Parent = "Car Tornado", Desc = "Orbit rotation speed", Value = { Min = 1, Max = 8, Default = 2.5 }, Callback = function(Value) Settings.CarTornadoSpeed = tonumber(Value) or 2.5 end })
-
-Tabs.Vehicles:Section({ Title = "Vehicle Appearance & Audio" })
-
-Controls.VehicleAppearance = Tabs.Vehicles:Toggle({
-    Title = "Vehicle Paint",
-    Desc = "Applies a local-only body color/material theme to loaded vehicles",
-    Value = Settings.VehicleAppearance == true,
-    Callback = function(State)
-        Settings.VehicleAppearance = State
-        VehicleCosmetics.SetAppearance(State)
-    end,
-})
-
-Controls.VehicleAppearanceStyle = Tabs.Vehicles:Dropdown({
-    Title = "Paint Theme",
-    Parent = "Vehicle Paint",
-    Desc = "Local body paint palette",
-    Values = { "Cyber Cyan", "Crimson Chrome", "Matte Black", "Gold Rush", "Pearl White" },
-    Value = Settings.VehicleAppearanceStyle or "Cyber Cyan",
-    Callback = function(Value)
-        Settings.VehicleAppearanceStyle = Value or "Cyber Cyan"
-        VehicleCosmetics.SetAppearanceStyle(Settings.VehicleAppearanceStyle)
-    end,
-})
-
-Controls.VehicleRimColor = Tabs.Vehicles:Toggle({
-    Title = "Rim Color",
-    Desc = "Tints recognized rim and hub parts locally",
-    Value = Settings.VehicleRimColor == true,
-    Callback = function(State)
-        Settings.VehicleRimColor = State
-        VehicleCosmetics.SetRim(State)
-    end,
-})
-
-Controls.VehicleRimColorName = Tabs.Vehicles:Dropdown({
-    Title = "Rim Tint",
-    Parent = "Rim Color",
-    Values = { "Red", "Cyan", "Blue", "Green", "Purple", "Gold", "White", "Pink" },
-    Value = Settings.VehicleRimColorName or "Cyan",
-    Callback = function(Value)
-        Settings.VehicleRimColorName = Value or "Cyan"
-        VehicleCosmetics.SetRimColor(Settings.VehicleRimColorName)
-    end,
-})
-
-Controls.VehicleUnderglow = Tabs.Vehicles:Toggle({
-    Title = "Underglow",
-    Desc = "Adds a local non-colliding neon ground glow under vehicles",
-    Value = Settings.VehicleUnderglow == true,
-    Callback = function(State)
-        Settings.VehicleUnderglow = State
-        VehicleCosmetics.SetUnderglow(State)
-    end,
-})
-
-Controls.VehicleUnderglowColor = Tabs.Vehicles:Dropdown({
-    Title = "Underglow Color",
-    Parent = "Underglow",
-    Values = { "Red", "Cyan", "Blue", "Green", "Purple", "Gold", "White", "Pink" },
-    Value = Settings.VehicleUnderglowColor or "Cyan",
-    Callback = function(Value)
-        Settings.VehicleUnderglowColor = Value or "Cyan"
-        VehicleCosmetics.SetUnderglowColor(Settings.VehicleUnderglowColor)
-    end,
-})
-
-Controls.VehicleSoundEnabled = Tabs.Vehicles:Toggle({
-    Title = "Custom Engine Sound",
-    Desc = "Replaces recognized engine loops locally while leaving other vehicle audio untouched",
-    Value = Settings.VehicleSoundEnabled == true,
-    Callback = function(State)
-        Settings.VehicleSoundEnabled = State
-        VehicleCosmetics.SetSound(State)
-    end,
-})
-
-Controls.VehicleSoundPreset = Tabs.Vehicles:Dropdown({
-    Title = "Engine Loop",
-    Parent = "Custom Engine Sound",
-    Values = VehicleCosmetics.GetSoundPresets(),
-    Value = Settings.VehicleSoundPreset or "Engine Loop 1",
-    Callback = function(Value)
-        Settings.VehicleSoundPreset = Value or "Engine Loop 1"
-        VehicleCosmetics.SetSoundPreset(Settings.VehicleSoundPreset)
-    end,
-})
-
-Tabs.Vehicles:Section({ Title = "Vehicle Fling" })
-
-local function getFlingTargetValues()
-    local values = { "None" }
-    local players = {}
-    for _, player in ipairs(Players:GetPlayers()) do
-        if player ~= LocalPlayer then table.insert(players, player.Name) end
-    end
-    table.sort(players)
-    for _, name in ipairs(players) do table.insert(values, name) end
-    return values
-end
-
-Controls.FlingCarTarget = Tabs.Vehicles:Dropdown({
-    Title = "Fling Target",
-    Desc = "Choose a player before enabling the vehicle fling loop",
-    Values = getFlingTargetValues(),
-    Value = Settings.FlingCarTarget ~= "" and Settings.FlingCarTarget or "None",
-    Callback = function(Value)
-        local name = type(Value) == "string" and Value ~= "None" and Value or ""
-        if name ~= "" and not Players:FindFirstChild(name) then
-            name = ""
-            if Controls.FlingCarTarget then Controls.FlingCarTarget:Set("None", true) end
-        end
-        Settings.FlingCarTarget = name
-        VehicleFling.SetTarget(name ~= "" and name or nil)
-        if name == "" and Settings.FlingCar then
-            Settings.FlingCar = false
-            VehicleFling.Set(false)
-            if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
-        end
-    end,
-})
-
-Controls.FlingCar = Tabs.Vehicles:Toggle({
-    Title = "Fling Car",
-    Desc = "Spawns temporary cars and directs owned seats toward the selected target",
-    Value = Settings.FlingCar == true,
-    Callback = function(State)
-        if State and (Settings.FlingCarTarget == "" or not Players:FindFirstChild(Settings.FlingCarTarget)) then
-            Settings.FlingCar = false
-            if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
-            UI:Notify({ Title = "Fling Car", Content = "Select an online player first.", Duration = 3, Type = "warn" })
-            return
-        end
-        Settings.FlingCar = State
-        local enabled = VehicleFling.Set(State)
-        if State and not enabled then
-            Settings.FlingCar = false
-            if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
-            UI:Notify({ Title = "Fling Car", Content = "Required vehicle spawner/remotes are unavailable here.", Duration = 3, Type = "warn" })
-        end
-    end,
-})
-
-VehicleFling.SetNotifier(function(message)
-    UI:Notify({ Title = "Fling Car", Content = tostring(message), Duration = 3 })
-    if tostring(message):lower():find("target left", 1, true) then
-        Settings.FlingCarTarget = ""
-        Settings.FlingCar = false
-        if Controls.FlingCarTarget then Controls.FlingCarTarget:Set("None", true) end
-        if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
-        VehicleFling.Set(false)
-    end
-end)
-
-flingPlayerAddedConnection = Players.PlayerAdded:Connect(function()
-    task.defer(function()
-        if Controls.FlingCarTarget then Controls.FlingCarTarget:Refresh(getFlingTargetValues()) end
-    end)
-end)
-flingPlayerRemovingConnection = Players.PlayerRemoving:Connect(function(player)
-    if Settings.FlingCarTarget == player.Name then
-        VehicleFling.SetTarget(nil)
-        Settings.FlingCarTarget, Settings.FlingCar = "", false
-        VehicleFling.Set(false)
-        if Controls.FlingCarTarget then Controls.FlingCarTarget:Set("None", true) end
-        if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
-        UI:Notify({ Title = "Fling Car", Content = "The selected player left; fling was stopped.", Duration = 3 })
-    end
-    task.defer(function()
-        if Controls.FlingCarTarget then Controls.FlingCarTarget:Refresh(getFlingTargetValues()) end
-    end)
-end)
 end
 
 --========================================================--
@@ -10895,73 +9510,6 @@ Controls.SilentAimHitPart = Tabs.Combat:Dropdown({ Title = "Target Part", Parent
 Controls.SilentAimFOV = Tabs.Combat:Slider({ Title = "FOV Radius", Parent = "Silent Aim", Desc = "Radius in pixels around cursor to acquire targets", Value = { Min = 30, Max = 600, Default = Settings.SilentAimFOV or 180 }, Callback = function(Value) Settings.SilentAimFOV = tonumber(Value) or 180 if SilentAim and SilentAim.SetRange then SilentAim.SetRange(500, Settings.SilentAimFOV) end updateSilentAimFOV() end })
 
 Controls.SilentAimHitChance = Tabs.Combat:Slider({ Title = "Hit Chance", Parent = "Silent Aim", Desc = "Percentage of redirected shots", Value = { Min = 1, Max = 100, Default = Settings.SilentAimHitChance or 100 }, Callback = function(Value) Settings.SilentAimHitChance = tonumber(Value) or 100 if SilentAim and SilentAim.SetHitChance then SilentAim.SetHitChance(Settings.SilentAimHitChance) end end })
-
-Tabs.Combat:Section({ Title = "Wallbang & Melee" })
-
-local function setWallbangMode(mode, state)
-    state = state == true
-    if mode == "Wallbang" then
-        Settings.Wallbang = state
-        if state and Settings.WallbangV2 then
-            Settings.WallbangV2 = false
-            if Controls.WallbangV2 then Controls.WallbangV2:Set(false, true) end
-            SilentAim.SetWallbangV2(false)
-        end
-        SilentAim.SetWallbang(state)
-    elseif mode == "WallbangV2" then
-        Settings.WallbangV2 = state
-        if state and Settings.Wallbang then
-            Settings.Wallbang = false
-            if Controls.Wallbang then Controls.Wallbang:Set(false, true) end
-            SilentAim.SetWallbang(false)
-        end
-        SilentAim.SetWallbangV2(state)
-    elseif mode == "VehicleWallbang" then
-        Settings.VehicleWallbang = state
-        SilentAim.SetVehicleWallbang(state)
-    end
-end
-
-Controls.Wallbang = Tabs.Combat:Toggle({
-    Title = "Wallbang",
-    Desc = "Redirects a shot ray through map geometry to the first valid damageable character",
-    Value = Settings.Wallbang == true,
-    Callback = function(State) setWallbangMode("Wallbang", State) end,
-})
-
-Controls.WallbangV2 = Tabs.Combat:Toggle({
-    Title = "Wallbang v2",
-    Desc = "Uses the cursor ray to find valid characters through geometry; mutually exclusive with Wallbang",
-    Value = Settings.WallbangV2 == true,
-    Callback = function(State) setWallbangMode("WallbangV2", State) end,
-})
-
-Controls.RiotShieldWallbang = Tabs.Combat:Toggle({
-    Title = "Riot Shield Wallbang",
-    Desc = "Makes other players' riot shields non-queryable locally and restores them when disabled",
-    Value = Settings.RiotShieldWallbang == true,
-    Callback = function(State)
-        Settings.RiotShieldWallbang = State
-        RiotShieldWallbang.Set(State)
-    end,
-})
-
-Controls.VehicleWallbang = Tabs.Combat:Toggle({
-    Title = "Vehicle Wallbang",
-    Desc = "Ignores the car container in the local gun raycast filter when supported",
-    Value = Settings.VehicleWallbang == true,
-    Callback = function(State) setWallbangMode("VehicleWallbang", State) end,
-})
-
-Controls.MeleeAura = Tabs.Combat:Toggle({
-    Title = "Melee Aura",
-    Desc = "Sends melee attacks to every other living player, matching the reference behavior",
-    Value = Settings.MeleeAura == true,
-    Callback = function(State)
-        Settings.MeleeAura = State
-        MeleeAura.Set(State)
-    end,
-})
 
 Tabs.Combat:Section({ Title = "Aim Assist / Trigger Bot" })
 
@@ -11123,23 +9671,7 @@ Controls.ArrestAura = Tabs.Combat:Toggle({
     end,
 })
 
-Controls.AntiFling = Tabs.Combat:Toggle({ Title = "Anti-Fling", Desc = "Prevents players from flinging you with physics collisions", Value = Settings.AntiFling == true, Callback = function(State) Settings.AntiFling = State updateAntiFling() end })
-
-Tabs.Combat:Section({ Title = "Safety Protections" })
-
-Controls.AntiArrest = Tabs.Combat:Toggle({ Title = "Anti-Arrest", Desc = "Attempts to interrupt the arrest animation and restore your original team", Value = Settings.AntiArrest == true, Callback = function(State) Settings.AntiArrest = State SafetyProtections.Set("AntiArrest", State) end })
-
-Controls.AntiVoid = Tabs.Combat:Toggle({ Title = "Anti-Void", Desc = "Returns your character above the map if it falls below the void threshold", Value = Settings.AntiVoid == true, Callback = function(State) Settings.AntiVoid = State SafetyProtections.Set("AntiVoid", State) end })
-
-Controls.AntiSitBring = Tabs.Combat:Toggle({ Title = "Anti-Sit / Bring", Desc = "Disables the seated state and immediately stands your character up", Value = Settings.AntiSitBring == true, Callback = function(State) Settings.AntiSitBring = State SafetyProtections.Set("AntiSitBring", State) end })
-
-Controls.AntiElectricFence = Tabs.Combat:Toggle({ Title = "Anti-Electric Fence", Desc = "Disables touch/query on Prison_Fences damage parts locally", Value = Settings.AntiElectricFence == true, Callback = function(State) Settings.AntiElectricFence = State SafetyProtections.Set("AntiElectricFence", State) end })
-
-Controls.AntiSkyBarrier = Tabs.Combat:Toggle({ Title = "Anti-Sky Barrier", Desc = "Moves your character below the sky kill barrier while ascending", Value = Settings.AntiSkyBarrier == true, Callback = function(State) Settings.AntiSkyBarrier = State SafetyProtections.Set("AntiSkyBarrier", State) end })
-
-Controls.AntiRagdoll = Tabs.Combat:Toggle({ Title = "Anti-Ragdoll", Desc = "Disables the FallingDown humanoid state and restores it when disabled", Value = Settings.AntiRagdoll == true, Callback = function(State) Settings.AntiRagdoll = State SafetyProtections.Set("AntiRagdoll", State) end })
-
-Controls.AntiKick = Tabs.Combat:Toggle({ Title = "Anti-Kick", Desc = "Detects extreme vehicle-seat velocity and returns you to your last safe position", Value = Settings.AntiKick == true, Callback = function(State) Settings.AntiKick = State SafetyProtections.Set("AntiKick", State) end })
+Controls.AntiFling = Tabs.Combat:Toggle({ Title = "Anti-Fling", Desc = "Prevents players from flinging you with physics collisions", Value = false, Callback = function(State) Settings.AntiFling = State updateAntiFling() end })
 
 Controls.AntiKillTarget = Tabs.Combat:Toggle({ Title = "Anti-KillTarget", Desc = "Enable if someone uses Kill Target against you", Value = false, Callback = function(State) Settings.AntiKillTarget = State updateAntiKillTarget() end })
 
@@ -11286,16 +9818,6 @@ Controls.WeaponTexture = Tabs.Weapons:Dropdown({
     Value = "None",
     Callback = function(Value)
         if WeaponSkin and WeaponSkin.SetTexture then WeaponSkin.SetTexture(Value) end
-    end,
-})
-
-Controls.CustomWeaponAppearance = Tabs.Weapons:Toggle({
-    Title = "Custom Weapon Appearance",
-    Desc = "Replaces supported gun meshes with the built-in local visual model",
-    Value = Settings.CustomWeaponAppearance == true,
-    Callback = function(State)
-        Settings.CustomWeaponAppearance = State
-        if CustomWeapon and CustomWeapon.Set then CustomWeapon.Set(State) end
     end,
 })
 
@@ -11678,33 +10200,16 @@ Controls.KillfeedNotify = Tabs.Settings:Toggle({ Title = "Killfeed Notifications
         },
     }
 
-    -- Merge these new controls into older on-disk presets without overwriting existing choices.
-    local FEATURE_DEFAULTS = {
-        AntiArrest = false, AntiVoid = false, AntiSitBring = false, AntiElectricFence = false,
-        AntiSkyBarrier = false, AntiRagdoll = false, AntiKick = false,
-        Wallbang = false, WallbangV2 = false, RiotShieldWallbang = false, VehicleWallbang = false,
-        MeleeAura = false, CustomWeaponAppearance = false,
-        VehicleAppearance = false, VehicleAppearanceStyle = "Cyber Cyan", VehicleRimColor = false,
-        VehicleRimColorName = "Cyan", VehicleUnderglow = false, VehicleUnderglowColor = "Cyan",
-        VehicleSoundEnabled = false, VehicleSoundPreset = "Engine Loop 1", FlingCar = false, FlingCarTarget = "",
-    }
-    for _, preset in pairs(PRESETS) do
-        for key, value in pairs(FEATURE_DEFAULTS) do
-            if preset[key] == nil then preset[key] = value end
-        end
-    end
-
     local ORDERED_KEYS = {
         "WalkSpeedPlayer", "JumpPowerPlayer", "Gravity",
         "InfJump",
         "Noclip", "Invisible", "UndergroundDepth", "UndergroundSpeed", "Underground",
         "QuickRespawn", "ReturnOnDeath", "AutoCriminal", "AntiAFK",
         "CarFlySpeed", "CarFly", "CarThrowForce", "CarTelekinesis", "CarHighlightMode", "CarHighlight", "CarTornadoRadius", "CarTornadoSpeed", "CarTornado",
-        "VehicleAppearanceStyle", "VehicleAppearance", "VehicleRimColorName", "VehicleRimColor", "VehicleUnderglowColor", "VehicleUnderglow", "VehicleSoundPreset", "VehicleSoundEnabled", "FlingCarTarget", "FlingCar",
         "SilentAimFOVColorName", "SilentAimFOVThickness", "SilentAimFOVFilled", "SilentAimFOVFillTransparency", "SilentAimFOVRainbow", "SilentAimFOVRainbowSpeed", "SilentAimFOVCenterDot", "SilentAimHitPart", "SilentAimFOV", "SilentAimHitChance", "SilentAimWall", "SilentAimTeam", "SilentAimFov", "SilentAim",
-        "TargetKillerWeapon", "TargetAntiAimbot", "Wallbang", "WallbangV2", "RiotShieldWallbang", "VehicleWallbang", "MeleeAura", "CustomWeaponAppearance",
+        "TargetKillerWeapon", "TargetAntiAimbot",
         "SpinSpeed", "SpinMode", "Spinbot",
-        "AntiFling", "AntiArrest", "AntiVoid", "AntiSitBring", "AntiElectricFence", "AntiSkyBarrier", "AntiRagdoll", "AntiKick", "AntiKillFreecamSpeed", "AntiKillFreecam", "AntiKillTarget", "AntiInvis", "TaseBypass", "ArrestAura",
+        "AntiFling", "AntiKillFreecamSpeed", "AntiKillFreecam", "AntiKillTarget", "AntiInvis", "TaseBypass", "ArrestAura",
         "AlwaysSprint", "GunMods", "GunFireRate", "GunNoSpread", "GunFullAuto", "AutoReload", "GunSwitch", "GunSwitchDelay", "GunSwitchCycleAll", "WeaponSkinEnabled", "WeaponSkinMaterial", "WeaponSkinTransparency", "WeaponTextureEnabled", "WeaponTexture", "BulletColorEnabled", "WeaponSoundPack", "HitSoundEnabled", "HitSound", "KillSoundEnabled", "KillSound",
         "AutoGuns", "AutoGun_Remington 870", "AutoGun_MP5", "AutoGun_AK-47",
         "AimAssist", "AimAssistFOV", "AimAssistSmooth", "TriggerBot", "TriggerBotFOV", "TriggerBotRange", "ExpandReach", "ExpandReachSize", "AutoHeal",
@@ -11795,9 +10300,6 @@ Controls.KillfeedNotify = Tabs.Settings:Toggle({ Title = "Killfeed Notifications
 
     local function applyConfigData(data)
         if type(data) ~= "table" then return end
-        local merged = cloneTbl(FEATURE_DEFAULTS)
-        for key, value in pairs(data) do merged[key] = value end
-        data = merged
         for _, key in ipairs(ORDERED_KEYS) do
             local val = data[key]
             local ctrl = Controls[key]
@@ -11979,32 +10481,13 @@ Tabs.Settings:Button({
     Callback = function()
         for _, k in ipairs({
             "ESP", "SilentAim", "SilentAimTeamCheck", "SilentAimWallCheck",
-            "AntiJump", "AntiAFK", "AntiFling", "AntiArrest", "AntiVoid", "AntiSitBring", "AntiElectricFence", "AntiSkyBarrier", "AntiRagdoll", "AntiKick",
+            "AntiJump", "AntiAFK", "AntiFling",
             "AntiKillTarget", "AntiKillFreecam", "CarFly", "CarTelekinesis", "CarHighlight", "CarTornado", "TaseBypass", "AmmoHUD", "ReloadHUD",
-            "Wallbang", "WallbangV2", "RiotShieldWallbang", "VehicleWallbang", "MeleeAura", "VehicleAppearance", "VehicleRimColor", "VehicleUnderglow", "VehicleSoundEnabled", "FlingCar", "CustomWeaponAppearance",
             "InfJump", "AutoSprint", "QuickRespawn", "ReturnOnDeath", "Noclip", "Spinbot",
         }) do
             Settings[k] = false
         end
-        Settings.FlingCarTarget = ""
-        if Controls.FlingCarTarget then Controls.FlingCarTarget:Set("None", true) end
-        for _, key in ipairs({
-            "AntiFling", "AntiArrest", "AntiVoid", "AntiSitBring", "AntiElectricFence", "AntiSkyBarrier", "AntiRagdoll", "AntiKick",
-            "SilentAim", "Wallbang", "WallbangV2", "RiotShieldWallbang", "VehicleWallbang", "MeleeAura", "VehicleAppearance", "VehicleRimColor", "VehicleUnderglow", "VehicleSoundEnabled", "FlingCar", "CustomWeaponAppearance",
-        }) do
-            local control = Controls[key]
-            if control and control.Set then pcall(control.Set, control, false, true) end
-        end
         updateAntiFling()
-        pcall(function() if SafetyProtections and SafetyProtections.Unload then SafetyProtections.Unload() end end)
-        pcall(function() if SilentAim and SilentAim.Unload then SilentAim.Unload() end end)
-        pcall(function() if RiotShieldWallbang and RiotShieldWallbang.Unload then RiotShieldWallbang.Unload() end end)
-        pcall(function() if MeleeAura and MeleeAura.Unload then MeleeAura.Unload() end end)
-        pcall(function() if VehicleCosmetics and VehicleCosmetics.Unload then VehicleCosmetics.Unload() end end)
-        pcall(function() if VehicleFling and VehicleFling.Unload then VehicleFling.Unload() end end)
-        pcall(function() if CustomWeapon and CustomWeapon.Unload then CustomWeapon.Unload() end end)
-        if flingPlayerAddedConnection then flingPlayerAddedConnection:Disconnect(); flingPlayerAddedConnection = nil end
-        if flingPlayerRemovingConnection then flingPlayerRemovingConnection:Disconnect(); flingPlayerRemovingConnection = nil end
         updateAntiKillTarget()
         stopAntiKillFreecam()
         updateCarFly()
