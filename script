@@ -1858,11 +1858,43 @@ local function getGunGiverModel(weaponName)
     return nil
 end
 
+local function findGunGiver(weaponName)
+    -- Parallax (get gun/script1) resolution first, then attribute and name scans.
+    local found = nil
+    pcall(function() found = getGiverByWeaponName(weaponName) end)
+    if found and found:IsA("BasePart") and found.Parent then return found end
+
+    local wl = tostring(weaponName or ""):lower()
+    if wl == "" then return nil end
+
+    for _, v in ipairs(workspace:GetDescendants()) do
+        if v.Name == "TouchGiver" and v:GetAttribute("ToolName") == weaponName then
+            if v:IsA("BasePart") then return v end
+            local inner = v:FindFirstChildWhichIsA("BasePart", true)
+            if inner then return inner end
+        end
+    end
+
+    for _, v in ipairs(workspace:GetDescendants()) do
+        if v:IsA("BasePart") and v.Name == "TouchGiver" then
+            local p1 = v.Parent
+            local p2 = p1 and p1.Parent
+            local n1 = p1 and tostring(p1.Name):lower() or ""
+            local n2 = p2 and tostring(p2.Name):lower() or ""
+            if (n1 ~= "" and n1:find(wl, 1, true)) or (n2 ~= "" and n2:find(wl, 1, true)) then
+                return v
+            end
+        end
+    end
+
+    return nil
+end
+
 local gettingWeapon = false
 
 local function acquireGun(weaponName)
-    -- script3 (Kayen Hub) TouchGiver grab: move the giver under the map, touch it,
-    -- wait for the tool to replicate, then restore everything.
+    -- Parallax grab pattern (get gun script): teleport the character onto the
+    -- giver, fire InteractWithItem + touch interest, wait for the tool.
     if gettingWeapon then return false end
     if type(weaponName) ~= "string" or weaponName == "" then return false end
     local char, hum, root = getCharacter()
@@ -1870,46 +1902,62 @@ local function acquireGun(weaponName)
     if playerHasGun(weaponName) then return true end
     if char:FindFirstChild("ForceField") then return false end
 
-    local giver
-    for _, v in ipairs(workspace:GetDescendants()) do
-        if v.Name == "TouchGiver" and v:GetAttribute("ToolName") == weaponName then
-            giver = v:FindFirstChildWhichIsA("BasePart")
-            break
-        end
-    end
-    if not giver then return false end
+    local giver = findGunGiver(weaponName)
+    if not giver or not giver.Parent then return false end
 
     gettingWeapon = true
     notify("Get Weapons", "Trying to get " .. weaponName .. "...", 3)
 
-    local originalCFrame = giver.CFrame
-    local undergroundCFrame = originalCFrame - Vector3.new(0, 15.5, 0)
+    local savedCF = root.CFrame
+    pcall(function() root.CFrame = giver.CFrame + Vector3.new(0, 3, 0) end)
+    task.wait(0.15)
 
-    giver.CanTouch = true
-    giver.CFrame = undergroundCFrame
-    root.Anchored = true
-    pcall(function() char:PivotTo(undergroundCFrame + Vector3.new(0, 5, 0)) end)
+    -- A) modern PL interaction remote (used by Parallax's spawners/givers)
+    pcall(function()
+        local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+        local interact = remotes and (remotes:FindFirstChild("InteractWithItem") or remotes:FindFirstChild("Interact"))
+        if interact then
+            if interact:IsA("RemoteFunction") then
+                interact:InvokeServer(giver)
+            else
+                interact:FireServer(giver)
+            end
+        end
+    end)
 
-    task.wait(0.25)
+    -- B) touch interest on the giver
     if firetouchinterest then
-        firetouchinterest(giver, root, 0)
-        task.wait(0.3)
-        firetouchinterest(giver, root, 1)
+        pcall(function()
+            firetouchinterest(giver, root, 0)
+            task.wait(0.2)
+            firetouchinterest(giver, root, 1)
+        end)
     end
 
-    if giver and giver.Parent then
-        giver.CFrame = originalCFrame
-    end
+    -- C) legacy ItemHandler pickup
+    pcall(function()
+        local remote = workspace:FindFirstChild("Remote")
+        local itemHandler = remote and (remote:FindFirstChild("ItemHandler") or remote:FindFirstChild("ItemHandler2"))
+        if itemHandler then
+            if itemHandler:IsA("RemoteFunction") then
+                itemHandler:InvokeServer(giver)
+            else
+                itemHandler:FireServer(giver)
+            end
+        end
+    end)
 
     local obtained = false
     local elapsed = 0
-    while elapsed < 5.5 do
+    while elapsed < 3.5 do
         if playerHasGun(weaponName) then obtained = true break end
         task.wait(0.1)
         elapsed = elapsed + 0.1
     end
 
-    if root and root.Parent then root.Anchored = false end
+    if root and root.Parent then
+        pcall(function() root.CFrame = savedCF end)
+    end
     gettingWeapon = false
 
     if obtained then
