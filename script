@@ -507,9 +507,35 @@ local UI = (function()
                 local list = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false, LayoutOrder = 2 }, outer)
                 make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, list)
                 local values, value = {}, config.Value
+                local multi = config.Multi == true
+                local selected = {}
+                if multi then
+                    for _, item in ipairs(type(config.Value) == "table" and config.Value or {}) do selected[item] = true end
+                end
                 local control = {}
-                local function render() choice.Text = tostring(value == nil and "Select" or value) .. "  ▾" end
-                function control:Set(v, silent) value = v; render(); if not silent then callback(config, value) end end
+                local function multiList()
+                    local out = {}
+                    for _, item in ipairs(values) do if selected[item] then table.insert(out, tostring(item)) end end
+                    return out
+                end
+                local function render()
+                    if multi then
+                        value = multiList()
+                        choice.Text = (#value == 0 and "Select" or table.concat(value, ", ")) .. "  ▾"
+                    else
+                        choice.Text = tostring(value == nil and "Select" or value) .. "  ▾"
+                    end
+                end
+                function control:Set(v, silent)
+                    if multi then
+                        selected = {}
+                        for _, item in ipairs(type(v) == "table" and v or {}) do selected[item] = true end
+                    else
+                        value = v
+                    end
+                    render()
+                    if not silent then callback(config, value) end
+                end
                 function control:Get() return value end
                 function control:Refresh(newValues)
                     values = type(newValues) == "table" and newValues or {}
@@ -519,7 +545,16 @@ local UI = (function()
                         option.LayoutOrder, option.Size = index, UDim2.new(1, 0, 0, 28)
                         option.TextSize, option.TextWrapped, option.TextTruncate = 12, true, Enum.TextTruncate.None
                         option.AutomaticSize = Enum.AutomaticSize.Y
-                        option.Activated:Connect(function() list.Visible = false; control:Set(item) end)
+                        option.Activated:Connect(function()
+                            if multi then
+                                selected[item] = not selected[item] or nil
+                                render()
+                                callback(config, value)
+                            else
+                                list.Visible = false
+                                control:Set(item)
+                            end
+                        end)
                     end
                 end
                 choice.Activated:Connect(function() list.Visible = not list.Visible end)
@@ -614,6 +649,8 @@ local Settings = {
     CrosshairStyle = "Cross",
     CrosshairGap = 5,
     Hitmarker = false,
+    HitmarkerColor = "White",
+    KillHitmarkerColor = "Red",
     KillEffect = false,
     KillEffectStyle = "Shatter",
     DeathEffect = false,
@@ -1784,56 +1821,66 @@ local function getGunGiverModel(weaponName)
     return nil
 end
 
+local gettingWeapon = false
+
 local function acquireGun(weaponName)
-    -- Script1-style acquisition: try ItemHandler remote + firetouchinterest (no player teleport)
+    -- script3 (Kayen Hub) TouchGiver grab: move the giver under the map, touch it,
+    -- wait for the tool to replicate, then restore everything.
+    if gettingWeapon then return false end
+    if type(weaponName) ~= "string" or weaponName == "" then return false end
     local char, hum, root = getCharacter()
     if not char or not root or not hum then return false end
     if playerHasGun(weaponName) then return true end
+    if char:FindFirstChild("ForceField") then return false end
 
-    local giverModel = nil
-    local giverPart = nil
-    pcall(function() giverModel = getGunGiverModel(weaponName) end)
-    pcall(function() giverPart = getGiverByWeaponName(weaponName) end)
-
-    local itemPickup = nil
-    if giverModel then
-        itemPickup = giverModel:FindFirstChild("ITEMPICKUP") or giverModel:FindFirstChild("ItemPickup")
-        if not itemPickup then
-            local tg = giverModel:FindFirstChild("TouchGiver")
-            if tg and tg:IsA("BasePart") then itemPickup = tg end
+    local giver
+    for _, v in ipairs(workspace:GetDescendants()) do
+        if v.Name == "TouchGiver" and v:GetAttribute("ToolName") == weaponName then
+            giver = v:FindFirstChildWhichIsA("BasePart")
+            break
         end
     end
-    if not itemPickup then itemPickup = giverPart end
+    if not giver then return false end
 
-    -- 1) ItemHandler remote (Prison Life classic)
-    pcall(function()
-        local remote = workspace:FindFirstChild("Remote")
-        local itemHandler = remote and (remote:FindFirstChild("ItemHandler") or remote:FindFirstChild("ItemHandler2"))
-        if itemHandler and itemPickup then
-            if itemHandler:IsA("RemoteFunction") then
-                itemHandler:InvokeServer(itemPickup)
-            elseif itemHandler:IsA("RemoteEvent") then
-                itemHandler:FireServer(itemPickup)
-            else
-                -- best-effort
-                pcall(function() itemHandler:InvokeServer(itemPickup) end)
-                pcall(function() itemHandler:FireServer(itemPickup) end)
-            end
-        end
-    end)
+    gettingWeapon = true
+    notify("Get Weapons", "Trying to get " .. weaponName .. "...", 3)
 
-    if playerHasGun(weaponName) then return true end
+    local originalCFrame = giver.CFrame
+    local undergroundCFrame = originalCFrame - Vector3.new(0, 15.5, 0)
 
-    -- 2) firetouchinterest
-    pcall(function()
-        if typeof(firetouchinterest) == "function" and root and itemPickup and itemPickup:IsA("BasePart") then
-            firetouchinterest(root, itemPickup, 0)
-            firetouchinterest(root, itemPickup, 1)
-        end
-    end)
+    giver.CanTouch = true
+    giver.CFrame = undergroundCFrame
+    root.Anchored = true
+    pcall(function() char:PivotTo(undergroundCFrame + Vector3.new(0, 5, 0)) end)
 
-    task.wait(0.06)
-    return playerHasGun(weaponName)
+    task.wait(0.25)
+    if firetouchinterest then
+        firetouchinterest(giver, root, 0)
+        task.wait(0.3)
+        firetouchinterest(giver, root, 1)
+    end
+
+    if giver and giver.Parent then
+        giver.CFrame = originalCFrame
+    end
+
+    local obtained = false
+    local elapsed = 0
+    while elapsed < 5.5 do
+        if playerHasGun(weaponName) then obtained = true break end
+        task.wait(0.1)
+        elapsed = elapsed + 0.1
+    end
+
+    if root and root.Parent then root.Anchored = false end
+    gettingWeapon = false
+
+    if obtained then
+        notify("Get Weapons", "Successfully got " .. weaponName .. "!", 3)
+    else
+        notify("Get Weapons", "Failed to get " .. weaponName .. ".", 3)
+    end
+    return obtained
 end
 
 -- Backward-compatible alias (legacy calls)
@@ -1863,6 +1910,7 @@ local AutoGuns = (function()
                 if hasSelection() then
                     local char, hum, root = getCharacter()
                     if char and hum and root and hum.Health > 0 then
+                        local savedCF = root.CFrame
                         for gunName, wanted in pairs(Selected) do
                             if not Enabled then break end
                             if wanted and not playerHasGun(gunName) then
@@ -1870,6 +1918,8 @@ local AutoGuns = (function()
                                 task.wait(0.15)
                             end
                         end
+                        local char2, _, root2 = getCharacter()
+                        if char2 and root2 and savedCF then pcall(function() char2:PivotTo(savedCF) end) end
                     end
                 end
                 task.wait(0.35)
@@ -2341,7 +2391,7 @@ local FEInvisible = (function()
             end
         end
         if not state.Highlight then
-            local h = mk("Highlight", { Name = "FEInvisibleGhostOutline", FillTransparency = 1, OutlineColor = Color3.new(1, 1, 1), OutlineTransparency = 1, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop, Adornee = char }, char)
+            local h = mk("Highlight", { Name = "FEInvisibleGhostOutline", FillTransparency = 1, OutlineColor = Color3.fromRGB(255, 0, 0), OutlineTransparency = 1, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop, Adornee = char }, char)
             tweenProp(h, { OutlineTransparency = 0.1 })
             state.Highlight = h
         end
@@ -2686,6 +2736,65 @@ InfJumpState.HeartbeatConn = RunService.Heartbeat:Connect(function()
     pcall(function() isDown = UserInputService:IsKeyDown(Enum.KeyCode.Space) end)
     if InfJumpState.SpaceHeld or isDown then applyInfJumpImpulse() end
 end)
+
+--========================================================--
+-- CHAMS ESP (soft, engine-rendered highlights; no per-frame Lua cost)
+--========================================================--
+local ChamsESP = (function()
+    local Enabled = false
+    local highlights = {}
+    local hooked = {}
+    local FILL = Color3.fromRGB(120, 80, 255)
+    local OUTLINE = Color3.fromRGB(185, 150, 255)
+    local function clear(player)
+        local hl = highlights[player]
+        highlights[player] = nil
+        if hl then pcall(function() hl:Destroy() end) end
+    end
+    local function apply(player)
+        if not Enabled or player == LocalPlayer then return end
+        local char = player.Character
+        if not char or not char.Parent then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not hum or hum.Health <= 0 then clear(player); return end
+        local hl = highlights[player]
+        if not hl or not hl.Parent then
+            hl = Instance.new("Highlight")
+            hl.Name = "VALKYRIE_Chams"
+            hl.FillColor = FILL
+            hl.OutlineColor = OUTLINE
+            hl.FillTransparency = 0.75
+            hl.OutlineTransparency = 0.35
+            hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            highlights[player] = hl
+        end
+        hl.Adornee = char
+        hl.Parent = char
+    end
+    local function hook(player)
+        if player == LocalPlayer or hooked[player] then return end
+        hooked[player] = true
+        player.CharacterAdded:Connect(function() task.delay(0.1, function() apply(player) end) end)
+        player.CharacterRemoving:Connect(function() clear(player) end)
+    end
+    pcall(function()
+        for _, p in ipairs(Players:GetPlayers()) do hook(p); apply(p) end
+        Players.PlayerAdded:Connect(function(p) hook(p) end)
+        Players.PlayerRemoving:Connect(function(p) hooked[p] = nil; clear(p) end)
+    end)
+    return {
+        Set = function(state)
+            Enabled = state == true
+            if Enabled then
+                pcall(function() for _, p in ipairs(Players:GetPlayers()) do apply(p) end end)
+            else
+                for p in pairs(highlights) do clear(p) end
+            end
+            return Enabled
+        end,
+        Get = function() return Enabled end,
+    }
+end)()
 
 --========================================================--
 -- RETURN ON DEATH
@@ -4684,6 +4793,7 @@ local SilentAim = (function()
 		end
 		local pl = {}
 		local lastTargetPlayer, lastTargetPart
+		local nextTargetScan = 0
 		local old, hookedBullet
 		local rand = Random.new()
 		local SETTINGS = {Range = 150, HitChance = 85, HeadshotChance = 65, TeamCheck = true,
@@ -5111,7 +5221,17 @@ local SilentAim = (function()
 		            table.clear(OriginScanner.Cache)
 		            updateEntities()
 		            local now = os.clock()
-		            if wallbangV2Enabled and v2Update then v2Update() end
+		                        if silentAimEnabled and now >= nextTargetScan then
+		                            nextTargetScan = now + 0.12
+		                            local camera = workspace.CurrentCamera
+		                            if camera and entitylib.isAlive then
+		                                local savedChance = SETTINGS.HitChance
+		                                SETTINGS.HitChance = 100
+		                                local found = getTarget(camera.CFrame.Position, SETTINGS.LimitFallback, false)
+		                                SETTINGS.HitChance = savedChance
+		                                if not found then lastTargetPlayer, lastTargetPart = nil, nil end
+		                            end
+		                        end		            if wallbangV2Enabled and v2Update then v2Update() end
 		            if entitylib.isAlive and wallbangEnabled then
 		                while localPositions[1] and now - localPositions[1][2] > 0.1 do table.remove(localPositions, 1) end
 		                local pos = entitylib.character.RootPart.Position
@@ -6495,7 +6615,18 @@ local VisualExtras = (function()
             end
         end
     end
-    local lastHitAt, lastFireAt = 0, 0
+    local lastHitAt, lastFireAt, lastKillAt = 0, 0, 0
+    local HIT_COLOR_NAMES = {
+        White = Color3.new(1, 1, 1),
+        Red = Color3.fromRGB(255, 60, 60),
+        Green = Color3.fromRGB(80, 255, 120),
+        Blue = Color3.fromRGB(80, 160, 255),
+        Purple = Color3.fromRGB(190, 110, 255),
+        Yellow = Color3.fromRGB(255, 220, 80),
+        Cyan = Color3.fromRGB(80, 235, 255),
+        Orange = Color3.fromRGB(255, 150, 60),
+        Pink = Color3.fromRGB(255, 130, 200),
+    }
     local prevHP = setmetatable({}, { __mode = "k" })
     trackConn(UserInputService.InputBegan:Connect(function(input, gpe)
         if not gpe and input.UserInputType == Enum.UserInputType.MouseButton1 then lastFireAt = os.clock() end
@@ -6739,7 +6870,8 @@ local VisualExtras = (function()
     end
     local function updateCrosshairAndHitEffects(now)
         updateMouseCursor()
-        local mousePos = getCrosshairPos()
+        local _cam = workspace.CurrentCamera
+        local mousePos = _cam and Vector2.new(_cam.ViewportSize.X * 0.5, _cam.ViewportSize.Y * 0.5) or getCrosshairPos()
         crosshairRoot.Visible = Settings.CustomCrosshair == true
         if crosshairRoot.Visible then
             local style = Settings.CrosshairStyle or "Cross"
@@ -6772,11 +6904,15 @@ local VisualExtras = (function()
                                 lastHitAt = now
                                 lastDamagedAt[hum] = now
                             end
-                            if Settings.KillEffect and old > 0 and hum.Health <= 0 then
+                            if old > 0 and hum.Health <= 0 then
                                 local damagedByUs = (lastDamagedAt[hum] and (now - lastDamagedAt[hum]) < 3.0) or p == tkTarget or firing
                                 if damagedByUs then
-                                    local ref = p.Character:FindFirstChild("HumanoidRootPart") or p.Character:FindFirstChild("Head")
-                                    if ref then spawnKillEffect(ref.Position, p.Character) end
+                                    lastKillAt = now
+                                    lastHitAt = now
+                                    if Settings.KillEffect then
+                                        local ref = p.Character:FindFirstChild("HumanoidRootPart") or p.Character:FindFirstChild("Head")
+                                        if ref then spawnKillEffect(ref.Position, p.Character) end
+                                    end
                                 end
                             end
                         end
@@ -6790,7 +6926,9 @@ local VisualExtras = (function()
             hitmarkerRoot.Visible = elapsed < 0.18
             if hitmarkerRoot.Visible then
                 hitmarkerRoot.Position = UDim2.fromOffset(mousePos.X, mousePos.Y)
-                for _, t in ipairs(hitTicks) do t.BackgroundTransparency = elapsed / 0.18 end
+                local killFlash = (now - lastKillAt) < 0.18
+                local col = HIT_COLOR_NAMES[killFlash and Settings.KillHitmarkerColor or Settings.HitmarkerColor] or Color3.new(1, 1, 1)
+                for _, t in ipairs(hitTicks) do t.BackgroundColor3 = col; t.BackgroundTransparency = elapsed / 0.18 end
             end
         else
             hitmarkerRoot.Visible = false
@@ -11433,10 +11571,14 @@ local function EDPLXHQ_fake_script() -- WallEsp.client
 				-- Share the original renderer; display names are literal Roblox nicknames.
 				local username = escapeName(other.Name)
 				local nickname = escapeName(other.DisplayName)
-				local nameText = usernameEnabled and username or nickname
-				local secondLine = usernameEnabled and nicknameEnabled and nickname ~= username
+				local nameText
+				if usernameEnabled and nicknameEnabled and nickname ~= username then
+					nameText = nickname .. " (" .. username .. ")"
+				else
+					nameText = usernameEnabled and username or nickname
+				end
+				local secondLine = false
 				if symbol then nameText = nameText .. ' <font color="#FFFFFF">' .. symbol .. '</font>' end
-				if secondLine then nameText = nameText .. "\n" .. nickname end
 				if entry.username.Text ~= nameText then entry.username.Text = nameText end
 				entry.username.TextColor3 = other.TeamColor.Color
 				local nameSize = math.clamp(math.floor(10 + (y2 - y1) * 0.025 + 0.5), 10, 14)
@@ -14325,7 +14467,7 @@ ydConnect(RunService.PreRender, updateC4Esp)
                                     label.TextColor3 = Color3.fromRGB(0, 235, 255)
                                     label.TextStrokeColor3 = Color3.new(0, 0, 0)
                                     label.TextStrokeTransparency = 0.15
-                                    label.Text = "FORCEFIELD"
+                                    label.Text = "[🛡]"
                                     label.Parent = tag
                                     tag.Parent = holder
                                     tags[plr] = tag
@@ -19317,7 +19459,6 @@ Controls.AntiElectricFence = Tabs.Player:Toggle({ Title = "Anti-Electric Fence",
 
 Controls.AntiSkyBarrier = Tabs.Player:Toggle({ Title = "Anti-Sky Barrier", Desc = "Moves your character below the sky kill barrier while ascending", Value = Settings.AntiSkyBarrier == true, Callback = function(State) Settings.AntiSkyBarrier = State SafetyProtections.Set("AntiSkyBarrier", State) end })
 
-Controls.AntiRagdoll = Tabs.Player:Toggle({ Title = "Anti-Ragdoll", Desc = "Disables the FallingDown humanoid state and restores it when disabled", Value = Settings.AntiRagdoll == true, Callback = function(State) Settings.AntiRagdoll = State SafetyProtections.Set("AntiRagdoll", State) end })
 
 Controls.AntiKick = Tabs.Player:Toggle({ Title = "Anti-Kick", Desc = "Detects extreme vehicle-seat velocity and returns you to your last safe position", Value = Settings.AntiKick == true, Callback = function(State) Settings.AntiKick = State SafetyProtections.Set("AntiKick", State) end })
 
@@ -19339,13 +19480,13 @@ Controls.YDRemoveDoors = Tabs.Player:Toggle({ Title = "Remove Doors", Desc = "Un
 -- VALKYRIE ESP family below, not Sonuc's.
 Tabs.Visuals:Section({ Title = "ESP" })
 Controls.YDEspXray = Tabs.Visuals:Toggle({ Title = "X-Ray Vision", Desc = "See characters through walls", Value = false, Callback = function() PortFire("xray") end })
-Controls.YDEspName = Tabs.Visuals:Toggle({ Title = "Username ESP", Desc = "Shows player usernames through walls", Value = false, Callback = function() PortFire("name_esp") end })
-Controls.YDEspNickname = Tabs.Visuals:Toggle({ Title = "Nickname ESP", Desc = "Shows display names through walls", Value = false, Callback = function() PortFire("nickname_esp") end })
+Controls.YDEspName = Tabs.Visuals:Toggle({ Title = "Name ESP", Desc = "Shows nickname (username) through walls", Value = false, Callback = function() PortFire("name_esp") PortFire("nickname_esp") end })
 Controls.YDEspPriority = Tabs.Visuals:Toggle({ Title = "Priority ESP", Desc = "Inline priority marker on tracked players", Value = false, Callback = function() PortFire("priority_esp") end })
 Controls.YDEspC4 = Tabs.Visuals:Toggle({ Title = "C4 ESP", Desc = "Marks planted C4 with distance", Value = false, Callback = function() PortFire("c4_esp") end })
 Controls.YDEspWeapon = Tabs.Visuals:Toggle({ Title = "Weapon ESP", Desc = "Shows equipped weapon per player", Value = false, Callback = function() PortFire("weapon_esp") end })
 Controls.YDEspTracer = Tabs.Visuals:Toggle({ Title = "Tracer ESP", Desc = "Snapline to players", Value = false, Callback = function() PortFire("tracer_esp") end })
 Controls.YDEspForcefield = Tabs.Visuals:Toggle({ Title = "Forcefield ESP", Desc = "Highlights players under forcefields", Value = false, Callback = function() PortFire("forcefield_esp") end })
+Controls.YDChams = Tabs.Visuals:Toggle({ Title = "Chams ESP", Desc = "Soft highlight through walls (engine-rendered, light on FPS)", Value = false, Callback = function(State) ChamsESP.Set(State) end })
 
 do
 
@@ -19458,61 +19599,53 @@ Controls.GunSwitchCycleAll = Tabs.Weapons:Toggle({
 
 
 
-Controls.CustomWeaponAppearance = Tabs.Weapons:Toggle({
-    Title = "Custom Weapon Appearance",
-    Desc = "Replaces supported gun meshes with the built-in local visual model",
-    Value = Settings.CustomWeaponAppearance == true,
-    Callback = function(State)
-        Settings.CustomWeaponAppearance = State
-        if CustomWeapon and CustomWeapon.Set then CustomWeapon.Set(State) end
-    end,
-})
 
 
 Tabs.Weapons:Section({ Title = "Guns" })
 
-Controls.AutoGuns = Tabs.Weapons:Toggle({
+local _gunNames = { "M9", "Revolver", "MP5", "AK-47", "M4A1", "FAL", "Remington 870", "M700" }
+
+Controls.GetGuns = Tabs.Weapons:Dropdown({
+    Title = "Get Guns",
+    Desc = "Pick one or more to automatically get them",
+    Multi = true,
+    Values = _gunNames,
+    Value = {},
+    Callback = function(List)
+        task.spawn(function()
+            local char, hum, root = getCharacter()
+            local savedCF = root and root.CFrame
+            for _, gunName in ipairs(List or {}) do
+                if not playerHasGun(gunName) then
+                    pcall(function() acquireGun(gunName) end)
+                    task.wait(0.15)
+                end
+            end
+            local char2, _, root2 = getCharacter()
+            if char2 and root2 and savedCF then pcall(function() char2:PivotTo(savedCF) end) end
+        end)
+    end,
+})
+
+Controls.AutoGunsList = Tabs.Weapons:Dropdown({
     Title = "Auto Guns",
-    Desc = "Automatically gets selected guns (uses ItemHandler/touch, no teleport)",
+    Desc = "Weapons given after every respawn",
+    Multi = true,
+    Values = _gunNames,
+    Value = {},
+    Callback = function(List)
+        if AutoGuns and AutoGuns.SetGuns then AutoGuns.SetGuns(List) end
+    end,
+})
+
+Controls.AutoGuns = Tabs.Weapons:Toggle({
+    Title = "Enable Auto Guns",
+    Desc = "Give the selected weapons after respawn",
     Value = false,
     Callback = function(State)
         if AutoGuns and AutoGuns.SetEnabled then AutoGuns.SetEnabled(State) end
     end,
 })
-
-local _autoGunList = {
-    { "Remington 870", "Remington 870" },
-    { "MP5", "MP5" },
-    { "AK-47", "AK-47" },
-}
-
-for _, g in ipairs(_autoGunList) do
-    local label, gunName = g[1], g[2]
-    Controls["AutoGun_" .. gunName] = Tabs.Weapons:Toggle({
-        Title = "Auto " .. label,
-        Desc = "Automatically keep " .. label .. " in your inventory",
-        Value = false,
-        Callback = function(State)
-            if AutoGuns and AutoGuns.SetGun then AutoGuns.SetGun(gunName, State) end
-        end,
-    })
-
-    Controls["GetGun_" .. gunName] = Tabs.Weapons:Button({
-        Title = "Get " .. label,
-        Desc = "Manually get " .. label .. " once",
-        Callback = function()
-            task.spawn(function()
-                local ok = false
-                pcall(function() ok = acquireGun(gunName) end)
-                if ok or playerHasGun(gunName) then
-                    UI:Notify({ Title = "Guns", Content = "Got " .. label .. ".", Duration = 2, Type = "success" })
-                else
-                    UI:Notify({ Title = "Guns", Content = "Could not get " .. label .. " (try again near spawn/giver).", Duration = 3, Type = "warn" })
-                end
-            end)
-        end,
-    })
-end
 end
 
 
@@ -19559,6 +19692,9 @@ Controls.CrosshairStyle = Tabs.Effects:Dropdown({ Title = "Crosshair Style", Par
 Controls.CrosshairGap = Tabs.Effects:Slider({ Title = "Crosshair Gap", Parent = "Custom Crosshair", Desc = "Center gap size in pixels", Value = { Min = 1, Max = 16, Default = 5 }, Callback = function(Value) Settings.CrosshairGap = tonumber(Value) or 5 end })
 
 Controls.Hitmarker = Tabs.Effects:Toggle({ Title = "Hitmarker", Icon = "hitmarker", Desc = "Flashes X marker on crosshair when damaging enemies", Value = false, Callback = function(State) Settings.Hitmarker = State end })
+local _hitColors = { "White", "Red", "Green", "Blue", "Purple", "Yellow", "Cyan", "Orange", "Pink" }
+Controls.HitmarkerColor = Tabs.Effects:Dropdown({ Title = "Hitmarker Color", Parent = "Hitmarker", Desc = "Flash color for normal hit markers", Values = _hitColors, Value = "White", Callback = function(Value) Settings.HitmarkerColor = Value end })
+Controls.KillHitmarkerColor = Tabs.Effects:Dropdown({ Title = "Kill Hitmarker Color", Parent = "Hitmarker", Desc = "Flash color when the hit kills the target", Values = _hitColors, Value = "Red", Callback = function(Value) Settings.KillHitmarkerColor = Value end })
 
 
 
@@ -19922,8 +20058,6 @@ Controls.ArrestAura = Tabs.Combat:Toggle({
 
 
 Tabs.Combat:Section({ Title = "Kill & Arrest" })
-Controls.YDKillAura = Tabs.Combat:Toggle({ Title = "Kill Aura", Desc = "meleeEvent burst on up to 4 nearby enemies", Value = false, Callback = function() PortFire("kill_aura") end })
-Controls.YDArrestAll = Tabs.Combat:Toggle({ Title = "Arrest All Criminals", Desc = "Teleports to nearest criminal and arrests up to 3 per pass", Value = false, Callback = function() PortFire("arrest_criminals") end })
 
 --========================================================--
 -- 6. TARGET (KILL PLAYER, FORCE KICK, BOTS)
