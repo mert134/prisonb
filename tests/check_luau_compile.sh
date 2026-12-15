@@ -19,5 +19,5 @@ for tab in Player Visuals Weapons Effects Combat Target Locations Vehicles Confi
     grep -q "Title = \"$tab\"" script || { echo "script: missing tab $tab" >&2; exit 1; }
 done
 grep -q "PORT SHIM LAYER" script || { echo "script: missing port shim layer" >&2; exit 1; }
-grep -q "Nightfall UI (from \`Sonuc\`" script || { echo "script: missing provenance header" >&2; exit 1; }
+grep -q "VALKYRIE UI (from \`Sonuc\`" script || { echo "script: missing provenance header" >&2; exit 1; }
 echo "script: 9-tab layout + provenance markers OK"
