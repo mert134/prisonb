@@ -863,8 +863,6 @@ Teams = Teams
 LocalPlayer = LocalPlayer
 _G.Settings = Settings
 
-local UndergroundConnection = nil
-local UndergroundSavedCFrame = nil
 local ESPObjects = {}
 local ESP_MAX_DIST = 5000
 
@@ -1978,46 +1976,6 @@ local AutoCriminal = (function()
     }
 end)()
 
---========================================================--
--- UNDERGROUND
---========================================================--
-
-local function stopUnderground()
-    if UndergroundConnection then
-        UndergroundConnection:Disconnect()
-        UndergroundConnection = nil
-    end
-    local _, hum, root = getCharacter()
-    if root then
-        local p = root.Position
-        root.CFrame = CFrame.new(p.X, p.Y + Settings.UndergroundDepth + 4, p.Z) * (root.CFrame - p)
-        resetVel(root)
-    end
-    if hum then hum.WalkSpeed = Settings.DefaultSpeed end
-    UndergroundSavedCFrame = nil
-end
-
-local function startUnderground()
-    if UndergroundConnection then UndergroundConnection:Disconnect(); UndergroundConnection = nil end
-    UndergroundSavedCFrame = nil
-    local _, hum, root = getCharacter()
-    if not root or not hum then return end
-    UndergroundSavedCFrame = root.CFrame
-    UndergroundConnection = RunService.RenderStepped:Connect(function()
-        if not Settings.Underground or not UndergroundSavedCFrame then return end
-        local _, h2, r2 = getCharacter()
-        if not r2 or not h2 then return end
-        local cur = r2.CFrame
-        r2.CFrame = CFrame.new(cur.Position.X, UndergroundSavedCFrame.Position.Y - Settings.UndergroundDepth, cur.Position.Z) * (cur - cur.Position)
-        r2.AssemblyLinearVelocity = Vector3.new(r2.AssemblyLinearVelocity.X, 0, r2.AssemblyLinearVelocity.Z)
-        r2.AssemblyAngularVelocity = Vector3.zero
-    end)
-end
-
-local function setUnderground(state)
-    Settings.Underground = state
-    if state then startUnderground() else stopUnderground() end
-end
 LocalPlayer.CharacterAdded:Connect(function(char)
     local hum = char:WaitForChild("Humanoid", 10)
     local root = char:WaitForChild("HumanoidRootPart", 10)
@@ -2025,9 +1983,6 @@ LocalPlayer.CharacterAdded:Connect(function(char)
     task.wait(0.5)
     hum.WalkSpeed = Settings.DefaultSpeed
     workspace.Gravity = Settings.Gravity
-    if UndergroundConnection then UndergroundConnection:Disconnect(); UndergroundConnection = nil end
-    UndergroundSavedCFrame = nil
-    if Settings.Underground then startUnderground() end
 end)
 
 --========================================================--
@@ -20325,72 +20280,60 @@ Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Desc = "Park
         default = {
             WalkSpeedPlayer = 16, JumpPowerPlayer = 50, Gravity = 196.2,
             InfJump = false,
-            Noclip = false, Invisible = false, Underground = false, UndergroundDepth = 8, UndergroundSpeed = 20,
-            QuickRespawn = false, ReturnOnDeath = false, AutoCriminal = false, AntiAFK = false,
+            Noclip = false, Invisible = false, QuickRespawn = false, ReturnOnDeath = false, AutoCriminal = false, AntiAFK = false,
             CarFly = false, CarFlySpeed = 120, CarTelekinesis = false, CarThrowForce = 220,
             CarHighlight = false, CarHighlightMode = "RGB Rainbow", CarTornado = false, CarTornadoRadius = 28, CarTornadoSpeed = 2.5,
             SilentAim = false, SilentAimFov = false, SilentAimFOVColorName = "Red",
             SilentAimWall = false, SilentAimTeam = false, SilentAimHitPart = "Head", SilentAimFOV = 180, SilentAimHitChance = 100,
             TargetKillerWeapon = "AK-47", TargetAntiAimbot = false,
             Spinbot = false, SpinSpeed = 30, SpinMode = "Spin",
-            AntiFling = false, AntiKillTarget = false, AntiKillFreecam = false, AntiKillFreecamSpeed = 60, AntiInvis = false, TaseBypass = false,
+            AntiFling = false, AntiInvis = false, TaseBypass = false,
                         ArrestAura = false,
             AlwaysSprint = false, GunMods = false, GunFireRate = 15, GunNoSpread = false, GunFullAuto = false,
             AimAssist = false, AimAssistFOV = 22, AimAssistSmooth = 14, TriggerBot = false, TriggerBotFOV = 250, TriggerBotRange = 0, ExpandReach = false, ExpandReachSize = 15, AutoHeal = false,
             EspVisual = false, TeamColors = false, Highlight = false, HighlightTransparency = 0.5,
-            AmmoHUD = false, ReloadHUD = false, DamageNumbers = false,
             ESPBoxes = false, ESPHealthBars = false, ESPWeapon = false, Tracers = false, TracerOrigin = "Bottom", SilentTargetSnap = false, Fullbright = false,
             RedBullets = false, CustomCrosshair = false, CrosshairStyle = "Cross", CrosshairGap = 5, Hitmarker = false,
-            KillEffect = false, KillEffectStyle = "Shatter", DeathEffect = false, DeathEffectStyle = "Shadow Dissolve", RespawnEffect = false, PlayerTrail = false,
-            NoFog = false, WorldTint = false, WorldTintColor = "Red", CustomSky = false, SkyPreset = "Red Galaxy", CustomFOV = false, CameraFOV = 90,
-            KillfeedNotify = false,
-        },
+            NoFog = false, WorldTint = false, WorldTintColor = "Red", CustomFOV = false, CameraFOV = 90,
+            },
         legit = {
             WalkSpeedPlayer = 20, JumpPowerPlayer = 50, Gravity = 196.2,
             InfJump = false,
-            Noclip = false, Invisible = false, Underground = false, UndergroundDepth = 8, UndergroundSpeed = 20,
-            QuickRespawn = false, ReturnOnDeath = false, AutoCriminal = false, AntiAFK = true,
+            Noclip = false, Invisible = false, QuickRespawn = false, ReturnOnDeath = false, AutoCriminal = false, AntiAFK = true,
             CarFly = false, CarFlySpeed = 120, CarTelekinesis = false, CarThrowForce = 220,
             CarHighlight = false, CarHighlightMode = "RGB Rainbow", CarTornado = false, CarTornadoRadius = 28, CarTornadoSpeed = 2.5,
             SilentAim = true, SilentAimFov = true, SilentAimFOVColorName = "Red",
             SilentAimWall = true, SilentAimTeam = true, SilentAimHitPart = "Random", SilentAimFOV = 95, SilentAimHitChance = 70,
             TargetKillerWeapon = "AK-47", TargetAntiAimbot = true,
             Spinbot = false, SpinSpeed = 30, SpinMode = "Spin",
-            AntiFling = true, AntiKillTarget = false, AntiKillFreecam = true, AntiKillFreecamSpeed = 60, AntiInvis = true, TaseBypass = true,
+            AntiFling = true, AntiInvis = true, TaseBypass = true,
                         ArrestAura = false,
             AlwaysSprint = false, GunMods = false, GunFireRate = 15, GunNoSpread = false, GunFullAuto = false,
             AimAssist = false, AimAssistFOV = 22, AimAssistSmooth = 14, TriggerBot = false, TriggerBotFOV = 250, TriggerBotRange = 0, ExpandReach = false, ExpandReachSize = 15, AutoHeal = false,
             EspVisual = true, TeamColors = true, Highlight = true, HighlightTransparency = 0.65,
-            AmmoHUD = true, ReloadHUD = true, DamageNumbers = true,
             ESPBoxes = true, ESPHealthBars = true, ESPWeapon = false, Tracers = false, TracerOrigin = "Bottom", SilentTargetSnap = false, Fullbright = false,
             RedBullets = false, CustomCrosshair = true, CrosshairStyle = "Cross", CrosshairGap = 5, Hitmarker = true,
-            KillEffect = false, KillEffectStyle = "Shatter", DeathEffect = false, DeathEffectStyle = "Shadow Dissolve", RespawnEffect = false, PlayerTrail = false,
-            NoFog = false, WorldTint = false, WorldTintColor = "Red", CustomSky = false, SkyPreset = "Red Galaxy", CustomFOV = false, CameraFOV = 90,
-            KillfeedNotify = true,
-        },
+            NoFog = false, WorldTint = false, WorldTintColor = "Red", CustomFOV = false, CameraFOV = 90,
+            },
         rage = {
             WalkSpeedPlayer = 48, JumpPowerPlayer = 75, Gravity = 196.2,
             InfJump = true,
-            Noclip = false, Invisible = false, Underground = false, UndergroundDepth = 8, UndergroundSpeed = 20,
-            QuickRespawn = true, ReturnOnDeath = true, AutoCriminal = false, AntiAFK = true,
+            Noclip = false, Invisible = false, QuickRespawn = true, ReturnOnDeath = true, AutoCriminal = false, AntiAFK = true,
             CarFly = false, CarFlySpeed = 180, CarTelekinesis = false, CarThrowForce = 350,
             CarHighlight = true, CarHighlightMode = "Red Neon", CarTornado = false, CarTornadoRadius = 32, CarTornadoSpeed = 3.5,
             SilentAim = true, SilentAimFov = true, SilentAimFOVColorName = "Red",
             SilentAimWall = false, SilentAimTeam = true, SilentAimHitPart = "Head", SilentAimFOV = 550, SilentAimHitChance = 100,
             TargetKillerWeapon = "AK-47", TargetAntiAimbot = true,
             Spinbot = true, SpinSpeed = 90, SpinMode = "Jitter",
-            AntiFling = true, AntiKillTarget = false, AntiKillFreecam = true, AntiKillFreecamSpeed = 100, AntiInvis = true, TaseBypass = true,
+            AntiFling = true, AntiInvis = true, TaseBypass = true,
                         ArrestAura = false,
             AlwaysSprint = true, GunMods = true, GunFireRate = 25, GunNoSpread = true, GunFullAuto = true,
             AimAssist = false, AimAssistFOV = 22, AimAssistSmooth = 14, TriggerBot = false, TriggerBotFOV = 250, TriggerBotRange = 0, ExpandReach = false, ExpandReachSize = 15, AutoHeal = true,
             EspVisual = true, TeamColors = true, Highlight = true, HighlightTransparency = 0.35,
-            AmmoHUD = true, ReloadHUD = true, DamageNumbers = true,
             ESPBoxes = true, ESPHealthBars = true, ESPWeapon = true, Tracers = true, TracerOrigin = "Cursor", SilentTargetSnap = true, Fullbright = true,
             RedBullets = false, CustomCrosshair = true, CrosshairStyle = "T-Cross", CrosshairGap = 4, Hitmarker = true,
-            KillEffect = true, KillEffectStyle = "Shatter", DeathEffect = true, DeathEffectStyle = "Orbital Strike", RespawnEffect = true, PlayerTrail = true,
-            NoFog = true, WorldTint = true, WorldTintColor = "Red", CustomSky = true, SkyPreset = "Red Galaxy", CustomFOV = true, CameraFOV = 110,
-            KillfeedNotify = true,
-        },
+            NoFog = true, WorldTint = true, WorldTintColor = "Red", CustomFOV = true, CameraFOV = 110,
+            },
     }
 
     -- Merge these new controls into older on-disk presets without overwriting existing choices.
@@ -20412,25 +20355,21 @@ Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Desc = "Park
     local ORDERED_KEYS = {
         "WalkSpeedPlayer", "JumpPowerPlayer", "Gravity",
         "InfJump",
-        "Noclip", "Invisible", "UndergroundDepth", "UndergroundSpeed", "Underground",
-        "QuickRespawn", "ReturnOnDeath", "AutoCriminal", "AntiAFK",
+        "Noclip", "Invisible", "QuickRespawn", "ReturnOnDeath", "AutoCriminal", "AntiAFK",
         "CarFlySpeed", "CarFly", "CarThrowForce", "CarTelekinesis", "CarHighlightMode", "CarHighlight", "CarTornadoRadius", "CarTornadoSpeed", "CarTornado",
         "VehicleAppearanceStyle", "VehicleAppearance", "VehicleRimColorName", "VehicleRimColor", "VehicleUnderglowColor", "VehicleUnderglow", "VehicleSoundPreset", "VehicleSoundEnabled", "FlingCarTarget", "FlingCar",
         "SilentAimFOVColorName", "SilentAimFOVThickness", "SilentAimFOVFilled", "SilentAimFOVFillTransparency", "SilentAimFOVRainbow", "SilentAimFOVRainbowSpeed", "SilentAimFOVCenterDot", "SilentAimHitPart", "SilentAimFOV", "SilentAimHitChance", "SilentAimWall", "SilentAimTeam", "SilentAimFov", "SilentAim",
         "TargetKillerWeapon", "TargetAntiAimbot", "Wallbang", "WallbangV2", "RiotShieldWallbang", "VehicleWallbang", "MeleeAura", "CustomWeaponAppearance",
         "SpinSpeed", "SpinMode", "Spinbot",
-        "AntiFling", "AntiArrest", "AntiVoid", "AntiSitBring", "AntiElectricFence", "AntiSkyBarrier", "AntiRagdoll", "AntiKick", "AntiKillFreecamSpeed", "AntiKillFreecam", "AntiKillTarget", "AntiInvis", "TaseBypass", "ArrestAura",
+        "AntiFling", "AntiArrest", "AntiVoid", "AntiSitBring", "AntiElectricFence", "AntiSkyBarrier", "AntiRagdoll", "AntiKick", "AntiInvis", "TaseBypass", "ArrestAura",
         "AlwaysSprint", "GunMods", "GunFireRate", "GunNoSpread", "GunFullAuto", "AutoReload", "GunSwitch", "GunSwitchDelay", "GunSwitchCycleAll", "WeaponSkinEnabled", "WeaponSkinMaterial", "WeaponSkinTransparency", "WeaponTextureEnabled", "WeaponTexture", "BulletColorEnabled", "WeaponSoundPack", "HitSoundEnabled", "HitSound", "KillSoundEnabled", "KillSound",
         "AutoGuns", "AutoGun_Remington 870", "AutoGun_MP5", "AutoGun_AK-47",
         "AimAssist", "AimAssistFOV", "AimAssistSmooth", "TriggerBot", "TriggerBotFOV", "TriggerBotRange", "ExpandReach", "ExpandReachSize", "AutoHeal",
         "HighlightTransparency", "TeamColors", "Highlight", "EspVisual",
-        "AmmoHUD", "ReloadHUD", "DamageNumbers",
         "ESPHealthBars", "ESPWeapon", "ESPBoxes", "TracerOrigin", "Tracers", "SilentTargetSnap", "Fullbright",
         "EffectColor", "CrosshairStyle", "CrosshairGap", "CustomCrosshair", "Hitmarker",
-        "KillEffectStyle", "KillEffect", "DeathEffectStyle", "DeathEffect", "RespawnEffect", "PlayerTrail",
-        "NoFog", "WorldTintColor", "WorldTint", "SkyPreset", "CustomSky", "CameraFOV", "CustomFOV",
-        "KillfeedNotify",
-    }
+        "NoFog", "WorldTintColor", "WorldTint", "CameraFOV", "CustomFOV",
+        }
 
     local function cloneTbl(t)
         local out = {}
@@ -20526,7 +20465,6 @@ Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Desc = "Park
         pcall(updateESP)
         pcall(updateFullbright)
         pcall(updateAntiFling)
-        pcall(updateAntiKillTarget)
         pcall(updateSpinbot)
         pcall(updateRapidFire)
         pcall(updateSilentAimFOV)
@@ -20535,8 +20473,6 @@ Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Desc = "Park
         pcall(updateSprint)
         if VehicleExtras and VehicleExtras.Update then pcall(VehicleExtras.Update) end
         if VisualExtras and VisualExtras.UpdateWorld then pcall(VisualExtras.UpdateWorld) end
-        if VisualExtras and VisualExtras.UpdateTrail then pcall(VisualExtras.UpdateTrail) end
-        if WeaponHUD and WeaponHUD.Update then pcall(WeaponHUD.Update) end
     end
 
     Tabs.Configs:Section({ Title = "Config Manager", Icon = "settings" })
@@ -20717,12 +20653,9 @@ Tabs.Configs:Button({
         pcall(function() if CustomWeapon and CustomWeapon.Unload then CustomWeapon.Unload() end end)
         if flingPlayerAddedConnection then flingPlayerAddedConnection:Disconnect(); flingPlayerAddedConnection = nil end
         if flingPlayerRemovingConnection then flingPlayerRemovingConnection:Disconnect(); flingPlayerRemovingConnection = nil end
-        updateAntiKillTarget()
-        stopAntiKillFreecam()
         updateCarFly()
         updateCarTelekinesis()
         if VehicleExtras and VehicleExtras.Unload then pcall(VehicleExtras.Unload) end
-        if WeaponHUD and WeaponHUD.Unload then pcall(WeaponHUD.Unload) end
         if SilentAimFovFrame then SilentAimFovFrame.Visible = false end
         if InfJumpState then InfJumpState.SpaceHeld = false end
         Settings.Gravity, Settings.JumpPower, Settings.DefaultSpeed = 196.2, 50, 16
@@ -20737,12 +20670,8 @@ Tabs.Configs:Button({
             if mod and mod.Set then pcall(mod.Set, false) end
             if mod and mod.SetEnabled then pcall(mod.SetEnabled, false) end
         end
-        pcall(function() if WeaponSkin and WeaponSkin.SetTextureEnabled then WeaponSkin.SetTextureEnabled(false) end end)
-        pcall(function() if BulletColor and BulletColor.SetEnabled then BulletColor.SetEnabled(false) end end)
         pcall(function() if WeaponSounds and WeaponSounds.SetPack then WeaponSounds.SetPack("None") end end)
-        pcall(function() if WeaponSounds and WeaponSounds.SetHitSoundEnabled then WeaponSounds.SetHitSoundEnabled(false) end end)
         pcall(function() if WeaponSounds and WeaponSounds.SetKillSoundEnabled then WeaponSounds.SetKillSoundEnabled(false) end end)
-        if Settings.Underground then setUnderground(false) end
         disableFullbright()
         if VisualExtras and VisualExtras.Unload then pcall(VisualExtras.Unload) end
         pcall(function()
@@ -20753,8 +20682,6 @@ Tabs.Configs:Button({
             if active then active.Disabled = false end
         end)
         for player in pairs(ESPObjects) do removeESP(player) end
-        if UndergroundConnection then UndergroundConnection:Disconnect(); UndergroundConnection = nil end
-        UndergroundSavedCFrame = nil
         for _, player in ipairs(Players:GetPlayers()) do cleanupPlayer(player) end
         pcall(function() if holder then holder:Destroy() end end)
         print("[Valkyrie] All functions unloaded.")
