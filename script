@@ -1892,81 +1892,107 @@ end
 
 local gettingWeapon = false
 
-local function fireGiverRemote(giver)
-    -- Parallax (get gun) mechanism: a RemoteEvent named "GiverPressed".
-    -- No character movement — the grant happens server-side.
-    pcall(function()
-        local rs = game:GetService("ReplicatedStorage")
-        local gp = rs:FindFirstChild("GiverPressed", true)
-        if gp and gp:IsA("RemoteEvent") then
-            gp:FireServer(giver)
-            if giver.Parent and giver.Parent:IsA("Model") then
-                pcall(function() gp:FireServer(giver.Parent) end)
-            end
-        end
-    end)
-    pcall(function()
-        local gp2 = giver:FindFirstChild("GiverPressed", true)
-        if gp2 and gp2:IsA("RemoteEvent") then
-            gp2:FireServer()
-        end
-    end)
-end
+-- Parallax (get gun/script1) get-guns engine transplant.
+-- Donor givers table (exact values from the script1 VM constants):
+local GIVER_DATA = {
+    ["AK-47"] = {
+        pivot = Vector3.new(-931.79285, 91.27831, 2039.2555),
+        teleport = CFrame.new(-931.7928466796875, 81.278312683105469, 2039.2554931640625),
+    },
+    ["MP5"] = {
+        pivot = Vector3.new(813.69867, 97.850006, 2229.3962),
+        teleport = CFrame.new(813.69866943359375, 87.850006103515625, 2229.396240234375),
+    },
+    ["Remington 870"] = {
+        pivot = Vector3.new(820.2986, 97.850006, 2229.3962),
+        teleport = CFrame.new(820.298583984375, 87.850006103515625, 2229.396240234375),
+    },
+}
 
-local function triggerGiver(giver, root)
-    fireGiverRemote(giver)
-
+local function getGiverPressedRemote()
+    -- donor: ReplicatedStorage.Remotes.GiverPressed
+    local gp = nil
     pcall(function()
         local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
-        local interact = remotes and (remotes:FindFirstChild("InteractWithItem") or remotes:FindFirstChild("Interact"))
-        if interact then
-            if interact:IsA("RemoteFunction") then
-                interact:InvokeServer(giver)
-            else
-                interact:FireServer(giver)
-            end
-        end
+        gp = remotes and remotes:FindFirstChild("GiverPressed")
     end)
-
+    if gp then return gp end
     pcall(function()
-        local remote = workspace:FindFirstChild("Remote")
-        local itemHandler = remote and (remote:FindFirstChild("ItemHandler") or remote:FindFirstChild("ItemHandler2"))
-        if itemHandler then
-            if itemHandler:IsA("RemoteFunction") then
-                itemHandler:InvokeServer(giver)
-            else
-                itemHandler:FireServer(giver)
+        gp = game:GetService("ReplicatedStorage"):FindFirstChild("GiverPressed", true)
+    end)
+    return gp
+end
+
+local function giverArgCandidates(weaponName, entry)
+    -- donor fires FireServer(<instance matched by name from the #TouchGiver set>)
+    local list = {}
+    local seen = {}
+    local function add(inst)
+        if inst and inst.Parent ~= nil and not seen[inst] then
+            seen[inst] = true
+            list[#list + 1] = inst
+        end
+    end
+    local wl = tostring(weaponName):lower()
+
+    local best, bestD = nil, math.huge
+    for _, d in ipairs(workspace:GetDescendants()) do
+        local dn = tostring(d.Name):lower()
+        if (dn == wl or (dn:find(wl, 1, true)) or (wl:find(dn, 1, true) and dn ~= "")) and (d:IsA("Model") or d:IsA("BasePart")) then
+            local okPos, pos = pcall(function()
+                if d:IsA("BasePart") then return d.Position end
+                return d:GetPivot().Position
+            end)
+            if okPos and pos and entry and entry.pivot then
+                local dist = (pos - entry.pivot).Magnitude
+                if dist < bestD then
+                    bestD = dist
+                    best = d
+                end
             end
         end
-    end)
-
-    if firetouchinterest and root and root.Parent then
-        pcall(function()
-            firetouchinterest(giver, root, 0)
-            task.wait(0.1)
-            firetouchinterest(giver, root, 1)
-        end)
     end
+    add(best)
+
+    pcall(function() add(getGunGiverModel(weaponName)) end)
+
+    local part = nil
+    pcall(function() part = findGunGiver(weaponName) end)
+    add(part)
+    if part then add(part.Parent) end
+
+    return list
+end
+
+local function fireGiverPressed(cands)
+    local gp = getGiverPressedRemote()
+    if not gp then return end
+    for _, cand in ipairs(cands) do
+        pcall(function() gp:FireServer(cand) end)
+    end
+    pcall(function() gp:FireServer() end)
 end
 
 local function acquireGun(weaponName)
-    -- Parallax (get gun) grab: fire GiverPressed remotely, no visible
-    -- teleporting. One-frame position flash only as a distance-check
-    -- fallback, restored on the same frame (donor offset: giver pos -10y).
+    -- Parallax (get gun) grab: Remotes.GiverPressed:FireServer, no visible
+    -- teleporting. Fallback = the donor's hidden position window (server sees
+    -- the giver spot, the render lock keeps the character visually in place).
     if gettingWeapon then return false end
     if type(weaponName) ~= "string" or weaponName == "" then return false end
+    local entry = GIVER_DATA[weaponName]
+    if not entry then return false end
     local char, hum, root = getCharacter()
     if not char or not root or not hum then return false end
     if playerHasGun(weaponName) then return true end
     if char:FindFirstChild("ForceField") then return false end
 
-    local giver = findGunGiver(weaponName)
-    if not giver or not giver.Parent then return false end
+    local cands = giverArgCandidates(weaponName, entry)
+    if #cands == 0 then return false end
 
     gettingWeapon = true
     notify("Get Weapons", "Trying to get " .. weaponName .. "...", 3)
 
-    triggerGiver(giver, root)
+    fireGiverPressed(cands)
 
     local obtained = false
     local elapsed = 0
@@ -1977,21 +2003,38 @@ local function acquireGun(weaponName)
     end
 
     if not obtained and root and root.Parent then
-        -- invisible one-frame flash onto the giver position (donor offset)
         local savedCF = root.CFrame
-        local pos = giver.Position
+        local grabbing = true
+        local hbConn = nil
         pcall(function()
-            root.CFrame = CFrame.new(pos.X, pos.Y - 10, pos.Z)
-            triggerGiver(giver, root)
+            hbConn = game:GetService("RunService").Heartbeat:Connect(function()
+                if grabbing and root and root.Parent then
+                    pcall(function() root.CFrame = entry.teleport end)
+                end
+            end)
         end)
-        pcall(function() root.CFrame = savedCF end)
+        pcall(function()
+            game:GetService("RunService"):BindToRenderStep("VALKYRIE_GetGun", 101, function()
+                if grabbing and root and root.Parent then
+                    pcall(function() root.CFrame = savedCF end)
+                end
+            end)
+        end)
+
+        task.wait(0.05)
+        fireGiverPressed(cands)
 
         elapsed = 0
-        while elapsed < 1.5 do
+        while elapsed < 1.6 do
             if playerHasGun(weaponName) then obtained = true break end
             task.wait(0.1)
             elapsed = elapsed + 0.1
         end
+
+        grabbing = false
+        pcall(function() if hbConn then hbConn:Disconnect() end end)
+        pcall(function() game:GetService("RunService"):UnbindFromRenderStep("VALKYRIE_GetGun") end)
+        pcall(function() root.CFrame = savedCF end)
     end
 
     gettingWeapon = false
@@ -20205,7 +20248,7 @@ Controls.GunSwitchCycleAll = Tabs.Weapons:Toggle({
 
 Tabs.Weapons:Section({ Title = "Guns" })
 
-local _gunNames = { "M9", "Revolver", "MP5", "AK-47", "M4A1", "FAL", "Remington 870", "M700" }
+local _gunNames = { "AK-47", "MP5", "Remington 870" }
 
 Controls.GetGuns = Tabs.Weapons:Dropdown({
     Title = "Get Guns",
