@@ -7020,7 +7020,11 @@ local VisualExtras = (function()
     local lastDamagedAt = setmetatable({}, { __mode = "k" })
     local lastOverlay, lastCross, cursorHiddenByUs = false, false, false
     local function updateMouseCursor()
-        local nf = getgenv and getgenv().VALKYRIEGUI
+        local nf
+        if getgenv then
+            local ok, env = pcall(getgenv)
+            if ok and type(env) == "table" then nf = env.VALKYRIEGUI end
+        end
         local mf = nf and nf:FindFirstChild("MainFrame")
         local menuOpen = nf and nf.Enabled ~= false and mf and mf.Visible == true
         local hide = Settings.CustomCrosshair == true and not menuOpen and UserInputService:GetFocusedTextBox() == nil
@@ -7034,8 +7038,7 @@ local VisualExtras = (function()
     end
     local function updateCrosshairAndHitEffects(now)
         updateMouseCursor()
-        local _cam = workspace.CurrentCamera
-        local mousePos = _cam and Vector2.new(_cam.ViewportSize.X * 0.5, _cam.ViewportSize.Y * 0.5) or getCrosshairPos()
+        local mousePos = getCrosshairPos()
         crosshairRoot.Visible = Settings.CustomCrosshair == true
         if crosshairRoot.Visible then
             local style = Settings.CrosshairStyle or "Cross"
@@ -7073,6 +7076,7 @@ local VisualExtras = (function()
                                 if damagedByUs then
                                     lastKillAt = now
                                     lastHitAt = now
+                                    pcall(function() if VALKYRIEPlayKillSound then VALKYRIEPlayKillSound() end end)
                                     if Settings.KillEffect then
                                         local ref = p.Character:FindFirstChild("HumanoidRootPart") or p.Character:FindFirstChild("Head")
                                         if ref then spawnKillEffect(ref.Position, p.Character) end
@@ -9279,19 +9283,38 @@ local WeaponSounds = (function()
     local function isSoundTool(tool)
         if not tool or not tool:IsA("Tool") then return false end
         for _, n in ipairs(soundToolNames) do if tool.Name == n then return true end end
+        if tool:GetAttribute("ToolType") == "Gun" then return true end
+        if tool:FindFirstChild("GunStates") then return true end
         return false
     end
 
+    local toolDefaults = {}
+    local soundDefaults = setmetatable({}, { __mode = "k" })
+
     local function applySoundPackToTool(tool)
         if not isSoundTool(tool) then return end
-        local handle = tool:FindFirstChild("Handle")
-        if not handle then return end
-        local shootSound = handle:FindFirstChild("ShootSound")
-        if not shootSound then return end
-        if not CurrentSoundPack then return end
-        local packData = SoundPacks[CurrentSoundPack]
-        if not packData or not packData.ShootSound then return end
-        pcall(function() shootSound.SoundId = "rbxassetid://" .. tostring(packData.ShootSound) end)
+        local packData = CurrentSoundPack and SoundPacks[CurrentSoundPack] or nil
+        for _, obj in ipairs(tool:GetDescendants()) do
+            if obj:IsA("Sound") and obj.Name == "ShootSound" then
+                local original = soundDefaults[obj]
+                if not original then
+                    original = toolDefaults[tool.Name]
+                    if not original then
+                        original = { id = obj.SoundId, volume = obj.Volume }
+                        toolDefaults[tool.Name] = original
+                    end
+                    soundDefaults[obj] = original
+                end
+                if packData and packData.ShootSound then
+                    local targetId = "rbxassetid://" .. tostring(packData.ShootSound)
+                    if obj.SoundId ~= targetId then obj.SoundId = targetId end
+                    obj.Volume = 1
+                else
+                    if obj.SoundId ~= original.id then obj.SoundId = original.id end
+                    if obj.Volume ~= original.volume then obj.Volume = original.volume end
+                end
+            end
+        end
     end
 
     local function applySoundPackToAllTools()
@@ -9316,6 +9339,12 @@ local WeaponSounds = (function()
         task.wait(0.5)
         applySoundPackToAllTools()
     end))
+    task.spawn(function()
+        while LocalPlayer.Parent do
+            task.wait(0.25)
+            if CurrentSoundPack then pcall(applySoundPackToAllTools) end
+        end
+    end)
 
     local function playHitSound()
         if not CustomHitSoundEnabled or not CurrentHitSound then return end
@@ -9329,8 +9358,12 @@ local WeaponSounds = (function()
         SoundDebris:AddItem(s, 5)
     end
 
+    local lastKillSoundAt = 0
     local function playKillSound()
         if not CustomKillSoundEnabled or not CurrentKillSound then return end
+        local nowT = os.clock()
+        if (nowT - lastKillSoundAt) < 0.25 then return end
+        lastKillSoundAt = nowT
         local s = Instance.new("Sound")
         s.Name = "KillSoundClone"
         s.SoundId = "rbxassetid://" .. tostring(CurrentKillSound)
@@ -9341,17 +9374,21 @@ local WeaponSounds = (function()
         SoundDebris:AddItem(s, 5)
     end
 
-    -- Hook killfeed for kill sound (best-effort)
+    -- Hook killfeed for kill sound (loose parse on the entry text)
     local killFeed = ReplicatedStorage:FindFirstChild("Killfeed")
     if killFeed then
         trackConn(killFeed.ChildAdded:Connect(function(entry)
-            if not entry:IsA("IntValue") then return end
-            local killerUser = entry.Name:match("^.-%s*%(@(.-)%)%s*killed")
-            if killerUser == LocalPlayer.Name then
+            local text = tostring(entry.Name):lower()
+            if #text < 5 then return end
+            local idx = text:find("killed", 1, true)
+            local before = idx and text:sub(1, idx - 1) or text
+            if before:find(LocalPlayer.Name:lower(), 1, true)
+                or before:find(tostring(LocalPlayer.DisplayName or ""):lower(), 1, true) then
                 playKillSound()
             end
         end))
     end
+    VALKYRIEPlayKillSound = playKillSound
 
     return {
         SetPack = function(name)
@@ -19515,7 +19552,8 @@ end
 ydPreset.bind("forcekick_selected", nil, nil, function()
     local name = YDSelectedTargetName
     if type(name) == "string" and name ~= "" then
-        forcekick(name)
+        stopkick = false
+        task.spawn(forcekick, name)
     else
         notify("ForceKick", "First, choose a player", 3)
     end
@@ -20812,12 +20850,36 @@ Controls.YDArrestTarget = Tabs.Target:Button({ Title = "Arrest Target", Desc = "
         end
         local myChar = LocalPlayer.Character
         local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-        local tRoot = target.Character and (target.Character:FindFirstChild("HumanoidRootPart") or target.Character:FindFirstChild("Head"))
-        if myRoot and tRoot then
-            myRoot.CFrame = CFrame.new(tRoot.Position + Vector3.new(0, 2, 0))
-            task.wait(0.15)
+        if not myRoot then return end
+        local savedCF = myRoot.CFrame
+        local function isArrested()
+            return target:GetAttribute("Arrested") == true
+                or (target.Character and target.Character:GetAttribute("Arrested") == true)
         end
-        pcall(function() arrestRemote:InvokeServer(target, 1) end)
+        -- Target-Killer style: re-teleport each cycle until the arrest lands.
+        local deadline = os.clock() + 15
+        local success = isArrested()
+        while not success and os.clock() < deadline and target.Parent do
+            local tChar = target.Character
+            local tRoot = tChar and (tChar:FindFirstChild("HumanoidRootPart") or tChar:FindFirstChild("Head"))
+            if tRoot and myRoot.Parent then
+                myRoot.CFrame = CFrame.new(tRoot.Position + Vector3.new(0, 2, 0))
+                task.wait(0.12)
+                pcall(function() arrestRemote:InvokeServer(target, 1) end)
+                task.wait(0.45)
+                success = isArrested()
+            else
+                task.wait(0.25)
+            end
+        end
+        if myRoot and myRoot.Parent then
+            myRoot.CFrame = savedCF
+        end
+        if success then
+            UI:Notify({ Title = "Arrest Target", Content = "Arrested " .. tostring(target.Name) .. ".", Duration = 3 })
+        else
+            UI:Notify({ Title = "Arrest Target", Content = "Could not arrest " .. tostring(selectedTargetName) .. ".", Duration = 3, Type = "warn" })
+        end
     end)
 end })
 
