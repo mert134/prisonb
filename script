@@ -2834,6 +2834,65 @@ local ChamsESP = (function()
 end)()
 
 --========================================================--
+-- AUTO PILOT (from altyapı: ground-aware wandering controller)
+--========================================================--
+local AutoPilot = (function()
+    local rng = Random.new()
+    local enabled = false
+    local session = 0
+
+    local function wander(mySession)
+        while enabled and session == mySession do
+            local character = LocalPlayer.Character
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            local root = character and character:FindFirstChild("HumanoidRootPart")
+            if humanoid and root and humanoid.Health > 0 then
+                local angle = rng:NextNumber(0, math.pi * 2)
+                local distance = rng:NextNumber(10, 25)
+                local offset = Vector3.new(math.cos(angle) * distance, 0, math.sin(angle) * distance)
+                local origin = root.Position + offset + Vector3.new(0, 35, 0)
+                local rayParams = RaycastParams.new()
+                rayParams.FilterType = Enum.RaycastFilterType.Exclude
+                rayParams.FilterDescendantsInstances = { character }
+                local ground = workspace:Raycast(origin, Vector3.new(0, -100, 0), rayParams)
+                local destination = ground and (ground.Position + Vector3.new(0, 2, 0)) or (root.Position + offset)
+                humanoid:MoveTo(destination)
+                local startAt = os.clock()
+                while enabled and session == mySession and os.clock() - startAt < 3 do
+                    if not root.Parent or humanoid.Health <= 0 then break end
+                    if (root.Position - destination).Magnitude < 5 then break end
+                    task.wait(0.1)
+                end
+            else
+                task.wait(0.5)
+            end
+            task.wait(0.15)
+        end
+    end
+
+    return {
+        Set = function(state)
+            enabled = state == true
+            session = session + 1
+            if enabled then
+                local current = session
+                task.spawn(wander, current)
+            else
+                local character = LocalPlayer.Character
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                local root = character and character:FindFirstChild("HumanoidRootPart")
+                if humanoid and root then
+                    humanoid:MoveTo(root.Position)
+                    humanoid:Move(Vector3.zero)
+                end
+            end
+            return enabled
+        end,
+        Get = function() return enabled end,
+    }
+end)()
+
+--========================================================--
 -- RETURN ON DEATH
 --========================================================--
 
@@ -16147,6 +16206,417 @@ end
 yd_port10()
 end
 
+--===== PORT: altyapı vehicle underglow (bindVehicleColorSlider + initVehicleUnderglow) =====--
+do
+local function yd_portGlow()
+                    local function bindVehicleColorSlider(connect, track, hit, setHue)
+                        local inputService = game:GetService("UserInputService")
+                        local activeInput
+                        local function visible()
+                            return ydAlive and Frame.Visible and vehiclePage.Visible
+                                and hit:IsDescendantOf(vehiclePage) and hit.Visible
+                                and hit.Parent.Visible and track.AbsoluteSize.X > 0
+                        end
+                        local function pick(position)
+                            setHue(math.clamp((position.X - track.AbsolutePosition.X)
+                                / math.max(1, track.AbsoluteSize.X), 0, 1))
+                        end
+                        local function begin(input)
+                            if not visible() or activeInput then return end
+                            if input.UserInputType ~= Enum.UserInputType.MouseButton1
+                                and input.UserInputType ~= Enum.UserInputType.Touch then return end
+                            activeInput = input
+                            pick(input.Position)
+                        end
+                        connect(hit.InputBegan, begin)
+                        connect(track.InputBegan, begin)
+                        -- A GUI overlay can intercept InputBegan; recover the drag using the
+                        -- same enlarged slider hit area, without requiring another click.
+                        connect(inputService.InputBegan, function(input)
+                            if not visible() or activeInput then return end
+                            if input.UserInputType ~= Enum.UserInputType.MouseButton1
+                                and input.UserInputType ~= Enum.UserInputType.Touch then return end
+                            local position, topLeft, size = input.Position, hit.AbsolutePosition, hit.AbsoluteSize
+                            if position.X >= topLeft.X and position.X <= topLeft.X + size.X
+                                and position.Y >= topLeft.Y and position.Y <= topLeft.Y + size.Y then
+                                begin(input)
+                            end
+                        end)
+                        connect(inputService.InputChanged, function(input)
+                            if not visible() then activeInput = nil; return end
+                            if not activeInput then return end
+                            if input == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1
+                                and input.UserInputType == Enum.UserInputType.MouseMovement) then
+                                pick(input.Position)
+                            end
+                        end)
+                        connect(inputService.InputEnded, function(input)
+                            if input == activeInput or (activeInput
+                                and activeInput.UserInputType == Enum.UserInputType.MouseButton1
+                                and input.UserInputType == Enum.UserInputType.MouseButton1) then
+                                activeInput = nil
+                            end
+                        end)
+                        connect(vehiclePage:GetPropertyChangedSignal("Visible"), function()
+                            if not vehiclePage.Visible then activeInput = nil end
+                        end)
+                        connect(Frame:GetPropertyChangedSignal("Visible"), function()
+                            if not Frame.Visible then activeInput = nil end
+                        end)
+                    end
+                    local function initVehicleUnderglow()
+                        local Players = game:GetService("Players")
+                        local UIS = game:GetService("UserInputService")
+                        local RunService = game:GetService("RunService")
+                        local PG = Players.LocalPlayer:WaitForChild("PlayerGui")
+                        local enabled = false
+                        local color = Color3.fromRGB(255, 0, 170)
+                        local strength = 1 -- Fixed at maximum glow strength
+                        local cars, connections = {}, {}
+
+                        local effects = Instance.new("Folder")
+                        effects.Name = "YDVehicleUnderglowFX"
+                        effects.Parent = workspace
+
+                        local function connect(signal, callback)
+                            local c = signal:Connect(callback)
+                            table.insert(connections, c)
+                            return c
+                        end
+                        local function round(obj, radius)
+                            local c = Instance.new("UICorner")
+                            c.CornerRadius = radius
+                            c.Parent = obj
+                        end
+                        local function make(class, parent, props)
+                            local obj = Instance.new(class)
+                            for k, v in pairs(props) do obj[k] = v end
+                            if obj:IsA("GuiObject") and parent:IsA("GuiObject") and (parent.Name == "VehicleUnderglowControls" or parent:GetAttribute("YDVehiclePicker")) then
+                                if props.ZIndex == nil then obj.ZIndex = parent.ZIndex + 1 end
+                                obj:SetAttribute("YDVehiclePicker", true)
+                            end
+                            obj.Parent = parent
+                            return obj
+                        end
+                        local main = make("Frame", vehiclePage, {Name = "VehicleUnderglowControls", Size = UDim2.new(1,-16,0,54), Position = UDim2.fromOffset(8,150), BackgroundColor3 = Color3.fromRGB(16,16,22), BackgroundTransparency = 0.25, BorderSizePixel = 0, ZIndex = 72})
+                        round(main, UDim.new(0,8))
+                        local stroke = make("UIStroke", main, {Color = color, Thickness = 2})
+                        local function label(text,x,y,w,h,size)
+                            return make("TextLabel", main, {Size = UDim2.fromOffset(w,h), Position = UDim2.fromOffset(x,y), BackgroundTransparency = 1, Text = text, Font = Enum.Font.GothamBold, TextSize = size, TextColor3 = Color3.new(1,1,1)})
+                        end
+                        local toggle = movementRow(vehiclePage, "VehicleUnderglowToggle", "Vehicle Underglow: OFF", UDim2.fromOffset(8,119), UDim2.new(1,-16,0,20), 72)
+                        local colorLabel = label("Underglow Color",12,4,240,20,13)
+                        colorLabel.Font = Enum.Font.RobotoCondensed
+                        colorLabel.TextXAlignment = Enum.TextXAlignment.Left
+                        local track = make("TextButton",main,{Name = "VehicleUnderglowColorTrack",Size = UDim2.new(1,-24,0,6),Position = UDim2.fromOffset(12,32),BackgroundColor3 = Color3.new(1,1,1),BorderSizePixel = 0,Text = "",AutoButtonColor = false,Active = true})
+                        round(track, UDim.new(1,0))
+                        local rainbow = {}
+                        for i = 0,6 do
+                            rainbow[#rainbow+1] = ColorSequenceKeypoint.new(i/6, Color3.fromHSV(i/6,1,1))
+                        end
+                        make("UIGradient",track,{Color = ColorSequence.new(rainbow)})
+                        local hue = 0
+                        pcall(function() hue = color:ToHSV() end)
+                        local pointer = make("Frame",track,{Name = "ColorSliderThumb",Size = UDim2.fromOffset(12,16),AnchorPoint = Vector2.new(0.5,0.5),Position = UDim2.fromScale(hue,0.5),BackgroundColor3 = color,BorderSizePixel = 0,ZIndex = 75})
+                        round(pointer, UDim.new(0,3))
+                        make("UIStroke",pointer,{Color = Color3.new(1,1,1),Thickness = 1.5})
+                        local trackInput = make("Frame",main,{Name = "ColorSliderInput",Size = UDim2.new(1,-12,0,26),Position = UDim2.fromOffset(6,22),BackgroundTransparency = 1,Active = true,ZIndex = 76})
+
+                        local function removeCar(model)
+                            local data = cars[model]
+                            if not data then return end
+                            cars[model] = nil
+                            data.plane:Destroy()
+                            for _, a in ipairs(data.attachments) do a:Destroy() end
+                        end
+                        local function clearAll()
+                            for model in pairs(cars) do removeCar(model) end
+                        end
+                        local function updateColor()
+                            stroke.Color, pointer.BackgroundColor3 = color,color
+                            for _, data in pairs(cars) do
+                                for i, layer in ipairs(data.layers) do
+                                    layer.BackgroundColor3 = color
+                                    layer.BackgroundTransparency = 1-strength*(0.018+i/#data.layers*0.095)
+                                end
+                                for _, light in ipairs(data.lights) do
+                                    light.Color,light.Brightness = color,strength*3
+                                end
+                            end
+                        end
+                        local function getBounds(model,root)
+                            local min = Vector3.new(math.huge,math.huge,math.huge)
+                            local max = -min
+                            local found = false
+                            for _, part in ipairs(model:GetDescendants()) do
+                                if part:IsA("BasePart") and part.Transparency < 0.98 then
+                                    found = true
+                                    local cf,half = root.CFrame:ToObjectSpace(part.CFrame),part.Size/2
+                                    for x = -1,1,2 do
+                                        for y = -1,1,2 do
+                                            for z = -1,1,2 do
+                                                local p = cf:PointToWorldSpace(Vector3.new(x*half.X,y*half.Y,z*half.Z))
+                                                min = Vector3.new(math.min(min.X,p.X),math.min(min.Y,p.Y),math.min(min.Z,p.Z))
+                                                max = Vector3.new(math.max(max.X,p.X),math.max(max.Y,p.Y),math.max(max.Z,p.Z))
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            if found then return min,max end
+                        end
+
+                        -- SPAWN FIX: recognize exact model names and common numbered clone suffixes.
+                        local function isTarget(model)
+                            if not model:IsA("Model") then return false end
+                            local name = string.lower(model.Name):gsub("^%s+", ""):gsub("%s+$", "")
+                            name = name:gsub("[%s_%-]*%(%d+%)$", ""):gsub("[%s_%-]*%d+$", "")
+                            return name == "sedan" or name == "squad"
+                        end
+                        local function getRoot(model)
+                            return model:FindFirstChildWhichIsA("VehicleSeat",true) or model.PrimaryPart
+                        end
+                        local function createCar(model)
+                            local root = getRoot(model)
+                            -- Leave incomplete spawns pending so they can be retried.
+                            if not root or not root:IsDescendantOf(model) then return end
+                            local min,max = getBounds(model,root)
+                            if not min then return end
+                            local size,middle = max-min,(min+max)/2
+                            local alongZ = size.Z >= size.X
+                            local width,length = alongZ and size.X or size.Z,alongZ and size.Z or size.X
+                            -- Replication can expose a seat or a few parts before the full car.
+                            -- Refit existing effects in place as the rest of the geometry arrives.
+                            if width < 2 or length < 3 or width > 25 or length > 45 or middle.Magnitude > 18 then return end
+                            local existing = cars[model]
+                            if existing then
+                                if existing.root ~= root or existing.plane.Parent ~= effects or not existing.surface.Parent then
+                                    removeCar(model)
+                                else
+                                    existing.middle, existing.bottom, existing.alongZ = middle,min.Y,alongZ
+                                    existing.width, existing.length = width,length
+                                    existing.plane.Size = Vector3.new(width*1.32,0.02,length*1.17)
+                                    existing.surface.CanvasSize = Vector2.new(300,math.floor(300*length/math.max(width,1)))
+                                    local index = 0
+                                    for _, side in ipairs({-1,1}) do
+                                        for _, forward in ipairs({-0.3,0,0.3}) do
+                                            index += 1
+                                            local x,z = width*0.36*side,length*forward
+                                            if not alongZ then x,z = z,x end
+                                            local attachment = existing.attachments[index]
+                                            if attachment and attachment.Parent == root then
+                                                attachment.Position = Vector3.new(middle.X+x,min.Y+1.15,middle.Z+z)
+                                            else
+                                                removeCar(model)
+                                                return
+                                            end
+                                        end
+                                    end
+                                    return
+                                end
+                            end
+                            local plane = make("Part",effects,{Name = "SoftGroundGlow",Size = Vector3.new(width*1.32,0.02,length*1.17),Transparency = 1,Anchored = true,CanCollide = false,CanTouch = false,CanQuery = false,CastShadow = false})
+                            local surface = make("SurfaceGui",plane,{Name = "NeonGroundEffect",Face = Enum.NormalId.Top,SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,CanvasSize = Vector2.new(300,math.floor(300*length/math.max(width,1))),LightInfluence = 0,AlwaysOnTop = false,Enabled = false})
+                            local data = {root = root,plane = plane,surface = surface,layers = {},lights = {},attachments = {},middle = middle,bottom = min.Y,alongZ = alongZ,width = width,length = length}
+                            -- Same feathered ground effect as the previous version.
+                            for i = 1,32 do
+                                local t = (i-1)/31
+                                local scale = 1-t*0.65
+                                local layer = make("Frame",surface,{AnchorPoint = Vector2.new(0.5,0.5),Position = UDim2.fromScale(0.5,0.5),Size = UDim2.fromScale(scale,scale),BackgroundColor3 = color,BackgroundTransparency = 1-strength*(0.018+t*0.095),BorderSizePixel = 0,ZIndex = i})
+                                round(layer,UDim.new(0.5,0))
+                                table.insert(data.layers,layer)
+                            end
+                            for _, side in ipairs({-1,1}) do
+                                for _, forward in ipairs({-0.3,0,0.3}) do
+                                    local x,z = width*0.36*side,length*forward
+                                    if not alongZ then x,z = z,x end
+                                    local attachment = make("Attachment",root,{Name = "_RealUnderglow",Position = Vector3.new(middle.X+x,min.Y+1.15,middle.Z+z)})
+                                    local light = make("SpotLight",attachment,{Face = Enum.NormalId.Bottom,Angle = 145,Range = 9,Brightness = strength*3,Color = color,Shadows = false})
+                                    table.insert(data.attachments,attachment)
+                                    table.insert(data.lights,light)
+                                end
+                            end
+                            cars[model] = data
+                        end
+
+                        -- SPAWN FIX: use workspace-wide discovery, not just the first CarContainer.
+                        local candidates, urgent = {}, {}
+                        local dirty = true
+                        local function discoverCars()
+                            table.clear(candidates)
+                            for _, obj in ipairs(workspace:GetDescendants()) do
+                                if isTarget(obj) then candidates[obj] = true; if not cars[obj] then urgent[obj] = true end end
+                            end
+                            dirty = false
+                        end
+                        local function scanCars(fullScan)
+                            if not enabled then return end
+                            if fullScan or dirty then discoverCars() end
+                            for model,data in pairs(cars) do
+                                if not model:IsDescendantOf(workspace) or not isTarget(model)
+                                    or not data.root:IsDescendantOf(model) or getRoot(model) ~= data.root then
+                                    removeCar(model)
+                                end
+                            end
+                            for model in pairs(candidates) do
+                                if model:IsDescendantOf(workspace) and isTarget(model) then
+                                    -- Retry every scan until the spawned model has a usable chassis.
+                                    createCar(model)
+                                else
+                                    candidates[model] = nil
+                                end
+                            end
+                        end
+                        -- SPAWN FIX: discover newly inserted or reparented models, including nested ones.
+                        connect(workspace.DescendantAdded,function(obj)
+                            if not enabled then return end
+                            if not obj:IsA("Model") and not obj:IsA("BasePart") then return end
+                            local ancestor = obj
+                            while ancestor and ancestor ~= workspace do
+                                if isTarget(ancestor) then
+                                    candidates[ancestor], urgent[ancestor] = true, true
+                                    return
+                                end
+                                ancestor = ancestor.Parent
+                            end
+                        end)
+                        connect(workspace.DescendantRemoving,function(obj)
+                            if cars[obj] then removeCar(obj) end
+                            if candidates[obj] then candidates[obj] = nil end
+                            urgent[obj] = nil
+                        end)
+
+                        local rayParams = RaycastParams.new()
+                        rayParams.FilterType = Enum.RaycastFilterType.Exclude
+                        rayParams.IgnoreWater = true
+                        rayParams.RespectCanCollide = true -- only physical road / ground surfaces
+                        local elapsed, fullElapsed = 0,0
+                        local function updateGround()
+                            if not enabled then return end
+                            local excluded = {effects}
+                            for model in pairs(candidates) do
+                                if model:IsDescendantOf(workspace) then table.insert(excluded,model) end
+                            end
+                            local visualShells = workspace:FindFirstChild("YDVehicleAppearanceVisuals")
+                            if visualShells then table.insert(excluded,visualShells) end
+                            for _, player in ipairs(Players:GetPlayers()) do
+                                if player.Character then table.insert(excluded,player.Character) end
+                            end
+                            rayParams.FilterDescendantsInstances = excluded
+                            for model,data in pairs(cars) do
+                                local root = data.root
+                                if not root:IsDescendantOf(model) or not data.plane.Parent or not data.surface.Parent then
+                                    removeCar(model)
+                                    continue
+                                end
+                                local bottom = root.CFrame:PointToWorldSpace(Vector3.new(data.middle.X,data.bottom,data.middle.Z))
+                                local heading = data.alongZ and root.CFrame.LookVector or root.CFrame.RightVector
+                                -- A wider vertical search handles low chassis and partially loaded spawns.
+                                -- Keep the plane hidden until an actual ground surface is found.
+                                local function probe(point)
+                                    local hit = workspace:Raycast(point+Vector3.new(0,3,0),Vector3.new(0,-8,0),rayParams)
+                                    if hit and hit.Normal.Y > 0.65 and math.abs(hit.Position.Y-point.Y) <= 3 then
+                                        return hit
+                                    end
+                                end
+                                local result = probe(bottom)
+                                if not result then
+                                    -- Center may lie over a seam, curb, or missing streamed part.
+                                    local side = data.alongZ and root.CFrame.RightVector or root.CFrame.LookVector
+                                    for _, offset in ipairs({heading*data.length*0.28,-heading*data.length*0.28,side*data.width*0.28,-side*data.width*0.28}) do
+                                        local hit = probe(bottom+offset)
+                                        if hit and (not result or math.abs(hit.Position.Y-bottom.Y)<math.abs(result.Position.Y-bottom.Y)) then result = hit end
+                                    end
+                                end
+                                if result then
+                                    local normal = result.Normal
+                                    local forward = heading-normal*heading:Dot(normal)
+                                    if forward.Magnitude > 0.01 then
+                                        -- Project a fallback hit's surface onto the vehicle center.
+                                        -- Preserve the original 0.012 stud visible-face clearance.
+                                        local centerOnGround = Vector3.new(bottom.X,result.Position.Y,bottom.Z)
+                                        centerOnGround += Vector3.new(0,-normal:Dot(centerOnGround-result.Position)/normal.Y,0)
+                                        local pos = centerOnGround+normal*(0.012-data.plane.Size.Y/2)
+                                        data.plane.CFrame = CFrame.lookAt(pos,pos+forward.Unit,normal)
+                                        data.surface.Enabled = true
+                                    else data.surface.Enabled = false end
+                                else data.surface.Enabled = false end
+                            end
+                        end
+                        connect(RunService.RenderStepped,function(dt)
+                            if not enabled then return end
+                            elapsed += dt
+                            fullElapsed += dt
+                            -- Retry incomplete vehicles every rendered frame, not every 350 ms.
+                            for model in pairs(candidates) do
+                                if not cars[model] then urgent[model] = true end
+                            end
+                            for model in pairs(urgent) do
+                                if model:IsDescendantOf(workspace) and isTarget(model) then
+                                    createCar(model)
+                                    if cars[model] then urgent[model] = nil end
+                                else
+                                    urgent[model],candidates[model] = nil,nil
+                                end
+                            end
+                            -- Periodic bounds maintenance remains separate from the fast path.
+                            if dirty or elapsed >= 0.35 then
+                                elapsed = 0
+                                local full = fullElapsed >= 2
+                                if full then fullElapsed = 0 end
+                                scanCars(full)
+                            end
+                            updateGround()
+                        end)
+                        local function setHue(value)
+                            if type(value) ~= "number" or value ~= value or value < 0 or value > 1 then return end
+                            hue = value
+                            color = Color3.fromHSV(hue,1,1)
+                            pointer.Position = UDim2.fromScale(hue,0.5)
+                            updateColor()
+                        end
+                        ydPreset.choice("vehicle_underglow_hue",function() return hue end,setHue)
+                        bindVehicleColorSlider(connect, track, trackInput, setHue)
+                        local destroyed = false
+                        local function toggleUnderglow()
+                            if destroyed or not ydAlive then return end
+                            enabled = not enabled
+                            toggle.Text = "Vehicle Underglow: " .. (enabled and "ON" or "OFF")
+                            if enabled then
+                                -- Only one copy of the cosmetic effect at a time.
+                                local standalone = PG:FindFirstChild("UnderglowController")
+                                if standalone and standalone:IsA("ScreenGui") then standalone:Destroy() end
+                                elapsed, fullElapsed = 0,0
+                                dirty = true
+                                scanCars(true)
+                                updateColor()
+                                updateGround()
+                            else
+                                clearAll()
+                                table.clear(candidates)
+                                table.clear(urgent)
+                                dirty = true
+                            end
+                        end
+                        table.insert(connections, ydPreset.bind("vehicle_underglow", toggle, toggle.Activated, toggleUnderglow))
+                        local function cleanup()
+                            if destroyed then return end
+                            destroyed = true
+                            enabled = false
+                            for _, connection in ipairs(connections) do connection:Disconnect() end
+                            table.clear(connections)
+                            clearAll()
+                            effects:Destroy()
+                        end
+                        vehiclePage.Destroying:Connect(cleanup)
+                        VALKYRIEMenuv45.Destroying:Connect(cleanup)
+                        updateColor()
+                    end
+                    initVehicleUnderglow()
+end
+yd_portGlow()
+end
+
 --===== PORT: e11_vehiclesound =====--
 do
 local function yd_port11()
@@ -19505,6 +19975,7 @@ Controls.AntiSitBring = Tabs.Player:Toggle({ Title = "Anti-Sit / Bring", Desc = 
 Controls.AntiElectricFence = Tabs.Player:Toggle({ Title = "Anti-Electric Fence", Desc = "Disables touch/query on Prison_Fences damage parts locally", Value = Settings.AntiElectricFence == true, Callback = function(State) Settings.AntiElectricFence = State SafetyProtections.Set("AntiElectricFence", State) end })
 
 Controls.AntiSkyBarrier = Tabs.Player:Toggle({ Title = "Anti-Sky Barrier", Desc = "Moves your character below the sky kill barrier while ascending", Value = Settings.AntiSkyBarrier == true, Callback = function(State) Settings.AntiSkyBarrier = State SafetyProtections.Set("AntiSkyBarrier", State) end })
+Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Desc = "Parks a shield car on top of you with physics sim radius", Value = false, Callback = function() PortFire("car_shield") end })
 
 
 Controls.AntiKick = Tabs.Player:Toggle({ Title = "Anti-Kick", Desc = "Detects extreme vehicle-seat velocity and returns you to your last safe position", Value = Settings.AntiKick == true, Callback = function(State) Settings.AntiKick = State SafetyProtections.Set("AntiKick", State) end })
@@ -20333,29 +20804,9 @@ Controls.CarTornadoRadius = Tabs.Vehicles:Slider({ Title = "Tornado Radius", Par
 
 Controls.CarTornadoSpeed = Tabs.Vehicles:Slider({ Title = "Tornado Speed", Parent = "Car Tornado", Desc = "Orbit rotation speed", Value = { Min = 1, Max = 8, Default = 2.5 }, Callback = function(Value) Settings.CarTornadoSpeed = tonumber(Value) or 2.5 end })
 
+Controls.AutoPilot = Tabs.Vehicles:Toggle({ Title = "Auto Pilot", Desc = "Ground-aware auto wandering (altyapı engine)", Value = false, Callback = function(State) AutoPilot.Set(State) end })
+
 Tabs.Vehicles:Section({ Title = "Vehicle Appearance & Audio" })
-
-Controls.VehicleAppearance = Tabs.Vehicles:Toggle({
-    Title = "Vehicle Paint",
-    Desc = "Applies a local-only body color/material theme to loaded vehicles",
-    Value = Settings.VehicleAppearance == true,
-    Callback = function(State)
-        Settings.VehicleAppearance = State
-        VehicleCosmetics.SetAppearance(State)
-    end,
-})
-
-Controls.VehicleAppearanceStyle = Tabs.Vehicles:Dropdown({
-    Title = "Paint Theme",
-    Parent = "Vehicle Paint",
-    Desc = "Local body paint palette",
-    Values = { "Cyber Cyan", "Crimson Chrome", "Matte Black", "Gold Rush", "Pearl White" },
-    Value = Settings.VehicleAppearanceStyle or "Cyber Cyan",
-    Callback = function(Value)
-        Settings.VehicleAppearanceStyle = Value or "Cyber Cyan"
-        VehicleCosmetics.SetAppearanceStyle(Settings.VehicleAppearanceStyle)
-    end,
-})
 
 Controls.VehicleRimColor = Tabs.Vehicles:Toggle({
     Title = "Rim Color",
@@ -20378,27 +20829,8 @@ Controls.VehicleRimColorName = Tabs.Vehicles:Dropdown({
     end,
 })
 
-Controls.VehicleUnderglow = Tabs.Vehicles:Toggle({
-    Title = "Underglow",
-    Desc = "Adds a local non-colliding neon ground glow under vehicles",
-    Value = Settings.VehicleUnderglow == true,
-    Callback = function(State)
-        Settings.VehicleUnderglow = State
-        VehicleCosmetics.SetUnderglow(State)
-    end,
-})
-
-Controls.VehicleUnderglowColor = Tabs.Vehicles:Dropdown({
-    Title = "Underglow Color",
-    Parent = "Underglow",
-    Values = { "Red", "Cyan", "Blue", "Green", "Purple", "Gold", "White", "Pink" },
-    Value = Settings.VehicleUnderglowColor or "Cyan",
-    Callback = function(Value)
-        Settings.VehicleUnderglowColor = Value or "Cyan"
-        VehicleCosmetics.SetUnderglowColor(Settings.VehicleUnderglowColor)
-    end,
-})
-
+Controls.YDUnderglow = Tabs.Vehicles:Toggle({ Title = "Vehicle Underglow", Desc = "Ground glow under vehicles (altyapı engine)", Value = false, Callback = function() PortFire("vehicle_underglow") end })
+Controls.YDUnderglowHue = Tabs.Vehicles:Slider({ Title = "Underglow Hue", Parent = "Vehicle Underglow", Desc = "Glow color hue", Value = { Min = 0, Max = 100, Default = 92 }, Callback = function(Value) local choice = PortPreset.choices["vehicle_underglow_hue"]; if choice and choice.set then choice.set(math.clamp(Value / 100, 0, 1)) end end })
 Controls.VehicleSoundEnabled = Tabs.Vehicles:Toggle({
     Title = "Custom Engine Sound",
     Desc = "Replaces recognized engine loops locally while leaving other vehicle audio untouched",
@@ -20463,7 +20895,6 @@ do
     })
 end
 Controls.YDVehicleSpeed = Tabs.Vehicles:Toggle({ Title = "Vehicle Speed", Desc = "Drive-speed override for the vehicle seat", Value = false, Callback = function() PortFire("vehicle_speed") end })
-Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Desc = "Parks a shield car on top of you with physics sim radius", Value = false, Callback = function() PortFire("car_shield") end })
 
 --========================================================--
 -- 9. CONFIGS (KILLFEED, CONFIG MANAGER, PRESETS, UI, UNLOAD)
