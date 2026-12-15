@@ -507,9 +507,35 @@ local UI = (function()
                 local list = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false, LayoutOrder = 2 }, outer)
                 make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, list)
                 local values, value = {}, config.Value
+                local multi = config.Multi == true
+                local selected = {}
+                if multi then
+                    for _, item in ipairs(type(config.Value) == "table" and config.Value or {}) do selected[item] = true end
+                end
                 local control = {}
-                local function render() choice.Text = tostring(value == nil and "Select" or value) .. "  ▾" end
-                function control:Set(v, silent) value = v; render(); if not silent then callback(config, value) end end
+                local function multiList()
+                    local out = {}
+                    for _, item in ipairs(values) do if selected[item] then table.insert(out, tostring(item)) end end
+                    return out
+                end
+                local function render()
+                    if multi then
+                        value = multiList()
+                        choice.Text = (#value == 0 and "Select" or table.concat(value, ", ")) .. "  ▾"
+                    else
+                        choice.Text = tostring(value == nil and "Select" or value) .. "  ▾"
+                    end
+                end
+                function control:Set(v, silent)
+                    if multi then
+                        selected = {}
+                        for _, item in ipairs(type(v) == "table" and v or {}) do selected[item] = true end
+                    else
+                        value = v
+                    end
+                    render()
+                    if not silent then callback(config, value) end
+                end
                 function control:Get() return value end
                 function control:Refresh(newValues)
                     values = type(newValues) == "table" and newValues or {}
@@ -519,7 +545,16 @@ local UI = (function()
                         option.LayoutOrder, option.Size = index, UDim2.new(1, 0, 0, 28)
                         option.TextSize, option.TextWrapped, option.TextTruncate = 12, true, Enum.TextTruncate.None
                         option.AutomaticSize = Enum.AutomaticSize.Y
-                        option.Activated:Connect(function() list.Visible = false; control:Set(item) end)
+                        option.Activated:Connect(function()
+                            if multi then
+                                selected[item] = not selected[item] or nil
+                                render()
+                                callback(config, value)
+                            else
+                                list.Visible = false
+                                control:Set(item)
+                            end
+                        end)
                     end
                 end
                 choice.Activated:Connect(function() list.Visible = not list.Visible end)
@@ -544,6 +579,43 @@ local UI = (function()
                 box.FocusLost:Connect(function() control:Set(box.Text) end)
                 control:Set(value, true)
                 return control
+            end
+            function tab:Notice(config)
+                config = config or {}
+                local outer = nextItem(make("Frame", { BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.Y }, currentGroup()), 0)
+                make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, outer)
+                local bar = make("Frame", {
+                    BackgroundColor3 = colors.recess,
+                    BackgroundTransparency = 0.25,
+                    Size = UDim2.new(1, 0, 0, tonumber(config.Height) or 64),
+                    LayoutOrder = 1,
+                }, outer)
+                round(bar, 8)
+                outline(bar)
+                make("TextLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(12, 0),
+                    Size = UDim2.new(0, 120, 1, 0),
+                    Font = Enum.Font.GothamBold, TextSize = 16,
+                    TextColor3 = colors.muted,
+                    Text = tostring(config.Strike or ""),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                }, bar)
+                make("Frame", {
+                    BackgroundColor3 = colors.muted,
+                    Size = UDim2.new(0, 46, 0, 2),
+                    Position = UDim2.new(0, 14, 0.5, -1),
+                }, bar)
+                make("TextLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(140, 0),
+                    Size = UDim2.new(1, -152, 1, 0),
+                    Font = Enum.Font.GothamBold, TextSize = 16,
+                    TextColor3 = Color3.fromRGB(255, 70, 70),
+                    Text = tostring(config.Text or "coming soon.."),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                }, bar)
+                return { Set = function() end, Get = function() return config.Text end }
             end
             return tab
         end
@@ -614,6 +686,8 @@ local Settings = {
     CrosshairStyle = "Cross",
     CrosshairGap = 5,
     Hitmarker = false,
+    HitmarkerColor = "White",
+    KillHitmarkerColor = "Red",
     KillEffect = false,
     KillEffectStyle = "Shatter",
     DeathEffect = false,
@@ -863,8 +937,6 @@ Teams = Teams
 LocalPlayer = LocalPlayer
 _G.Settings = Settings
 
-local UndergroundConnection = nil
-local UndergroundSavedCFrame = nil
 local ESPObjects = {}
 local ESP_MAX_DIST = 5000
 
@@ -1786,56 +1858,66 @@ local function getGunGiverModel(weaponName)
     return nil
 end
 
+local gettingWeapon = false
+
 local function acquireGun(weaponName)
-    -- Script1-style acquisition: try ItemHandler remote + firetouchinterest (no player teleport)
+    -- script3 (Kayen Hub) TouchGiver grab: move the giver under the map, touch it,
+    -- wait for the tool to replicate, then restore everything.
+    if gettingWeapon then return false end
+    if type(weaponName) ~= "string" or weaponName == "" then return false end
     local char, hum, root = getCharacter()
     if not char or not root or not hum then return false end
     if playerHasGun(weaponName) then return true end
+    if char:FindFirstChild("ForceField") then return false end
 
-    local giverModel = nil
-    local giverPart = nil
-    pcall(function() giverModel = getGunGiverModel(weaponName) end)
-    pcall(function() giverPart = getGiverByWeaponName(weaponName) end)
-
-    local itemPickup = nil
-    if giverModel then
-        itemPickup = giverModel:FindFirstChild("ITEMPICKUP") or giverModel:FindFirstChild("ItemPickup")
-        if not itemPickup then
-            local tg = giverModel:FindFirstChild("TouchGiver")
-            if tg and tg:IsA("BasePart") then itemPickup = tg end
+    local giver
+    for _, v in ipairs(workspace:GetDescendants()) do
+        if v.Name == "TouchGiver" and v:GetAttribute("ToolName") == weaponName then
+            giver = v:FindFirstChildWhichIsA("BasePart")
+            break
         end
     end
-    if not itemPickup then itemPickup = giverPart end
+    if not giver then return false end
 
-    -- 1) ItemHandler remote (Prison Life classic)
-    pcall(function()
-        local remote = workspace:FindFirstChild("Remote")
-        local itemHandler = remote and (remote:FindFirstChild("ItemHandler") or remote:FindFirstChild("ItemHandler2"))
-        if itemHandler and itemPickup then
-            if itemHandler:IsA("RemoteFunction") then
-                itemHandler:InvokeServer(itemPickup)
-            elseif itemHandler:IsA("RemoteEvent") then
-                itemHandler:FireServer(itemPickup)
-            else
-                -- best-effort
-                pcall(function() itemHandler:InvokeServer(itemPickup) end)
-                pcall(function() itemHandler:FireServer(itemPickup) end)
-            end
-        end
-    end)
+    gettingWeapon = true
+    notify("Get Weapons", "Trying to get " .. weaponName .. "...", 3)
 
-    if playerHasGun(weaponName) then return true end
+    local originalCFrame = giver.CFrame
+    local undergroundCFrame = originalCFrame - Vector3.new(0, 15.5, 0)
 
-    -- 2) firetouchinterest
-    pcall(function()
-        if typeof(firetouchinterest) == "function" and root and itemPickup and itemPickup:IsA("BasePart") then
-            firetouchinterest(root, itemPickup, 0)
-            firetouchinterest(root, itemPickup, 1)
-        end
-    end)
+    giver.CanTouch = true
+    giver.CFrame = undergroundCFrame
+    root.Anchored = true
+    pcall(function() char:PivotTo(undergroundCFrame + Vector3.new(0, 5, 0)) end)
 
-    task.wait(0.06)
-    return playerHasGun(weaponName)
+    task.wait(0.25)
+    if firetouchinterest then
+        firetouchinterest(giver, root, 0)
+        task.wait(0.3)
+        firetouchinterest(giver, root, 1)
+    end
+
+    if giver and giver.Parent then
+        giver.CFrame = originalCFrame
+    end
+
+    local obtained = false
+    local elapsed = 0
+    while elapsed < 5.5 do
+        if playerHasGun(weaponName) then obtained = true break end
+        task.wait(0.1)
+        elapsed = elapsed + 0.1
+    end
+
+    if root and root.Parent then root.Anchored = false end
+    gettingWeapon = false
+
+    if obtained then
+        notify("Get Weapons", "Successfully got " .. weaponName .. "!", 3)
+    else
+        notify("Get Weapons", "Failed to get " .. weaponName .. ".", 3)
+    end
+    return obtained
 end
 
 -- Backward-compatible alias (legacy calls)
@@ -1865,6 +1947,7 @@ local AutoGuns = (function()
                 if hasSelection() then
                     local char, hum, root = getCharacter()
                     if char and hum and root and hum.Health > 0 then
+                        local savedCF = root.CFrame
                         for gunName, wanted in pairs(Selected) do
                             if not Enabled then break end
                             if wanted and not playerHasGun(gunName) then
@@ -1872,6 +1955,8 @@ local AutoGuns = (function()
                                 task.wait(0.15)
                             end
                         end
+                        local char2, _, root2 = getCharacter()
+                        if char2 and root2 and savedCF then pcall(function() char2:PivotTo(savedCF) end) end
                     end
                 end
                 task.wait(0.35)
@@ -1978,46 +2063,6 @@ local AutoCriminal = (function()
     }
 end)()
 
---========================================================--
--- UNDERGROUND
---========================================================--
-
-local function stopUnderground()
-    if UndergroundConnection then
-        UndergroundConnection:Disconnect()
-        UndergroundConnection = nil
-    end
-    local _, hum, root = getCharacter()
-    if root then
-        local p = root.Position
-        root.CFrame = CFrame.new(p.X, p.Y + Settings.UndergroundDepth + 4, p.Z) * (root.CFrame - p)
-        resetVel(root)
-    end
-    if hum then hum.WalkSpeed = Settings.DefaultSpeed end
-    UndergroundSavedCFrame = nil
-end
-
-local function startUnderground()
-    if UndergroundConnection then UndergroundConnection:Disconnect(); UndergroundConnection = nil end
-    UndergroundSavedCFrame = nil
-    local _, hum, root = getCharacter()
-    if not root or not hum then return end
-    UndergroundSavedCFrame = root.CFrame
-    UndergroundConnection = RunService.RenderStepped:Connect(function()
-        if not Settings.Underground or not UndergroundSavedCFrame then return end
-        local _, h2, r2 = getCharacter()
-        if not r2 or not h2 then return end
-        local cur = r2.CFrame
-        r2.CFrame = CFrame.new(cur.Position.X, UndergroundSavedCFrame.Position.Y - Settings.UndergroundDepth, cur.Position.Z) * (cur - cur.Position)
-        r2.AssemblyLinearVelocity = Vector3.new(r2.AssemblyLinearVelocity.X, 0, r2.AssemblyLinearVelocity.Z)
-        r2.AssemblyAngularVelocity = Vector3.zero
-    end)
-end
-
-local function setUnderground(state)
-    Settings.Underground = state
-    if state then startUnderground() else stopUnderground() end
-end
 LocalPlayer.CharacterAdded:Connect(function(char)
     local hum = char:WaitForChild("Humanoid", 10)
     local root = char:WaitForChild("HumanoidRootPart", 10)
@@ -2025,9 +2070,6 @@ LocalPlayer.CharacterAdded:Connect(function(char)
     task.wait(0.5)
     hum.WalkSpeed = Settings.DefaultSpeed
     workspace.Gravity = Settings.Gravity
-    if UndergroundConnection then UndergroundConnection:Disconnect(); UndergroundConnection = nil end
-    UndergroundSavedCFrame = nil
-    if Settings.Underground then startUnderground() end
 end)
 
 --========================================================--
@@ -2386,7 +2428,7 @@ local FEInvisible = (function()
             end
         end
         if not state.Highlight then
-            local h = mk("Highlight", { Name = "FEInvisibleGhostOutline", FillTransparency = 1, OutlineColor = Color3.new(1, 1, 1), OutlineTransparency = 1, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop, Adornee = char }, char)
+            local h = mk("Highlight", { Name = "FEInvisibleGhostOutline", FillTransparency = 1, OutlineColor = Color3.fromRGB(255, 0, 0), OutlineTransparency = 1, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop, Adornee = char }, char)
             tweenProp(h, { OutlineTransparency = 0.1 })
             state.Highlight = h
         end
@@ -2731,6 +2773,124 @@ InfJumpState.HeartbeatConn = RunService.Heartbeat:Connect(function()
     pcall(function() isDown = UserInputService:IsKeyDown(Enum.KeyCode.Space) end)
     if InfJumpState.SpaceHeld or isDown then applyInfJumpImpulse() end
 end)
+
+--========================================================--
+-- CHAMS ESP (soft, engine-rendered highlights; no per-frame Lua cost)
+--========================================================--
+local ChamsESP = (function()
+    local Enabled = false
+    local highlights = {}
+    local hooked = {}
+    local FILL = Color3.fromRGB(120, 80, 255)
+    local OUTLINE = Color3.fromRGB(185, 150, 255)
+    local function clear(player)
+        local hl = highlights[player]
+        highlights[player] = nil
+        if hl then pcall(function() hl:Destroy() end) end
+    end
+    local function apply(player)
+        if not Enabled or player == LocalPlayer then return end
+        local char = player.Character
+        if not char or not char.Parent then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not hum or hum.Health <= 0 then clear(player); return end
+        local hl = highlights[player]
+        if not hl or not hl.Parent then
+            hl = Instance.new("Highlight")
+            hl.Name = "VALKYRIE_Chams"
+            hl.FillColor = FILL
+            hl.OutlineColor = OUTLINE
+            hl.FillTransparency = 0.75
+            hl.OutlineTransparency = 0.35
+            hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            highlights[player] = hl
+        end
+        hl.Adornee = char
+        hl.Parent = char
+    end
+    local function hook(player)
+        if player == LocalPlayer or hooked[player] then return end
+        hooked[player] = true
+        player.CharacterAdded:Connect(function() task.delay(0.1, function() apply(player) end) end)
+        player.CharacterRemoving:Connect(function() clear(player) end)
+    end
+    pcall(function()
+        for _, p in ipairs(Players:GetPlayers()) do hook(p); apply(p) end
+        Players.PlayerAdded:Connect(function(p) hook(p) end)
+        Players.PlayerRemoving:Connect(function(p) hooked[p] = nil; clear(p) end)
+    end)
+    return {
+        Set = function(state)
+            Enabled = state == true
+            if Enabled then
+                pcall(function() for _, p in ipairs(Players:GetPlayers()) do apply(p) end end)
+            else
+                for p in pairs(highlights) do clear(p) end
+            end
+            return Enabled
+        end,
+        Get = function() return Enabled end,
+    }
+end)()
+
+--========================================================--
+-- AUTO PILOT (from altyapı: ground-aware wandering controller)
+--========================================================--
+local AutoPilot = (function()
+    local rng = Random.new()
+    local enabled = false
+    local session = 0
+
+    local function wander(mySession)
+        while enabled and session == mySession do
+            local character = LocalPlayer.Character
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            local root = character and character:FindFirstChild("HumanoidRootPart")
+            if humanoid and root and humanoid.Health > 0 then
+                local angle = rng:NextNumber(0, math.pi * 2)
+                local distance = rng:NextNumber(10, 25)
+                local offset = Vector3.new(math.cos(angle) * distance, 0, math.sin(angle) * distance)
+                local origin = root.Position + offset + Vector3.new(0, 35, 0)
+                local rayParams = RaycastParams.new()
+                rayParams.FilterType = Enum.RaycastFilterType.Exclude
+                rayParams.FilterDescendantsInstances = { character }
+                local ground = workspace:Raycast(origin, Vector3.new(0, -100, 0), rayParams)
+                local destination = ground and (ground.Position + Vector3.new(0, 2, 0)) or (root.Position + offset)
+                humanoid:MoveTo(destination)
+                local startAt = os.clock()
+                while enabled and session == mySession and os.clock() - startAt < 3 do
+                    if not root.Parent or humanoid.Health <= 0 then break end
+                    if (root.Position - destination).Magnitude < 5 then break end
+                    task.wait(0.1)
+                end
+            else
+                task.wait(0.5)
+            end
+            task.wait(0.15)
+        end
+    end
+
+    return {
+        Set = function(state)
+            enabled = state == true
+            session = session + 1
+            if enabled then
+                local current = session
+                task.spawn(wander, current)
+            else
+                local character = LocalPlayer.Character
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                local root = character and character:FindFirstChild("HumanoidRootPart")
+                if humanoid and root then
+                    humanoid:MoveTo(root.Position)
+                    humanoid:Move(Vector3.zero)
+                end
+            end
+            return enabled
+        end,
+        Get = function() return enabled end,
+    }
+end)()
 
 --========================================================--
 -- RETURN ON DEATH
@@ -4729,6 +4889,7 @@ local SilentAim = (function()
 		end
 		local pl = {}
 		local lastTargetPlayer, lastTargetPart
+		local nextTargetScan = 0
 		local old, hookedBullet
 		local rand = Random.new()
 		local SETTINGS = {Range = 150, HitChance = 85, HeadshotChance = 65, TeamCheck = true,
@@ -5156,7 +5317,17 @@ local SilentAim = (function()
 		            table.clear(OriginScanner.Cache)
 		            updateEntities()
 		            local now = os.clock()
-		            if wallbangV2Enabled and v2Update then v2Update() end
+		                        if silentAimEnabled and now >= nextTargetScan then
+		                            nextTargetScan = now + 0.12
+		                            local camera = workspace.CurrentCamera
+		                            if camera and entitylib.isAlive then
+		                                local savedChance = SETTINGS.HitChance
+		                                SETTINGS.HitChance = 100
+		                                local found = getTarget(camera.CFrame.Position, SETTINGS.LimitFallback, false)
+		                                SETTINGS.HitChance = savedChance
+		                                if not found then lastTargetPlayer, lastTargetPart = nil, nil end
+		                            end
+		                        end		            if wallbangV2Enabled and v2Update then v2Update() end
 		            if entitylib.isAlive and wallbangEnabled then
 		                while localPositions[1] and now - localPositions[1][2] > 0.1 do table.remove(localPositions, 1) end
 		                local pos = entitylib.character.RootPart.Position
@@ -6540,7 +6711,18 @@ local VisualExtras = (function()
             end
         end
     end
-    local lastHitAt, lastFireAt = 0, 0
+    local lastHitAt, lastFireAt, lastKillAt = 0, 0, 0
+    local HIT_COLOR_NAMES = {
+        White = Color3.new(1, 1, 1),
+        Red = Color3.fromRGB(255, 60, 60),
+        Green = Color3.fromRGB(80, 255, 120),
+        Blue = Color3.fromRGB(80, 160, 255),
+        Purple = Color3.fromRGB(190, 110, 255),
+        Yellow = Color3.fromRGB(255, 220, 80),
+        Cyan = Color3.fromRGB(80, 235, 255),
+        Orange = Color3.fromRGB(255, 150, 60),
+        Pink = Color3.fromRGB(255, 130, 200),
+    }
     local prevHP = setmetatable({}, { __mode = "k" })
     trackConn(UserInputService.InputBegan:Connect(function(input, gpe)
         if not gpe and input.UserInputType == Enum.UserInputType.MouseButton1 then lastFireAt = os.clock() end
@@ -6784,7 +6966,8 @@ local VisualExtras = (function()
     end
     local function updateCrosshairAndHitEffects(now)
         updateMouseCursor()
-        local mousePos = getCrosshairPos()
+        local _cam = workspace.CurrentCamera
+        local mousePos = _cam and Vector2.new(_cam.ViewportSize.X * 0.5, _cam.ViewportSize.Y * 0.5) or getCrosshairPos()
         crosshairRoot.Visible = Settings.CustomCrosshair == true
         if crosshairRoot.Visible then
             local style = Settings.CrosshairStyle or "Cross"
@@ -6817,11 +7000,15 @@ local VisualExtras = (function()
                                 lastHitAt = now
                                 lastDamagedAt[hum] = now
                             end
-                            if Settings.KillEffect and old > 0 and hum.Health <= 0 then
+                            if old > 0 and hum.Health <= 0 then
                                 local damagedByUs = (lastDamagedAt[hum] and (now - lastDamagedAt[hum]) < 3.0) or p == tkTarget or firing
                                 if damagedByUs then
-                                    local ref = p.Character:FindFirstChild("HumanoidRootPart") or p.Character:FindFirstChild("Head")
-                                    if ref then spawnKillEffect(ref.Position, p.Character) end
+                                    lastKillAt = now
+                                    lastHitAt = now
+                                    if Settings.KillEffect then
+                                        local ref = p.Character:FindFirstChild("HumanoidRootPart") or p.Character:FindFirstChild("Head")
+                                        if ref then spawnKillEffect(ref.Position, p.Character) end
+                                    end
                                 end
                             end
                         end
@@ -6835,7 +7022,9 @@ local VisualExtras = (function()
             hitmarkerRoot.Visible = elapsed < 0.18
             if hitmarkerRoot.Visible then
                 hitmarkerRoot.Position = UDim2.fromOffset(mousePos.X, mousePos.Y)
-                for _, t in ipairs(hitTicks) do t.BackgroundTransparency = elapsed / 0.18 end
+                local killFlash = (now - lastKillAt) < 0.18
+                local col = HIT_COLOR_NAMES[killFlash and Settings.KillHitmarkerColor or Settings.HitmarkerColor] or Color3.new(1, 1, 1)
+                for _, t in ipairs(hitTicks) do t.BackgroundColor3 = col; t.BackgroundTransparency = elapsed / 0.18 end
             end
         else
             hitmarkerRoot.Visible = false
@@ -11478,10 +11667,14 @@ local function EDPLXHQ_fake_script() -- WallEsp.client
 				-- Share the original renderer; display names are literal Roblox nicknames.
 				local username = escapeName(other.Name)
 				local nickname = escapeName(other.DisplayName)
-				local nameText = usernameEnabled and username or nickname
-				local secondLine = usernameEnabled and nicknameEnabled and nickname ~= username
+				local nameText
+				if usernameEnabled and nicknameEnabled and nickname ~= username then
+					nameText = nickname .. " (" .. username .. ")"
+				else
+					nameText = usernameEnabled and username or nickname
+				end
+				local secondLine = false
 				if symbol then nameText = nameText .. ' <font color="#FFFFFF">' .. symbol .. '</font>' end
-				if secondLine then nameText = nameText .. "\n" .. nickname end
 				if entry.username.Text ~= nameText then entry.username.Text = nameText end
 				entry.username.TextColor3 = other.TeamColor.Color
 				local nameSize = math.clamp(math.floor(10 + (y2 - y1) * 0.025 + 0.5), 10, 14)
@@ -14370,7 +14563,7 @@ ydConnect(RunService.PreRender, updateC4Esp)
                                     label.TextColor3 = Color3.fromRGB(0, 235, 255)
                                     label.TextStrokeColor3 = Color3.new(0, 0, 0)
                                     label.TextStrokeTransparency = 0.15
-                                    label.Text = "FORCEFIELD"
+                                    label.Text = "[🛡]"
                                     label.Parent = tag
                                     tag.Parent = holder
                                     tags[plr] = tag
@@ -16011,6 +16204,417 @@ local function yd_port10()
                     initVehicleAppearance()
 end
 yd_port10()
+end
+
+--===== PORT: altyapı vehicle underglow (bindVehicleColorSlider + initVehicleUnderglow) =====--
+do
+local function yd_portGlow()
+                    local function bindVehicleColorSlider(connect, track, hit, setHue)
+                        local inputService = game:GetService("UserInputService")
+                        local activeInput
+                        local function visible()
+                            return ydAlive and Frame.Visible and vehiclePage.Visible
+                                and hit:IsDescendantOf(vehiclePage) and hit.Visible
+                                and hit.Parent.Visible and track.AbsoluteSize.X > 0
+                        end
+                        local function pick(position)
+                            setHue(math.clamp((position.X - track.AbsolutePosition.X)
+                                / math.max(1, track.AbsoluteSize.X), 0, 1))
+                        end
+                        local function begin(input)
+                            if not visible() or activeInput then return end
+                            if input.UserInputType ~= Enum.UserInputType.MouseButton1
+                                and input.UserInputType ~= Enum.UserInputType.Touch then return end
+                            activeInput = input
+                            pick(input.Position)
+                        end
+                        connect(hit.InputBegan, begin)
+                        connect(track.InputBegan, begin)
+                        -- A GUI overlay can intercept InputBegan; recover the drag using the
+                        -- same enlarged slider hit area, without requiring another click.
+                        connect(inputService.InputBegan, function(input)
+                            if not visible() or activeInput then return end
+                            if input.UserInputType ~= Enum.UserInputType.MouseButton1
+                                and input.UserInputType ~= Enum.UserInputType.Touch then return end
+                            local position, topLeft, size = input.Position, hit.AbsolutePosition, hit.AbsoluteSize
+                            if position.X >= topLeft.X and position.X <= topLeft.X + size.X
+                                and position.Y >= topLeft.Y and position.Y <= topLeft.Y + size.Y then
+                                begin(input)
+                            end
+                        end)
+                        connect(inputService.InputChanged, function(input)
+                            if not visible() then activeInput = nil; return end
+                            if not activeInput then return end
+                            if input == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1
+                                and input.UserInputType == Enum.UserInputType.MouseMovement) then
+                                pick(input.Position)
+                            end
+                        end)
+                        connect(inputService.InputEnded, function(input)
+                            if input == activeInput or (activeInput
+                                and activeInput.UserInputType == Enum.UserInputType.MouseButton1
+                                and input.UserInputType == Enum.UserInputType.MouseButton1) then
+                                activeInput = nil
+                            end
+                        end)
+                        connect(vehiclePage:GetPropertyChangedSignal("Visible"), function()
+                            if not vehiclePage.Visible then activeInput = nil end
+                        end)
+                        connect(Frame:GetPropertyChangedSignal("Visible"), function()
+                            if not Frame.Visible then activeInput = nil end
+                        end)
+                    end
+                    local function initVehicleUnderglow()
+                        local Players = game:GetService("Players")
+                        local UIS = game:GetService("UserInputService")
+                        local RunService = game:GetService("RunService")
+                        local PG = Players.LocalPlayer:WaitForChild("PlayerGui")
+                        local enabled = false
+                        local color = Color3.fromRGB(255, 0, 170)
+                        local strength = 1 -- Fixed at maximum glow strength
+                        local cars, connections = {}, {}
+
+                        local effects = Instance.new("Folder")
+                        effects.Name = "YDVehicleUnderglowFX"
+                        effects.Parent = workspace
+
+                        local function connect(signal, callback)
+                            local c = signal:Connect(callback)
+                            table.insert(connections, c)
+                            return c
+                        end
+                        local function round(obj, radius)
+                            local c = Instance.new("UICorner")
+                            c.CornerRadius = radius
+                            c.Parent = obj
+                        end
+                        local function make(class, parent, props)
+                            local obj = Instance.new(class)
+                            for k, v in pairs(props) do obj[k] = v end
+                            if obj:IsA("GuiObject") and parent:IsA("GuiObject") and (parent.Name == "VehicleUnderglowControls" or parent:GetAttribute("YDVehiclePicker")) then
+                                if props.ZIndex == nil then obj.ZIndex = parent.ZIndex + 1 end
+                                obj:SetAttribute("YDVehiclePicker", true)
+                            end
+                            obj.Parent = parent
+                            return obj
+                        end
+                        local main = make("Frame", vehiclePage, {Name = "VehicleUnderglowControls", Size = UDim2.new(1,-16,0,54), Position = UDim2.fromOffset(8,150), BackgroundColor3 = Color3.fromRGB(16,16,22), BackgroundTransparency = 0.25, BorderSizePixel = 0, ZIndex = 72})
+                        round(main, UDim.new(0,8))
+                        local stroke = make("UIStroke", main, {Color = color, Thickness = 2})
+                        local function label(text,x,y,w,h,size)
+                            return make("TextLabel", main, {Size = UDim2.fromOffset(w,h), Position = UDim2.fromOffset(x,y), BackgroundTransparency = 1, Text = text, Font = Enum.Font.GothamBold, TextSize = size, TextColor3 = Color3.new(1,1,1)})
+                        end
+                        local toggle = movementRow(vehiclePage, "VehicleUnderglowToggle", "Vehicle Underglow: OFF", UDim2.fromOffset(8,119), UDim2.new(1,-16,0,20), 72)
+                        local colorLabel = label("Underglow Color",12,4,240,20,13)
+                        colorLabel.Font = Enum.Font.RobotoCondensed
+                        colorLabel.TextXAlignment = Enum.TextXAlignment.Left
+                        local track = make("TextButton",main,{Name = "VehicleUnderglowColorTrack",Size = UDim2.new(1,-24,0,6),Position = UDim2.fromOffset(12,32),BackgroundColor3 = Color3.new(1,1,1),BorderSizePixel = 0,Text = "",AutoButtonColor = false,Active = true})
+                        round(track, UDim.new(1,0))
+                        local rainbow = {}
+                        for i = 0,6 do
+                            rainbow[#rainbow+1] = ColorSequenceKeypoint.new(i/6, Color3.fromHSV(i/6,1,1))
+                        end
+                        make("UIGradient",track,{Color = ColorSequence.new(rainbow)})
+                        local hue = 0
+                        pcall(function() hue = color:ToHSV() end)
+                        local pointer = make("Frame",track,{Name = "ColorSliderThumb",Size = UDim2.fromOffset(12,16),AnchorPoint = Vector2.new(0.5,0.5),Position = UDim2.fromScale(hue,0.5),BackgroundColor3 = color,BorderSizePixel = 0,ZIndex = 75})
+                        round(pointer, UDim.new(0,3))
+                        make("UIStroke",pointer,{Color = Color3.new(1,1,1),Thickness = 1.5})
+                        local trackInput = make("Frame",main,{Name = "ColorSliderInput",Size = UDim2.new(1,-12,0,26),Position = UDim2.fromOffset(6,22),BackgroundTransparency = 1,Active = true,ZIndex = 76})
+
+                        local function removeCar(model)
+                            local data = cars[model]
+                            if not data then return end
+                            cars[model] = nil
+                            data.plane:Destroy()
+                            for _, a in ipairs(data.attachments) do a:Destroy() end
+                        end
+                        local function clearAll()
+                            for model in pairs(cars) do removeCar(model) end
+                        end
+                        local function updateColor()
+                            stroke.Color, pointer.BackgroundColor3 = color,color
+                            for _, data in pairs(cars) do
+                                for i, layer in ipairs(data.layers) do
+                                    layer.BackgroundColor3 = color
+                                    layer.BackgroundTransparency = 1-strength*(0.018+i/#data.layers*0.095)
+                                end
+                                for _, light in ipairs(data.lights) do
+                                    light.Color,light.Brightness = color,strength*3
+                                end
+                            end
+                        end
+                        local function getBounds(model,root)
+                            local min = Vector3.new(math.huge,math.huge,math.huge)
+                            local max = -min
+                            local found = false
+                            for _, part in ipairs(model:GetDescendants()) do
+                                if part:IsA("BasePart") and part.Transparency < 0.98 then
+                                    found = true
+                                    local cf,half = root.CFrame:ToObjectSpace(part.CFrame),part.Size/2
+                                    for x = -1,1,2 do
+                                        for y = -1,1,2 do
+                                            for z = -1,1,2 do
+                                                local p = cf:PointToWorldSpace(Vector3.new(x*half.X,y*half.Y,z*half.Z))
+                                                min = Vector3.new(math.min(min.X,p.X),math.min(min.Y,p.Y),math.min(min.Z,p.Z))
+                                                max = Vector3.new(math.max(max.X,p.X),math.max(max.Y,p.Y),math.max(max.Z,p.Z))
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            if found then return min,max end
+                        end
+
+                        -- SPAWN FIX: recognize exact model names and common numbered clone suffixes.
+                        local function isTarget(model)
+                            if not model:IsA("Model") then return false end
+                            local name = string.lower(model.Name):gsub("^%s+", ""):gsub("%s+$", "")
+                            name = name:gsub("[%s_%-]*%(%d+%)$", ""):gsub("[%s_%-]*%d+$", "")
+                            return name == "sedan" or name == "squad"
+                        end
+                        local function getRoot(model)
+                            return model:FindFirstChildWhichIsA("VehicleSeat",true) or model.PrimaryPart
+                        end
+                        local function createCar(model)
+                            local root = getRoot(model)
+                            -- Leave incomplete spawns pending so they can be retried.
+                            if not root or not root:IsDescendantOf(model) then return end
+                            local min,max = getBounds(model,root)
+                            if not min then return end
+                            local size,middle = max-min,(min+max)/2
+                            local alongZ = size.Z >= size.X
+                            local width,length = alongZ and size.X or size.Z,alongZ and size.Z or size.X
+                            -- Replication can expose a seat or a few parts before the full car.
+                            -- Refit existing effects in place as the rest of the geometry arrives.
+                            if width < 2 or length < 3 or width > 25 or length > 45 or middle.Magnitude > 18 then return end
+                            local existing = cars[model]
+                            if existing then
+                                if existing.root ~= root or existing.plane.Parent ~= effects or not existing.surface.Parent then
+                                    removeCar(model)
+                                else
+                                    existing.middle, existing.bottom, existing.alongZ = middle,min.Y,alongZ
+                                    existing.width, existing.length = width,length
+                                    existing.plane.Size = Vector3.new(width*1.32,0.02,length*1.17)
+                                    existing.surface.CanvasSize = Vector2.new(300,math.floor(300*length/math.max(width,1)))
+                                    local index = 0
+                                    for _, side in ipairs({-1,1}) do
+                                        for _, forward in ipairs({-0.3,0,0.3}) do
+                                            index += 1
+                                            local x,z = width*0.36*side,length*forward
+                                            if not alongZ then x,z = z,x end
+                                            local attachment = existing.attachments[index]
+                                            if attachment and attachment.Parent == root then
+                                                attachment.Position = Vector3.new(middle.X+x,min.Y+1.15,middle.Z+z)
+                                            else
+                                                removeCar(model)
+                                                return
+                                            end
+                                        end
+                                    end
+                                    return
+                                end
+                            end
+                            local plane = make("Part",effects,{Name = "SoftGroundGlow",Size = Vector3.new(width*1.32,0.02,length*1.17),Transparency = 1,Anchored = true,CanCollide = false,CanTouch = false,CanQuery = false,CastShadow = false})
+                            local surface = make("SurfaceGui",plane,{Name = "NeonGroundEffect",Face = Enum.NormalId.Top,SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,CanvasSize = Vector2.new(300,math.floor(300*length/math.max(width,1))),LightInfluence = 0,AlwaysOnTop = false,Enabled = false})
+                            local data = {root = root,plane = plane,surface = surface,layers = {},lights = {},attachments = {},middle = middle,bottom = min.Y,alongZ = alongZ,width = width,length = length}
+                            -- Same feathered ground effect as the previous version.
+                            for i = 1,32 do
+                                local t = (i-1)/31
+                                local scale = 1-t*0.65
+                                local layer = make("Frame",surface,{AnchorPoint = Vector2.new(0.5,0.5),Position = UDim2.fromScale(0.5,0.5),Size = UDim2.fromScale(scale,scale),BackgroundColor3 = color,BackgroundTransparency = 1-strength*(0.018+t*0.095),BorderSizePixel = 0,ZIndex = i})
+                                round(layer,UDim.new(0.5,0))
+                                table.insert(data.layers,layer)
+                            end
+                            for _, side in ipairs({-1,1}) do
+                                for _, forward in ipairs({-0.3,0,0.3}) do
+                                    local x,z = width*0.36*side,length*forward
+                                    if not alongZ then x,z = z,x end
+                                    local attachment = make("Attachment",root,{Name = "_RealUnderglow",Position = Vector3.new(middle.X+x,min.Y+1.15,middle.Z+z)})
+                                    local light = make("SpotLight",attachment,{Face = Enum.NormalId.Bottom,Angle = 145,Range = 9,Brightness = strength*3,Color = color,Shadows = false})
+                                    table.insert(data.attachments,attachment)
+                                    table.insert(data.lights,light)
+                                end
+                            end
+                            cars[model] = data
+                        end
+
+                        -- SPAWN FIX: use workspace-wide discovery, not just the first CarContainer.
+                        local candidates, urgent = {}, {}
+                        local dirty = true
+                        local function discoverCars()
+                            table.clear(candidates)
+                            for _, obj in ipairs(workspace:GetDescendants()) do
+                                if isTarget(obj) then candidates[obj] = true; if not cars[obj] then urgent[obj] = true end end
+                            end
+                            dirty = false
+                        end
+                        local function scanCars(fullScan)
+                            if not enabled then return end
+                            if fullScan or dirty then discoverCars() end
+                            for model,data in pairs(cars) do
+                                if not model:IsDescendantOf(workspace) or not isTarget(model)
+                                    or not data.root:IsDescendantOf(model) or getRoot(model) ~= data.root then
+                                    removeCar(model)
+                                end
+                            end
+                            for model in pairs(candidates) do
+                                if model:IsDescendantOf(workspace) and isTarget(model) then
+                                    -- Retry every scan until the spawned model has a usable chassis.
+                                    createCar(model)
+                                else
+                                    candidates[model] = nil
+                                end
+                            end
+                        end
+                        -- SPAWN FIX: discover newly inserted or reparented models, including nested ones.
+                        connect(workspace.DescendantAdded,function(obj)
+                            if not enabled then return end
+                            if not obj:IsA("Model") and not obj:IsA("BasePart") then return end
+                            local ancestor = obj
+                            while ancestor and ancestor ~= workspace do
+                                if isTarget(ancestor) then
+                                    candidates[ancestor], urgent[ancestor] = true, true
+                                    return
+                                end
+                                ancestor = ancestor.Parent
+                            end
+                        end)
+                        connect(workspace.DescendantRemoving,function(obj)
+                            if cars[obj] then removeCar(obj) end
+                            if candidates[obj] then candidates[obj] = nil end
+                            urgent[obj] = nil
+                        end)
+
+                        local rayParams = RaycastParams.new()
+                        rayParams.FilterType = Enum.RaycastFilterType.Exclude
+                        rayParams.IgnoreWater = true
+                        rayParams.RespectCanCollide = true -- only physical road / ground surfaces
+                        local elapsed, fullElapsed = 0,0
+                        local function updateGround()
+                            if not enabled then return end
+                            local excluded = {effects}
+                            for model in pairs(candidates) do
+                                if model:IsDescendantOf(workspace) then table.insert(excluded,model) end
+                            end
+                            local visualShells = workspace:FindFirstChild("YDVehicleAppearanceVisuals")
+                            if visualShells then table.insert(excluded,visualShells) end
+                            for _, player in ipairs(Players:GetPlayers()) do
+                                if player.Character then table.insert(excluded,player.Character) end
+                            end
+                            rayParams.FilterDescendantsInstances = excluded
+                            for model,data in pairs(cars) do
+                                local root = data.root
+                                if not root:IsDescendantOf(model) or not data.plane.Parent or not data.surface.Parent then
+                                    removeCar(model)
+                                    continue
+                                end
+                                local bottom = root.CFrame:PointToWorldSpace(Vector3.new(data.middle.X,data.bottom,data.middle.Z))
+                                local heading = data.alongZ and root.CFrame.LookVector or root.CFrame.RightVector
+                                -- A wider vertical search handles low chassis and partially loaded spawns.
+                                -- Keep the plane hidden until an actual ground surface is found.
+                                local function probe(point)
+                                    local hit = workspace:Raycast(point+Vector3.new(0,3,0),Vector3.new(0,-8,0),rayParams)
+                                    if hit and hit.Normal.Y > 0.65 and math.abs(hit.Position.Y-point.Y) <= 3 then
+                                        return hit
+                                    end
+                                end
+                                local result = probe(bottom)
+                                if not result then
+                                    -- Center may lie over a seam, curb, or missing streamed part.
+                                    local side = data.alongZ and root.CFrame.RightVector or root.CFrame.LookVector
+                                    for _, offset in ipairs({heading*data.length*0.28,-heading*data.length*0.28,side*data.width*0.28,-side*data.width*0.28}) do
+                                        local hit = probe(bottom+offset)
+                                        if hit and (not result or math.abs(hit.Position.Y-bottom.Y)<math.abs(result.Position.Y-bottom.Y)) then result = hit end
+                                    end
+                                end
+                                if result then
+                                    local normal = result.Normal
+                                    local forward = heading-normal*heading:Dot(normal)
+                                    if forward.Magnitude > 0.01 then
+                                        -- Project a fallback hit's surface onto the vehicle center.
+                                        -- Preserve the original 0.012 stud visible-face clearance.
+                                        local centerOnGround = Vector3.new(bottom.X,result.Position.Y,bottom.Z)
+                                        centerOnGround += Vector3.new(0,-normal:Dot(centerOnGround-result.Position)/normal.Y,0)
+                                        local pos = centerOnGround+normal*(0.012-data.plane.Size.Y/2)
+                                        data.plane.CFrame = CFrame.lookAt(pos,pos+forward.Unit,normal)
+                                        data.surface.Enabled = true
+                                    else data.surface.Enabled = false end
+                                else data.surface.Enabled = false end
+                            end
+                        end
+                        connect(RunService.RenderStepped,function(dt)
+                            if not enabled then return end
+                            elapsed += dt
+                            fullElapsed += dt
+                            -- Retry incomplete vehicles every rendered frame, not every 350 ms.
+                            for model in pairs(candidates) do
+                                if not cars[model] then urgent[model] = true end
+                            end
+                            for model in pairs(urgent) do
+                                if model:IsDescendantOf(workspace) and isTarget(model) then
+                                    createCar(model)
+                                    if cars[model] then urgent[model] = nil end
+                                else
+                                    urgent[model],candidates[model] = nil,nil
+                                end
+                            end
+                            -- Periodic bounds maintenance remains separate from the fast path.
+                            if dirty or elapsed >= 0.35 then
+                                elapsed = 0
+                                local full = fullElapsed >= 2
+                                if full then fullElapsed = 0 end
+                                scanCars(full)
+                            end
+                            updateGround()
+                        end)
+                        local function setHue(value)
+                            if type(value) ~= "number" or value ~= value or value < 0 or value > 1 then return end
+                            hue = value
+                            color = Color3.fromHSV(hue,1,1)
+                            pointer.Position = UDim2.fromScale(hue,0.5)
+                            updateColor()
+                        end
+                        ydPreset.choice("vehicle_underglow_hue",function() return hue end,setHue)
+                        bindVehicleColorSlider(connect, track, trackInput, setHue)
+                        local destroyed = false
+                        local function toggleUnderglow()
+                            if destroyed or not ydAlive then return end
+                            enabled = not enabled
+                            toggle.Text = "Vehicle Underglow: " .. (enabled and "ON" or "OFF")
+                            if enabled then
+                                -- Only one copy of the cosmetic effect at a time.
+                                local standalone = PG:FindFirstChild("UnderglowController")
+                                if standalone and standalone:IsA("ScreenGui") then standalone:Destroy() end
+                                elapsed, fullElapsed = 0,0
+                                dirty = true
+                                scanCars(true)
+                                updateColor()
+                                updateGround()
+                            else
+                                clearAll()
+                                table.clear(candidates)
+                                table.clear(urgent)
+                                dirty = true
+                            end
+                        end
+                        table.insert(connections, ydPreset.bind("vehicle_underglow", toggle, toggle.Activated, toggleUnderglow))
+                        local function cleanup()
+                            if destroyed then return end
+                            destroyed = true
+                            enabled = false
+                            for _, connection in ipairs(connections) do connection:Disconnect() end
+                            table.clear(connections)
+                            clearAll()
+                            effects:Destroy()
+                        end
+                        vehiclePage.Destroying:Connect(cleanup)
+                        VALKYRIEMenuv45.Destroying:Connect(cleanup)
+                        updateColor()
+                    end
+                    initVehicleUnderglow()
+end
+yd_portGlow()
 end
 
 --===== PORT: e11_vehiclesound =====--
@@ -18840,6 +19444,16 @@ local function unforcekick()
     notify("ForceKick", "Stopped", 3)
 end
 
+ydPreset.bind("forcekick_selected", nil, nil, function()
+    local name = YDSelectedTargetName
+    if type(name) == "string" and name ~= "" then
+        forcekick(name)
+    else
+        notify("ForceKick", "First, choose a player", 3)
+    end
+end)
+ydPreset.bind("forcekick_stop", nil, nil, function() unforcekick() end)
+
 -- ─── GUI: on-screen input ────────────────────────────────────────────────────
 -- Screenshot-inspired presentation layer only. Force Kick callbacks below remain unchanged.
 
@@ -19361,8 +19975,8 @@ Controls.AntiSitBring = Tabs.Player:Toggle({ Title = "Anti-Sit / Bring", Desc = 
 Controls.AntiElectricFence = Tabs.Player:Toggle({ Title = "Anti-Electric Fence", Desc = "Disables touch/query on Prison_Fences damage parts locally", Value = Settings.AntiElectricFence == true, Callback = function(State) Settings.AntiElectricFence = State SafetyProtections.Set("AntiElectricFence", State) end })
 
 Controls.AntiSkyBarrier = Tabs.Player:Toggle({ Title = "Anti-Sky Barrier", Desc = "Moves your character below the sky kill barrier while ascending", Value = Settings.AntiSkyBarrier == true, Callback = function(State) Settings.AntiSkyBarrier = State SafetyProtections.Set("AntiSkyBarrier", State) end })
+Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Desc = "Parks a shield car on top of you with physics sim radius", Value = false, Callback = function() PortFire("car_shield") end })
 
-Controls.AntiRagdoll = Tabs.Player:Toggle({ Title = "Anti-Ragdoll", Desc = "Disables the FallingDown humanoid state and restores it when disabled", Value = Settings.AntiRagdoll == true, Callback = function(State) Settings.AntiRagdoll = State SafetyProtections.Set("AntiRagdoll", State) end })
 
 Controls.AntiKick = Tabs.Player:Toggle({ Title = "Anti-Kick", Desc = "Detects extreme vehicle-seat velocity and returns you to your last safe position", Value = Settings.AntiKick == true, Callback = function(State) Settings.AntiKick = State SafetyProtections.Set("AntiKick", State) end })
 
@@ -19384,13 +19998,13 @@ Controls.YDRemoveDoors = Tabs.Player:Toggle({ Title = "Remove Doors", Desc = "Un
 -- VALKYRIE ESP family below, not Sonuc's.
 Tabs.Visuals:Section({ Title = "ESP" })
 Controls.YDEspXray = Tabs.Visuals:Toggle({ Title = "X-Ray Vision", Desc = "See characters through walls", Value = false, Callback = function() PortFire("xray") end })
-Controls.YDEspName = Tabs.Visuals:Toggle({ Title = "Username ESP", Desc = "Shows player usernames through walls", Value = false, Callback = function() PortFire("name_esp") end })
-Controls.YDEspNickname = Tabs.Visuals:Toggle({ Title = "Nickname ESP", Desc = "Shows display names through walls", Value = false, Callback = function() PortFire("nickname_esp") end })
+Controls.YDEspName = Tabs.Visuals:Toggle({ Title = "Name ESP", Desc = "Shows nickname (username) through walls", Value = false, Callback = function() PortFire("name_esp") PortFire("nickname_esp") end })
 Controls.YDEspPriority = Tabs.Visuals:Toggle({ Title = "Priority ESP", Desc = "Inline priority marker on tracked players", Value = false, Callback = function() PortFire("priority_esp") end })
 Controls.YDEspC4 = Tabs.Visuals:Toggle({ Title = "C4 ESP", Desc = "Marks planted C4 with distance", Value = false, Callback = function() PortFire("c4_esp") end })
 Controls.YDEspWeapon = Tabs.Visuals:Toggle({ Title = "Weapon ESP", Desc = "Shows equipped weapon per player", Value = false, Callback = function() PortFire("weapon_esp") end })
 Controls.YDEspTracer = Tabs.Visuals:Toggle({ Title = "Tracer ESP", Desc = "Snapline to players", Value = false, Callback = function() PortFire("tracer_esp") end })
 Controls.YDEspForcefield = Tabs.Visuals:Toggle({ Title = "Forcefield ESP", Desc = "Highlights players under forcefields", Value = false, Callback = function() PortFire("forcefield_esp") end })
+Controls.YDChams = Tabs.Visuals:Toggle({ Title = "Chams ESP", Desc = "Soft highlight through walls (engine-rendered, light on FPS)", Value = false, Callback = function(State) ChamsESP.Set(State) end })
 
 do
 
@@ -19503,61 +20117,53 @@ Controls.GunSwitchCycleAll = Tabs.Weapons:Toggle({
 
 
 
-Controls.CustomWeaponAppearance = Tabs.Weapons:Toggle({
-    Title = "Custom Weapon Appearance",
-    Desc = "Replaces supported gun meshes with the built-in local visual model",
-    Value = Settings.CustomWeaponAppearance == true,
-    Callback = function(State)
-        Settings.CustomWeaponAppearance = State
-        if CustomWeapon and CustomWeapon.Set then CustomWeapon.Set(State) end
-    end,
-})
 
 
 Tabs.Weapons:Section({ Title = "Guns" })
 
-Controls.AutoGuns = Tabs.Weapons:Toggle({
+local _gunNames = { "M9", "Revolver", "MP5", "AK-47", "M4A1", "FAL", "Remington 870", "M700" }
+
+Controls.GetGuns = Tabs.Weapons:Dropdown({
+    Title = "Get Guns",
+    Desc = "Pick one or more to automatically get them",
+    Multi = true,
+    Values = _gunNames,
+    Value = {},
+    Callback = function(List)
+        task.spawn(function()
+            local char, hum, root = getCharacter()
+            local savedCF = root and root.CFrame
+            for _, gunName in ipairs(List or {}) do
+                if not playerHasGun(gunName) then
+                    pcall(function() acquireGun(gunName) end)
+                    task.wait(0.15)
+                end
+            end
+            local char2, _, root2 = getCharacter()
+            if char2 and root2 and savedCF then pcall(function() char2:PivotTo(savedCF) end) end
+        end)
+    end,
+})
+
+Controls.AutoGunsList = Tabs.Weapons:Dropdown({
     Title = "Auto Guns",
-    Desc = "Automatically gets selected guns (uses ItemHandler/touch, no teleport)",
+    Desc = "Weapons given after every respawn",
+    Multi = true,
+    Values = _gunNames,
+    Value = {},
+    Callback = function(List)
+        if AutoGuns and AutoGuns.SetGuns then AutoGuns.SetGuns(List) end
+    end,
+})
+
+Controls.AutoGuns = Tabs.Weapons:Toggle({
+    Title = "Enable Auto Guns",
+    Desc = "Give the selected weapons after respawn",
     Value = false,
     Callback = function(State)
         if AutoGuns and AutoGuns.SetEnabled then AutoGuns.SetEnabled(State) end
     end,
 })
-
-local _autoGunList = {
-    { "Remington 870", "Remington 870" },
-    { "MP5", "MP5" },
-    { "AK-47", "AK-47" },
-}
-
-for _, g in ipairs(_autoGunList) do
-    local label, gunName = g[1], g[2]
-    Controls["AutoGun_" .. gunName] = Tabs.Weapons:Toggle({
-        Title = "Auto " .. label,
-        Desc = "Automatically keep " .. label .. " in your inventory",
-        Value = false,
-        Callback = function(State)
-            if AutoGuns and AutoGuns.SetGun then AutoGuns.SetGun(gunName, State) end
-        end,
-    })
-
-    Controls["GetGun_" .. gunName] = Tabs.Weapons:Button({
-        Title = "Get " .. label,
-        Desc = "Manually get " .. label .. " once",
-        Callback = function()
-            task.spawn(function()
-                local ok = false
-                pcall(function() ok = acquireGun(gunName) end)
-                if ok or playerHasGun(gunName) then
-                    UI:Notify({ Title = "Guns", Content = "Got " .. label .. ".", Duration = 2, Type = "success" })
-                else
-                    UI:Notify({ Title = "Guns", Content = "Could not get " .. label .. " (try again near spawn/giver).", Duration = 3, Type = "warn" })
-                end
-            end)
-        end,
-    })
-end
 end
 
 
@@ -19604,6 +20210,9 @@ Controls.CrosshairStyle = Tabs.Effects:Dropdown({ Title = "Crosshair Style", Par
 Controls.CrosshairGap = Tabs.Effects:Slider({ Title = "Crosshair Gap", Parent = "Custom Crosshair", Desc = "Center gap size in pixels", Value = { Min = 1, Max = 16, Default = 5 }, Callback = function(Value) Settings.CrosshairGap = tonumber(Value) or 5 end })
 
 Controls.Hitmarker = Tabs.Effects:Toggle({ Title = "Hitmarker", Icon = "hitmarker", Desc = "Flashes X marker on crosshair when damaging enemies", Value = false, Callback = function(State) Settings.Hitmarker = State end })
+local _hitColors = { "White", "Red", "Green", "Blue", "Purple", "Yellow", "Cyan", "Orange", "Pink" }
+Controls.HitmarkerColor = Tabs.Effects:Dropdown({ Title = "Hitmarker Color", Parent = "Hitmarker", Desc = "Flash color for normal hit markers", Values = _hitColors, Value = "White", Callback = function(Value) Settings.HitmarkerColor = Value end })
+Controls.KillHitmarkerColor = Tabs.Effects:Dropdown({ Title = "Kill Hitmarker Color", Parent = "Hitmarker", Desc = "Flash color when the hit kills the target", Values = _hitColors, Value = "Red", Callback = function(Value) Settings.KillHitmarkerColor = Value end })
 
 
 
@@ -19967,27 +20576,47 @@ Controls.ArrestAura = Tabs.Combat:Toggle({
 
 
 Tabs.Combat:Section({ Title = "Kill & Arrest" })
-Controls.YDKillAura = Tabs.Combat:Toggle({ Title = "Kill Aura", Desc = "meleeEvent burst on up to 4 nearby enemies", Value = false, Callback = function() PortFire("kill_aura") end })
-Controls.YDArrestAll = Tabs.Combat:Toggle({ Title = "Arrest All Criminals", Desc = "Teleports to nearest criminal and arrests up to 3 per pass", Value = false, Callback = function() PortFire("arrest_criminals") end })
 
 --========================================================--
 -- 6. TARGET (KILL PLAYER, FORCE KICK, BOTS)
 --========================================================--
 Tabs.Target:Section({ Title = "Target Killer" })
 
-local tkPlayerList = {}
-for _, p in ipairs(game.Players:GetPlayers()) do
-    if p ~= LocalPlayer then table.insert(tkPlayerList, p.Name) end
+local selectedTargetName = ""
+local tkDisplayToName = {}
+local function tkDisplayFor(p)
+    if p.DisplayName == p.Name then return p.Name end
+    return p.DisplayName .. " (" .. p.Name .. ")"
+end
+local function getTkValues()
+    local values, plist = {}, {}
+    tkDisplayToName = {}
+    for _, p in ipairs(game.Players:GetPlayers()) do
+        if p ~= LocalPlayer then table.insert(plist, p) end
+    end
+    table.sort(plist, function(a, b) return tkDisplayFor(a) < tkDisplayFor(b) end)
+    for _, p in ipairs(plist) do
+        local disp = tkDisplayFor(p)
+        tkDisplayToName[disp] = p.Name
+        table.insert(values, disp)
+    end
+    return values
 end
 
 local tkDropdown = Tabs.Target:Dropdown({
     Title = "Target Player",
-    Desc = "Choose the player's name you want to kill",
-    Values = tkPlayerList,
+    Desc = "Choose the player to target (kill, kick, fling, arrest)",
+    Values = getTkValues(),
     Value = nil,
     Callback = function(Value)
-        local target = game.Players:FindFirstChild(Value)
-        if target then TargetKiller.SetTarget(target) end
+        local name = tkDisplayToName[Value]
+        local target = name and game.Players:FindFirstChild(name) or nil
+        if target then
+            TargetKiller.SetTarget(target)
+            selectedTargetName = name
+            Settings.FlingCarTarget = name
+            VehicleFling.SetTarget(name)
+        end
     end,
 })
 
@@ -20020,12 +20649,7 @@ local function scheduleDropdownRefresh()
     _refreshDropdownScheduled = true
     task.delay(0.3, function()
         _refreshDropdownScheduled = false
-        local newList = {}
-        for _, p in ipairs(game.Players:GetPlayers()) do
-            if p ~= LocalPlayer and p.Parent then table.insert(newList, p.Name) end
-        end
-        table.sort(newList)
-        pcall(function() tkDropdown:Refresh(newList) end)
+        pcall(function() tkDropdown:Refresh(getTkValues()) end)
     end)
 end
 game.Players.PlayerAdded:Connect(function(p)
@@ -20038,15 +20662,99 @@ end)
 
 
 Tabs.Target:Section({ Title = "Force Kick" })
-Controls.YDForceKick = Tabs.Target:Button({ Title = "Force Kick", Desc = "Opens the Force Kick window: pick a player, physics-seat kick", Callback = function() PortFire("ForceKickButton") end })
+Controls.YDForceKick = Tabs.Target:Button({ Title = "Force Kick", Desc = "Physics-seat kicks the selected target", Callback = function()
+    if selectedTargetName == "" then
+        UI:Notify({ Title = "Force Kick", Content = "First, choose a player", Duration = 3, Type = "warn" })
+        return
+    end
+    YDSelectedTargetName = selectedTargetName
+    PortFire("forcekick_selected")
+end })
+Controls.YDForceKickStop = Tabs.Target:Button({ Title = "Stop Force Kick", Desc = "Stops the running force kick", Callback = function() PortFire("forcekick_stop") end })
+
+Tabs.Target:Section({ Title = "Fling Car" })
+
+Controls.FlingCar = Tabs.Target:Toggle({
+    Title = "Fling Car",
+    Desc = "Spawns temporary cars and directs owned seats toward the selected target",
+    Value = Settings.FlingCar == true,
+    Callback = function(State)
+        if State and (Settings.FlingCarTarget == "" or not Players:FindFirstChild(Settings.FlingCarTarget)) then
+            Settings.FlingCar = false
+            if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
+            UI:Notify({ Title = "Fling Car", Content = "Select an online player first.", Duration = 3, Type = "warn" })
+            return
+        end
+        Settings.FlingCar = State
+        local enabled = VehicleFling.Set(State)
+        if State and not enabled then
+            Settings.FlingCar = false
+            if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
+            UI:Notify({ Title = "Fling Car", Content = "Required vehicle spawner/remotes are unavailable here.", Duration = 3, Type = "warn" })
+        end
+    end,
+})
+
+VehicleFling.SetNotifier(function(message)
+    UI:Notify({ Title = "Fling Car", Content = tostring(message), Duration = 3 })
+    if tostring(message):lower():find("target left", 1, true) then
+        Settings.FlingCarTarget = ""
+        Settings.FlingCar = false
+        if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
+        VehicleFling.Set(false)
+    end
+end)
+
+flingPlayerAddedConnection = Players.PlayerAdded:Connect(function()
+    task.defer(function()
+        pcall(function() tkDropdown:Refresh(getTkValues()) end)
+    end)
+end)
+flingPlayerRemovingConnection = Players.PlayerRemoving:Connect(function(player)
+    if Settings.FlingCarTarget == player.Name then
+        VehicleFling.SetTarget(nil)
+        Settings.FlingCarTarget, Settings.FlingCar = "", false
+        if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
+        VehicleFling.Set(false)
+        UI:Notify({ Title = "Fling Car", Content = "The selected player left; fling was stopped.", Duration = 3 })
+    end
+    task.defer(function()
+        pcall(function() tkDropdown:Refresh(getTkValues()) end)
+    end)
+end)
+
+Tabs.Target:Section({ Title = "Arrest" })
+
+Controls.YDArrestTarget = Tabs.Target:Button({ Title = "Arrest Target", Desc = "Teleports next to the selected player and arrests them", Callback = function()
+    if selectedTargetName == "" then
+        UI:Notify({ Title = "Arrest Target", Content = "First, choose a player", Duration = 3, Type = "warn" })
+        return
+    end
+    task.spawn(function()
+        local target = game.Players:FindFirstChild(selectedTargetName)
+        if not target then
+            UI:Notify({ Title = "Arrest Target", Content = "The selected player left.", Duration = 3, Type = "warn" })
+            return
+        end
+        local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+        local arrestRemote = remotes and remotes:FindFirstChild("ArrestPlayer")
+        if not arrestRemote then
+            UI:Notify({ Title = "Arrest Target", Content = "Arrest remote unavailable.", Duration = 3, Type = "warn" })
+            return
+        end
+        local myChar = LocalPlayer.Character
+        local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+        local tRoot = target.Character and (target.Character:FindFirstChild("HumanoidRootPart") or target.Character:FindFirstChild("Head"))
+        if myRoot and tRoot then
+            myRoot.CFrame = CFrame.new(tRoot.Position + Vector3.new(0, 2, 0))
+            task.wait(0.15)
+        end
+        pcall(function() arrestRemote:InvokeServer(target, 1) end)
+    end)
+end })
 
 Tabs.Target:Section({ Title = "Bots" })
-Controls.YDBotController = Tabs.Target:Button({ Title = "Bot Controller", Desc = "Cycle the controller account (Bot Controller: None >)", Callback = function() PortFire("BotControllerPlayerSelector") end })
-Controls.YDBotReceiver = Tabs.Target:Toggle({ Title = "Bot Receiver", Desc = "Bot Listener: accept !ydctrl45 chat commands from the controller", Value = false, Callback = function() PortFire("BotModeToggle") end })
-Controls.YDBotCommands = Tabs.Target:Button({ Title = "Bot Commands", Desc = "Show the chat command list", Callback = function()
-    UI:Notify({ Title = "Bot Commands", Content = ".give/.remove username perms, .bots user1,user2, .check perms, .autoarrest, .autoguns", Duration = 8 })
-    UI:Notify({ Title = "Bot Commands", Content = ".protect [user], .kill user, .loopkill user, .orbit [user], .bring, .stage, .follow [user], .dance, .form1/.form2/.formc, .stop", Duration = 8 })
-end })
+Tabs.Target:Notice({ Strike = "Bots", Text = "coming soon.." })
 
 --========================================================--
 -- 7. LOCATIONS (MAP WAYPOINTS)
@@ -20096,29 +20804,9 @@ Controls.CarTornadoRadius = Tabs.Vehicles:Slider({ Title = "Tornado Radius", Par
 
 Controls.CarTornadoSpeed = Tabs.Vehicles:Slider({ Title = "Tornado Speed", Parent = "Car Tornado", Desc = "Orbit rotation speed", Value = { Min = 1, Max = 8, Default = 2.5 }, Callback = function(Value) Settings.CarTornadoSpeed = tonumber(Value) or 2.5 end })
 
+Controls.AutoPilot = Tabs.Vehicles:Toggle({ Title = "Auto Pilot", Desc = "Ground-aware auto wandering (altyapı engine)", Value = false, Callback = function(State) AutoPilot.Set(State) end })
+
 Tabs.Vehicles:Section({ Title = "Vehicle Appearance & Audio" })
-
-Controls.VehicleAppearance = Tabs.Vehicles:Toggle({
-    Title = "Vehicle Paint",
-    Desc = "Applies a local-only body color/material theme to loaded vehicles",
-    Value = Settings.VehicleAppearance == true,
-    Callback = function(State)
-        Settings.VehicleAppearance = State
-        VehicleCosmetics.SetAppearance(State)
-    end,
-})
-
-Controls.VehicleAppearanceStyle = Tabs.Vehicles:Dropdown({
-    Title = "Paint Theme",
-    Parent = "Vehicle Paint",
-    Desc = "Local body paint palette",
-    Values = { "Cyber Cyan", "Crimson Chrome", "Matte Black", "Gold Rush", "Pearl White" },
-    Value = Settings.VehicleAppearanceStyle or "Cyber Cyan",
-    Callback = function(Value)
-        Settings.VehicleAppearanceStyle = Value or "Cyber Cyan"
-        VehicleCosmetics.SetAppearanceStyle(Settings.VehicleAppearanceStyle)
-    end,
-})
 
 Controls.VehicleRimColor = Tabs.Vehicles:Toggle({
     Title = "Rim Color",
@@ -20141,27 +20829,8 @@ Controls.VehicleRimColorName = Tabs.Vehicles:Dropdown({
     end,
 })
 
-Controls.VehicleUnderglow = Tabs.Vehicles:Toggle({
-    Title = "Underglow",
-    Desc = "Adds a local non-colliding neon ground glow under vehicles",
-    Value = Settings.VehicleUnderglow == true,
-    Callback = function(State)
-        Settings.VehicleUnderglow = State
-        VehicleCosmetics.SetUnderglow(State)
-    end,
-})
-
-Controls.VehicleUnderglowColor = Tabs.Vehicles:Dropdown({
-    Title = "Underglow Color",
-    Parent = "Underglow",
-    Values = { "Red", "Cyan", "Blue", "Green", "Purple", "Gold", "White", "Pink" },
-    Value = Settings.VehicleUnderglowColor or "Cyan",
-    Callback = function(Value)
-        Settings.VehicleUnderglowColor = Value or "Cyan"
-        VehicleCosmetics.SetUnderglowColor(Settings.VehicleUnderglowColor)
-    end,
-})
-
+Controls.YDUnderglow = Tabs.Vehicles:Toggle({ Title = "Vehicle Underglow", Desc = "Ground glow under vehicles (altyapı engine)", Value = false, Callback = function() PortFire("vehicle_underglow") end })
+Controls.YDUnderglowHue = Tabs.Vehicles:Slider({ Title = "Underglow Hue", Parent = "Vehicle Underglow", Desc = "Glow color hue", Value = { Min = 0, Max = 100, Default = 92 }, Callback = function(Value) local choice = PortPreset.choices["vehicle_underglow_hue"]; if choice and choice.set then choice.set(math.clamp(Value / 100, 0, 1)) end end })
 Controls.VehicleSoundEnabled = Tabs.Vehicles:Toggle({
     Title = "Custom Engine Sound",
     Desc = "Replaces recognized engine loops locally while leaving other vehicle audio untouched",
@@ -20183,91 +20852,8 @@ Controls.VehicleSoundPreset = Tabs.Vehicles:Dropdown({
     end,
 })
 
-Tabs.Vehicles:Section({ Title = "Vehicle Fling" })
-
-local function getFlingTargetValues()
-    local values = { "None" }
-    local players = {}
-    for _, player in ipairs(Players:GetPlayers()) do
-        if player ~= LocalPlayer then table.insert(players, player.Name) end
-    end
-    table.sort(players)
-    for _, name in ipairs(players) do table.insert(values, name) end
-    return values
 end
 
-Controls.FlingCarTarget = Tabs.Vehicles:Dropdown({
-    Title = "Fling Target",
-    Desc = "Choose a player before enabling the vehicle fling loop",
-    Values = getFlingTargetValues(),
-    Value = Settings.FlingCarTarget ~= "" and Settings.FlingCarTarget or "None",
-    Callback = function(Value)
-        local name = type(Value) == "string" and Value ~= "None" and Value or ""
-        if name ~= "" and not Players:FindFirstChild(name) then
-            name = ""
-            if Controls.FlingCarTarget then Controls.FlingCarTarget:Set("None", true) end
-        end
-        Settings.FlingCarTarget = name
-        VehicleFling.SetTarget(name ~= "" and name or nil)
-        if name == "" and Settings.FlingCar then
-            Settings.FlingCar = false
-            VehicleFling.Set(false)
-            if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
-        end
-    end,
-})
-
-Controls.FlingCar = Tabs.Vehicles:Toggle({
-    Title = "Fling Car",
-    Desc = "Spawns temporary cars and directs owned seats toward the selected target",
-    Value = Settings.FlingCar == true,
-    Callback = function(State)
-        if State and (Settings.FlingCarTarget == "" or not Players:FindFirstChild(Settings.FlingCarTarget)) then
-            Settings.FlingCar = false
-            if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
-            UI:Notify({ Title = "Fling Car", Content = "Select an online player first.", Duration = 3, Type = "warn" })
-            return
-        end
-        Settings.FlingCar = State
-        local enabled = VehicleFling.Set(State)
-        if State and not enabled then
-            Settings.FlingCar = false
-            if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
-            UI:Notify({ Title = "Fling Car", Content = "Required vehicle spawner/remotes are unavailable here.", Duration = 3, Type = "warn" })
-        end
-    end,
-})
-
-VehicleFling.SetNotifier(function(message)
-    UI:Notify({ Title = "Fling Car", Content = tostring(message), Duration = 3 })
-    if tostring(message):lower():find("target left", 1, true) then
-        Settings.FlingCarTarget = ""
-        Settings.FlingCar = false
-        if Controls.FlingCarTarget then Controls.FlingCarTarget:Set("None", true) end
-        if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
-        VehicleFling.Set(false)
-    end
-end)
-
-flingPlayerAddedConnection = Players.PlayerAdded:Connect(function()
-    task.defer(function()
-        if Controls.FlingCarTarget then Controls.FlingCarTarget:Refresh(getFlingTargetValues()) end
-    end)
-end)
-flingPlayerRemovingConnection = Players.PlayerRemoving:Connect(function(player)
-    if Settings.FlingCarTarget == player.Name then
-        VehicleFling.SetTarget(nil)
-        Settings.FlingCarTarget, Settings.FlingCar = "", false
-        VehicleFling.Set(false)
-        if Controls.FlingCarTarget then Controls.FlingCarTarget:Set("None", true) end
-        if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
-        UI:Notify({ Title = "Fling Car", Content = "The selected player left; fling was stopped.", Duration = 3 })
-    end
-    task.defer(function()
-        if Controls.FlingCarTarget then Controls.FlingCarTarget:Refresh(getFlingTargetValues()) end
-    end)
-end)
-end
 
 
 Tabs.Vehicles:Section({ Title = "Vehicle Shells" })
@@ -20309,7 +20895,6 @@ do
     })
 end
 Controls.YDVehicleSpeed = Tabs.Vehicles:Toggle({ Title = "Vehicle Speed", Desc = "Drive-speed override for the vehicle seat", Value = false, Callback = function() PortFire("vehicle_speed") end })
-Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Desc = "Parks a shield car on top of you with physics sim radius", Value = false, Callback = function() PortFire("car_shield") end })
 
 --========================================================--
 -- 9. CONFIGS (KILLFEED, CONFIG MANAGER, PRESETS, UI, UNLOAD)
@@ -20325,72 +20910,60 @@ Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Desc = "Park
         default = {
             WalkSpeedPlayer = 16, JumpPowerPlayer = 50, Gravity = 196.2,
             InfJump = false,
-            Noclip = false, Invisible = false, Underground = false, UndergroundDepth = 8, UndergroundSpeed = 20,
-            QuickRespawn = false, ReturnOnDeath = false, AutoCriminal = false, AntiAFK = false,
+            Noclip = false, Invisible = false, QuickRespawn = false, ReturnOnDeath = false, AutoCriminal = false, AntiAFK = false,
             CarFly = false, CarFlySpeed = 120, CarTelekinesis = false, CarThrowForce = 220,
             CarHighlight = false, CarHighlightMode = "RGB Rainbow", CarTornado = false, CarTornadoRadius = 28, CarTornadoSpeed = 2.5,
             SilentAim = false, SilentAimFov = false, SilentAimFOVColorName = "Red",
             SilentAimWall = false, SilentAimTeam = false, SilentAimHitPart = "Head", SilentAimFOV = 180, SilentAimHitChance = 100,
             TargetKillerWeapon = "AK-47", TargetAntiAimbot = false,
             Spinbot = false, SpinSpeed = 30, SpinMode = "Spin",
-            AntiFling = false, AntiKillTarget = false, AntiKillFreecam = false, AntiKillFreecamSpeed = 60, AntiInvis = false, TaseBypass = false,
+            AntiFling = false, AntiInvis = false, TaseBypass = false,
                         ArrestAura = false,
             AlwaysSprint = false, GunMods = false, GunFireRate = 15, GunNoSpread = false, GunFullAuto = false,
             AimAssist = false, AimAssistFOV = 22, AimAssistSmooth = 14, TriggerBot = false, TriggerBotFOV = 250, TriggerBotRange = 0, ExpandReach = false, ExpandReachSize = 15, AutoHeal = false,
             EspVisual = false, TeamColors = false, Highlight = false, HighlightTransparency = 0.5,
-            AmmoHUD = false, ReloadHUD = false, DamageNumbers = false,
             ESPBoxes = false, ESPHealthBars = false, ESPWeapon = false, Tracers = false, TracerOrigin = "Bottom", SilentTargetSnap = false, Fullbright = false,
             RedBullets = false, CustomCrosshair = false, CrosshairStyle = "Cross", CrosshairGap = 5, Hitmarker = false,
-            KillEffect = false, KillEffectStyle = "Shatter", DeathEffect = false, DeathEffectStyle = "Shadow Dissolve", RespawnEffect = false, PlayerTrail = false,
-            NoFog = false, WorldTint = false, WorldTintColor = "Red", CustomSky = false, SkyPreset = "Red Galaxy", CustomFOV = false, CameraFOV = 90,
-            KillfeedNotify = false,
-        },
+            NoFog = false, WorldTint = false, WorldTintColor = "Red", CustomFOV = false, CameraFOV = 90,
+            },
         legit = {
             WalkSpeedPlayer = 20, JumpPowerPlayer = 50, Gravity = 196.2,
             InfJump = false,
-            Noclip = false, Invisible = false, Underground = false, UndergroundDepth = 8, UndergroundSpeed = 20,
-            QuickRespawn = false, ReturnOnDeath = false, AutoCriminal = false, AntiAFK = true,
+            Noclip = false, Invisible = false, QuickRespawn = false, ReturnOnDeath = false, AutoCriminal = false, AntiAFK = true,
             CarFly = false, CarFlySpeed = 120, CarTelekinesis = false, CarThrowForce = 220,
             CarHighlight = false, CarHighlightMode = "RGB Rainbow", CarTornado = false, CarTornadoRadius = 28, CarTornadoSpeed = 2.5,
             SilentAim = true, SilentAimFov = true, SilentAimFOVColorName = "Red",
             SilentAimWall = true, SilentAimTeam = true, SilentAimHitPart = "Random", SilentAimFOV = 95, SilentAimHitChance = 70,
             TargetKillerWeapon = "AK-47", TargetAntiAimbot = true,
             Spinbot = false, SpinSpeed = 30, SpinMode = "Spin",
-            AntiFling = true, AntiKillTarget = false, AntiKillFreecam = true, AntiKillFreecamSpeed = 60, AntiInvis = true, TaseBypass = true,
+            AntiFling = true, AntiInvis = true, TaseBypass = true,
                         ArrestAura = false,
             AlwaysSprint = false, GunMods = false, GunFireRate = 15, GunNoSpread = false, GunFullAuto = false,
             AimAssist = false, AimAssistFOV = 22, AimAssistSmooth = 14, TriggerBot = false, TriggerBotFOV = 250, TriggerBotRange = 0, ExpandReach = false, ExpandReachSize = 15, AutoHeal = false,
             EspVisual = true, TeamColors = true, Highlight = true, HighlightTransparency = 0.65,
-            AmmoHUD = true, ReloadHUD = true, DamageNumbers = true,
             ESPBoxes = true, ESPHealthBars = true, ESPWeapon = false, Tracers = false, TracerOrigin = "Bottom", SilentTargetSnap = false, Fullbright = false,
             RedBullets = false, CustomCrosshair = true, CrosshairStyle = "Cross", CrosshairGap = 5, Hitmarker = true,
-            KillEffect = false, KillEffectStyle = "Shatter", DeathEffect = false, DeathEffectStyle = "Shadow Dissolve", RespawnEffect = false, PlayerTrail = false,
-            NoFog = false, WorldTint = false, WorldTintColor = "Red", CustomSky = false, SkyPreset = "Red Galaxy", CustomFOV = false, CameraFOV = 90,
-            KillfeedNotify = true,
-        },
+            NoFog = false, WorldTint = false, WorldTintColor = "Red", CustomFOV = false, CameraFOV = 90,
+            },
         rage = {
             WalkSpeedPlayer = 48, JumpPowerPlayer = 75, Gravity = 196.2,
             InfJump = true,
-            Noclip = false, Invisible = false, Underground = false, UndergroundDepth = 8, UndergroundSpeed = 20,
-            QuickRespawn = true, ReturnOnDeath = true, AutoCriminal = false, AntiAFK = true,
+            Noclip = false, Invisible = false, QuickRespawn = true, ReturnOnDeath = true, AutoCriminal = false, AntiAFK = true,
             CarFly = false, CarFlySpeed = 180, CarTelekinesis = false, CarThrowForce = 350,
             CarHighlight = true, CarHighlightMode = "Red Neon", CarTornado = false, CarTornadoRadius = 32, CarTornadoSpeed = 3.5,
             SilentAim = true, SilentAimFov = true, SilentAimFOVColorName = "Red",
             SilentAimWall = false, SilentAimTeam = true, SilentAimHitPart = "Head", SilentAimFOV = 550, SilentAimHitChance = 100,
             TargetKillerWeapon = "AK-47", TargetAntiAimbot = true,
             Spinbot = true, SpinSpeed = 90, SpinMode = "Jitter",
-            AntiFling = true, AntiKillTarget = false, AntiKillFreecam = true, AntiKillFreecamSpeed = 100, AntiInvis = true, TaseBypass = true,
+            AntiFling = true, AntiInvis = true, TaseBypass = true,
                         ArrestAura = false,
             AlwaysSprint = true, GunMods = true, GunFireRate = 25, GunNoSpread = true, GunFullAuto = true,
             AimAssist = false, AimAssistFOV = 22, AimAssistSmooth = 14, TriggerBot = false, TriggerBotFOV = 250, TriggerBotRange = 0, ExpandReach = false, ExpandReachSize = 15, AutoHeal = true,
             EspVisual = true, TeamColors = true, Highlight = true, HighlightTransparency = 0.35,
-            AmmoHUD = true, ReloadHUD = true, DamageNumbers = true,
             ESPBoxes = true, ESPHealthBars = true, ESPWeapon = true, Tracers = true, TracerOrigin = "Cursor", SilentTargetSnap = true, Fullbright = true,
             RedBullets = false, CustomCrosshair = true, CrosshairStyle = "T-Cross", CrosshairGap = 4, Hitmarker = true,
-            KillEffect = true, KillEffectStyle = "Shatter", DeathEffect = true, DeathEffectStyle = "Orbital Strike", RespawnEffect = true, PlayerTrail = true,
-            NoFog = true, WorldTint = true, WorldTintColor = "Red", CustomSky = true, SkyPreset = "Red Galaxy", CustomFOV = true, CameraFOV = 110,
-            KillfeedNotify = true,
-        },
+            NoFog = true, WorldTint = true, WorldTintColor = "Red", CustomFOV = true, CameraFOV = 110,
+            },
     }
 
     -- Merge these new controls into older on-disk presets without overwriting existing choices.
@@ -20412,25 +20985,21 @@ Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Desc = "Park
     local ORDERED_KEYS = {
         "WalkSpeedPlayer", "JumpPowerPlayer", "Gravity",
         "InfJump",
-        "Noclip", "Invisible", "UndergroundDepth", "UndergroundSpeed", "Underground",
-        "QuickRespawn", "ReturnOnDeath", "AutoCriminal", "AntiAFK",
+        "Noclip", "Invisible", "QuickRespawn", "ReturnOnDeath", "AutoCriminal", "AntiAFK",
         "CarFlySpeed", "CarFly", "CarThrowForce", "CarTelekinesis", "CarHighlightMode", "CarHighlight", "CarTornadoRadius", "CarTornadoSpeed", "CarTornado",
         "VehicleAppearanceStyle", "VehicleAppearance", "VehicleRimColorName", "VehicleRimColor", "VehicleUnderglowColor", "VehicleUnderglow", "VehicleSoundPreset", "VehicleSoundEnabled", "FlingCarTarget", "FlingCar",
         "SilentAimFOVColorName", "SilentAimFOVThickness", "SilentAimFOVFilled", "SilentAimFOVFillTransparency", "SilentAimFOVRainbow", "SilentAimFOVRainbowSpeed", "SilentAimFOVCenterDot", "SilentAimHitPart", "SilentAimFOV", "SilentAimHitChance", "SilentAimWall", "SilentAimTeam", "SilentAimFov", "SilentAim",
         "TargetKillerWeapon", "TargetAntiAimbot", "Wallbang", "WallbangV2", "RiotShieldWallbang", "VehicleWallbang", "MeleeAura", "CustomWeaponAppearance",
         "SpinSpeed", "SpinMode", "Spinbot",
-        "AntiFling", "AntiArrest", "AntiVoid", "AntiSitBring", "AntiElectricFence", "AntiSkyBarrier", "AntiRagdoll", "AntiKick", "AntiKillFreecamSpeed", "AntiKillFreecam", "AntiKillTarget", "AntiInvis", "TaseBypass", "ArrestAura",
+        "AntiFling", "AntiArrest", "AntiVoid", "AntiSitBring", "AntiElectricFence", "AntiSkyBarrier", "AntiRagdoll", "AntiKick", "AntiInvis", "TaseBypass", "ArrestAura",
         "AlwaysSprint", "GunMods", "GunFireRate", "GunNoSpread", "GunFullAuto", "AutoReload", "GunSwitch", "GunSwitchDelay", "GunSwitchCycleAll", "WeaponSkinEnabled", "WeaponSkinMaterial", "WeaponSkinTransparency", "WeaponTextureEnabled", "WeaponTexture", "BulletColorEnabled", "WeaponSoundPack", "HitSoundEnabled", "HitSound", "KillSoundEnabled", "KillSound",
         "AutoGuns", "AutoGun_Remington 870", "AutoGun_MP5", "AutoGun_AK-47",
         "AimAssist", "AimAssistFOV", "AimAssistSmooth", "TriggerBot", "TriggerBotFOV", "TriggerBotRange", "ExpandReach", "ExpandReachSize", "AutoHeal",
         "HighlightTransparency", "TeamColors", "Highlight", "EspVisual",
-        "AmmoHUD", "ReloadHUD", "DamageNumbers",
         "ESPHealthBars", "ESPWeapon", "ESPBoxes", "TracerOrigin", "Tracers", "SilentTargetSnap", "Fullbright",
         "EffectColor", "CrosshairStyle", "CrosshairGap", "CustomCrosshair", "Hitmarker",
-        "KillEffectStyle", "KillEffect", "DeathEffectStyle", "DeathEffect", "RespawnEffect", "PlayerTrail",
-        "NoFog", "WorldTintColor", "WorldTint", "SkyPreset", "CustomSky", "CameraFOV", "CustomFOV",
-        "KillfeedNotify",
-    }
+        "NoFog", "WorldTintColor", "WorldTint", "CameraFOV", "CustomFOV",
+        }
 
     local function cloneTbl(t)
         local out = {}
@@ -20526,7 +21095,6 @@ Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Desc = "Park
         pcall(updateESP)
         pcall(updateFullbright)
         pcall(updateAntiFling)
-        pcall(updateAntiKillTarget)
         pcall(updateSpinbot)
         pcall(updateRapidFire)
         pcall(updateSilentAimFOV)
@@ -20535,8 +21103,6 @@ Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Desc = "Park
         pcall(updateSprint)
         if VehicleExtras and VehicleExtras.Update then pcall(VehicleExtras.Update) end
         if VisualExtras and VisualExtras.UpdateWorld then pcall(VisualExtras.UpdateWorld) end
-        if VisualExtras and VisualExtras.UpdateTrail then pcall(VisualExtras.UpdateTrail) end
-        if WeaponHUD and WeaponHUD.Update then pcall(WeaponHUD.Update) end
     end
 
     Tabs.Configs:Section({ Title = "Config Manager", Icon = "settings" })
@@ -20717,12 +21283,9 @@ Tabs.Configs:Button({
         pcall(function() if CustomWeapon and CustomWeapon.Unload then CustomWeapon.Unload() end end)
         if flingPlayerAddedConnection then flingPlayerAddedConnection:Disconnect(); flingPlayerAddedConnection = nil end
         if flingPlayerRemovingConnection then flingPlayerRemovingConnection:Disconnect(); flingPlayerRemovingConnection = nil end
-        updateAntiKillTarget()
-        stopAntiKillFreecam()
         updateCarFly()
         updateCarTelekinesis()
         if VehicleExtras and VehicleExtras.Unload then pcall(VehicleExtras.Unload) end
-        if WeaponHUD and WeaponHUD.Unload then pcall(WeaponHUD.Unload) end
         if SilentAimFovFrame then SilentAimFovFrame.Visible = false end
         if InfJumpState then InfJumpState.SpaceHeld = false end
         Settings.Gravity, Settings.JumpPower, Settings.DefaultSpeed = 196.2, 50, 16
@@ -20737,12 +21300,8 @@ Tabs.Configs:Button({
             if mod and mod.Set then pcall(mod.Set, false) end
             if mod and mod.SetEnabled then pcall(mod.SetEnabled, false) end
         end
-        pcall(function() if WeaponSkin and WeaponSkin.SetTextureEnabled then WeaponSkin.SetTextureEnabled(false) end end)
-        pcall(function() if BulletColor and BulletColor.SetEnabled then BulletColor.SetEnabled(false) end end)
         pcall(function() if WeaponSounds and WeaponSounds.SetPack then WeaponSounds.SetPack("None") end end)
-        pcall(function() if WeaponSounds and WeaponSounds.SetHitSoundEnabled then WeaponSounds.SetHitSoundEnabled(false) end end)
         pcall(function() if WeaponSounds and WeaponSounds.SetKillSoundEnabled then WeaponSounds.SetKillSoundEnabled(false) end end)
-        if Settings.Underground then setUnderground(false) end
         disableFullbright()
         if VisualExtras and VisualExtras.Unload then pcall(VisualExtras.Unload) end
         pcall(function()
@@ -20753,8 +21312,6 @@ Tabs.Configs:Button({
             if active then active.Disabled = false end
         end)
         for player in pairs(ESPObjects) do removeESP(player) end
-        if UndergroundConnection then UndergroundConnection:Disconnect(); UndergroundConnection = nil end
-        UndergroundSavedCFrame = nil
         for _, player in ipairs(Players:GetPlayers()) do cleanupPlayer(player) end
         pcall(function() if holder then holder:Destroy() end end)
         print("[Valkyrie] All functions unloaded.")
