@@ -1736,7 +1736,7 @@ local function getGiverByWeaponName(weaponName)
 
     local function giverPartFromModel(m)
         if not m then return nil end
-        local item = m:FindFirstChild("ITEMPICKUP") or m:FindFirstChild("ItemPickup") or m:FindFirstChild("TouchGiver")
+        local item = m:FindFirstChild("TouchGiver") or m:FindFirstChild("ITEMPICKUP") or m:FindFirstChild("ItemPickup")
         if item and item:IsA("BasePart") then return item end
         if item and item:IsA("Model") then
             local inner = item:FindFirstChild("TouchGiver") or item:FindFirstChildWhichIsA("BasePart", true)
@@ -1892,64 +1892,92 @@ end
 
 local gettingWeapon = false
 
+-- script2 resolver (verbatim, renamed) — GIVER_DEFS index lookup first
+local function s2ResolveTouchGiver(indices, nested)
+    local children = workspace:GetChildren()
+    local function pick(obj)
+        if not obj then return nil end
+        local tg = obj:FindFirstChild("TouchGiver")
+        if nested and tg then tg = tg:FindFirstChild("TouchGiver") end
+        return (tg and tg:IsA("BasePart")) and tg or nil
+    end
+    for _, idx in ipairs(indices) do
+        local hit = pick(children[idx])
+        if hit then return hit end
+    end
+    local center = indices[1] or 180
+    for i = math.max(1, center - 6), math.min(#children, center + 6) do
+        local hit = pick(children[i])
+        if hit then return hit end
+    end
+    return nil
+end
+
+local function s2GetGiverByWeaponName(weaponName)
+    if not weaponName then return nil end
+    local n = tostring(weaponName):lower()
+    if n:find("m4a1") or n:find("m4") then
+        local obj = workspace:FindFirstChild("TouchGiver")
+        local inner = obj and obj:FindFirstChild("TouchGiver")
+        if inner and inner:IsA("BasePart") then return inner end
+        if obj and obj:IsA("BasePart") then return obj end
+    end
+    for key, spec in pairs(GIVER_DEFS) do
+        if n:find(key) then
+            local found = s2ResolveTouchGiver(spec[1], spec[2])
+            if found then return found end
+        end
+    end
+    local items = workspace:FindFirstChild("Prison_ITEMS")
+    local givers = items and items:FindFirstChild("giver")
+    if givers then
+        for _, m in ipairs(givers:GetChildren()) do
+            if m.Name:lower():find(n, 1, true) or (n:find("ak") and m.Name:lower():find("ak")) or ((n:find("shotgun") or n:find("remington")) and m.Name:lower():find("remington")) then
+                local tg = m:FindFirstChild("TouchGiver") or m:FindFirstChildWhichIsA("BasePart")
+                if tg and tg:IsA("BasePart") then return tg end
+            end
+        end
+    end
+    return nil
+end
+
+
 local function acquireGun(weaponName)
-    -- script2 "Instant Weapon Grab (Teleports)" mechanism (obtainWeapon):
-    -- teleport onto the giver, shove in with a BodyVelocity, fire touch
-    -- interest, then restore position and equip the weapon.
+    -- script2 "Instant Weapon Grab (Teleports)" — teleportToGiver, verbatim:
+    -- teleport onto the giver + BodyVelocity shove for 0.2s, then restore.
     if gettingWeapon then return false end
     if type(weaponName) ~= "string" or weaponName == "" then return false end
     local char, hum, root = getCharacter()
     if not char or not root or not hum then return false end
     if playerHasGun(weaponName) then return true end
-    if char:FindFirstChild("ForceField") then return false end
-
-    local giver = nil
-    pcall(function() giver = getGiverByWeaponName(weaponName) end)
-    if not giver then
-        pcall(function() giver = findGunGiver(weaponName) end)
+    if hasShield(char, false) then
+        notify("Get Weapons", "You can't teleport with a shield", 3)
+        return false
     end
-    if not giver or not giver:IsA("BasePart") then return false end
+
+    local giver
+    pcall(function()
+        giver = s2GetGiverByWeaponName(weaponName)
+    end)
+    if not giver then
+        pcall(function() giver = getGiverByWeaponName(weaponName) end)
+    end
+    if not giver or not giver:IsA("BasePart") then
+        notify("Get Weapons", "TouchGiver not found", 3)
+        return false
+    end
 
     gettingWeapon = true
-    notify("Get Weapons", "Trying to get " .. weaponName .. "...", 3)
-
     local savedCF = root.CFrame
     local offset = Vector3.new(0, 3, 2)
     root.CFrame = giver.CFrame + offset
     local bv = mk("BodyVelocity", { MaxForce = Vector3.new(1e6, 1e6, 1e6), Velocity = -offset.Unit * 50 }, root)
-    pcall(function()
-        if firetouchinterest then
-            firetouchinterest(root, giver, 0)
-            task.wait(0.05)
-            firetouchinterest(root, giver, 1)
-        end
-    end)
-    task.wait(0.35)
-    if bv and bv.Parent then bv:Destroy() end
-    root.CFrame = savedCF
-    pcall(function() resetVel(root) end)
-    pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
     task.wait(0.2)
+    bv:Destroy()
+    root.CFrame = savedCF
+    pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
 
     local obtained = playerHasGun(weaponName)
-    if not obtained then
-        local bp = LocalPlayer:FindFirstChild("Backpack")
-        if bp and hum then
-            local found
-            for _, item in ipairs(bp:GetChildren()) do
-                if item:IsA("Tool") then
-                    found = found or item
-                    if item.Name:lower():find(weaponName:lower(), 1, true) then
-                        found = item
-                        break
-                    end
-                end
-            end
-            if found then pcall(function() hum:EquipTool(found) end) end
-        end
-        obtained = playerHasGun(weaponName)
-    end
-
     gettingWeapon = false
 
     if obtained then
