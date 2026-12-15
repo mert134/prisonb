@@ -580,6 +580,43 @@ local UI = (function()
                 control:Set(value, true)
                 return control
             end
+            function tab:Notice(config)
+                config = config or {}
+                local outer = nextItem(make("Frame", { BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.Y }, currentGroup()), 0)
+                make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, outer)
+                local bar = make("Frame", {
+                    BackgroundColor3 = colors.recess,
+                    BackgroundTransparency = 0.25,
+                    Size = UDim2.new(1, 0, 0, tonumber(config.Height) or 64),
+                    LayoutOrder = 1,
+                }, outer)
+                round(bar, 8)
+                outline(bar)
+                make("TextLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(12, 0),
+                    Size = UDim2.new(0, 120, 1, 0),
+                    Font = Enum.Font.GothamBold, TextSize = 16,
+                    TextColor3 = colors.muted,
+                    Text = tostring(config.Strike or ""),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                }, bar)
+                make("Frame", {
+                    BackgroundColor3 = colors.muted,
+                    Size = UDim2.new(0, 46, 0, 2),
+                    Position = UDim2.new(0, 14, 0.5, -1),
+                }, bar)
+                make("TextLabel", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromOffset(140, 0),
+                    Size = UDim2.new(1, -152, 1, 0),
+                    Font = Enum.Font.GothamBold, TextSize = 16,
+                    TextColor3 = Color3.fromRGB(255, 70, 70),
+                    Text = tostring(config.Text or "coming soon.."),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                }, bar)
+                return { Set = function() end, Get = function() return config.Text end }
+            end
             return tab
         end
         return window
@@ -18937,6 +18974,16 @@ local function unforcekick()
     notify("ForceKick", "Stopped", 3)
 end
 
+ydPreset.bind("forcekick_selected", nil, nil, function()
+    local name = YDSelectedTargetName
+    if type(name) == "string" and name ~= "" then
+        forcekick(name)
+    else
+        notify("ForceKick", "First, choose a player", 3)
+    end
+end)
+ydPreset.bind("forcekick_stop", nil, nil, function() unforcekick() end)
+
 -- ─── GUI: on-screen input ────────────────────────────────────────────────────
 -- Screenshot-inspired presentation layer only. Force Kick callbacks below remain unchanged.
 
@@ -20064,19 +20111,41 @@ Tabs.Combat:Section({ Title = "Kill & Arrest" })
 --========================================================--
 Tabs.Target:Section({ Title = "Target Killer" })
 
-local tkPlayerList = {}
-for _, p in ipairs(game.Players:GetPlayers()) do
-    if p ~= LocalPlayer then table.insert(tkPlayerList, p.Name) end
+local selectedTargetName = ""
+local tkDisplayToName = {}
+local function tkDisplayFor(p)
+    if p.DisplayName == p.Name then return p.Name end
+    return p.DisplayName .. " (" .. p.Name .. ")"
+end
+local function getTkValues()
+    local values, plist = {}, {}
+    tkDisplayToName = {}
+    for _, p in ipairs(game.Players:GetPlayers()) do
+        if p ~= LocalPlayer then table.insert(plist, p) end
+    end
+    table.sort(plist, function(a, b) return tkDisplayFor(a) < tkDisplayFor(b) end)
+    for _, p in ipairs(plist) do
+        local disp = tkDisplayFor(p)
+        tkDisplayToName[disp] = p.Name
+        table.insert(values, disp)
+    end
+    return values
 end
 
 local tkDropdown = Tabs.Target:Dropdown({
     Title = "Target Player",
-    Desc = "Choose the player's name you want to kill",
-    Values = tkPlayerList,
+    Desc = "Choose the player to target (kill, kick, fling, arrest)",
+    Values = getTkValues(),
     Value = nil,
     Callback = function(Value)
-        local target = game.Players:FindFirstChild(Value)
-        if target then TargetKiller.SetTarget(target) end
+        local name = tkDisplayToName[Value]
+        local target = name and game.Players:FindFirstChild(name) or nil
+        if target then
+            TargetKiller.SetTarget(target)
+            selectedTargetName = name
+            Settings.FlingCarTarget = name
+            VehicleFling.SetTarget(name)
+        end
     end,
 })
 
@@ -20109,12 +20178,7 @@ local function scheduleDropdownRefresh()
     _refreshDropdownScheduled = true
     task.delay(0.3, function()
         _refreshDropdownScheduled = false
-        local newList = {}
-        for _, p in ipairs(game.Players:GetPlayers()) do
-            if p ~= LocalPlayer and p.Parent then table.insert(newList, p.Name) end
-        end
-        table.sort(newList)
-        pcall(function() tkDropdown:Refresh(newList) end)
+        pcall(function() tkDropdown:Refresh(getTkValues()) end)
     end)
 end
 game.Players.PlayerAdded:Connect(function(p)
@@ -20127,15 +20191,99 @@ end)
 
 
 Tabs.Target:Section({ Title = "Force Kick" })
-Controls.YDForceKick = Tabs.Target:Button({ Title = "Force Kick", Desc = "Opens the Force Kick window: pick a player, physics-seat kick", Callback = function() PortFire("ForceKickButton") end })
+Controls.YDForceKick = Tabs.Target:Button({ Title = "Force Kick", Desc = "Physics-seat kicks the selected target", Callback = function()
+    if selectedTargetName == "" then
+        UI:Notify({ Title = "Force Kick", Content = "First, choose a player", Duration = 3, Type = "warn" })
+        return
+    end
+    YDSelectedTargetName = selectedTargetName
+    PortFire("forcekick_selected")
+end })
+Controls.YDForceKickStop = Tabs.Target:Button({ Title = "Stop Force Kick", Desc = "Stops the running force kick", Callback = function() PortFire("forcekick_stop") end })
+
+Tabs.Target:Section({ Title = "Fling Car" })
+
+Controls.FlingCar = Tabs.Target:Toggle({
+    Title = "Fling Car",
+    Desc = "Spawns temporary cars and directs owned seats toward the selected target",
+    Value = Settings.FlingCar == true,
+    Callback = function(State)
+        if State and (Settings.FlingCarTarget == "" or not Players:FindFirstChild(Settings.FlingCarTarget)) then
+            Settings.FlingCar = false
+            if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
+            UI:Notify({ Title = "Fling Car", Content = "Select an online player first.", Duration = 3, Type = "warn" })
+            return
+        end
+        Settings.FlingCar = State
+        local enabled = VehicleFling.Set(State)
+        if State and not enabled then
+            Settings.FlingCar = false
+            if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
+            UI:Notify({ Title = "Fling Car", Content = "Required vehicle spawner/remotes are unavailable here.", Duration = 3, Type = "warn" })
+        end
+    end,
+})
+
+VehicleFling.SetNotifier(function(message)
+    UI:Notify({ Title = "Fling Car", Content = tostring(message), Duration = 3 })
+    if tostring(message):lower():find("target left", 1, true) then
+        Settings.FlingCarTarget = ""
+        Settings.FlingCar = false
+        if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
+        VehicleFling.Set(false)
+    end
+end)
+
+flingPlayerAddedConnection = Players.PlayerAdded:Connect(function()
+    task.defer(function()
+        pcall(function() tkDropdown:Refresh(getTkValues()) end)
+    end)
+end)
+flingPlayerRemovingConnection = Players.PlayerRemoving:Connect(function(player)
+    if Settings.FlingCarTarget == player.Name then
+        VehicleFling.SetTarget(nil)
+        Settings.FlingCarTarget, Settings.FlingCar = "", false
+        if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
+        VehicleFling.Set(false)
+        UI:Notify({ Title = "Fling Car", Content = "The selected player left; fling was stopped.", Duration = 3 })
+    end
+    task.defer(function()
+        pcall(function() tkDropdown:Refresh(getTkValues()) end)
+    end)
+end)
+
+Tabs.Target:Section({ Title = "Arrest" })
+
+Controls.YDArrestTarget = Tabs.Target:Button({ Title = "Arrest Target", Desc = "Teleports next to the selected player and arrests them", Callback = function()
+    if selectedTargetName == "" then
+        UI:Notify({ Title = "Arrest Target", Content = "First, choose a player", Duration = 3, Type = "warn" })
+        return
+    end
+    task.spawn(function()
+        local target = game.Players:FindFirstChild(selectedTargetName)
+        if not target then
+            UI:Notify({ Title = "Arrest Target", Content = "The selected player left.", Duration = 3, Type = "warn" })
+            return
+        end
+        local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+        local arrestRemote = remotes and remotes:FindFirstChild("ArrestPlayer")
+        if not arrestRemote then
+            UI:Notify({ Title = "Arrest Target", Content = "Arrest remote unavailable.", Duration = 3, Type = "warn" })
+            return
+        end
+        local myChar = LocalPlayer.Character
+        local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+        local tRoot = target.Character and (target.Character:FindFirstChild("HumanoidRootPart") or target.Character:FindFirstChild("Head"))
+        if myRoot and tRoot then
+            myRoot.CFrame = CFrame.new(tRoot.Position + Vector3.new(0, 2, 0))
+            task.wait(0.15)
+        end
+        pcall(function() arrestRemote:InvokeServer(target, 1) end)
+    end)
+end })
 
 Tabs.Target:Section({ Title = "Bots" })
-Controls.YDBotController = Tabs.Target:Button({ Title = "Bot Controller", Desc = "Cycle the controller account (Bot Controller: None >)", Callback = function() PortFire("BotControllerPlayerSelector") end })
-Controls.YDBotReceiver = Tabs.Target:Toggle({ Title = "Bot Receiver", Desc = "Bot Listener: accept !ydctrl45 chat commands from the controller", Value = false, Callback = function() PortFire("BotModeToggle") end })
-Controls.YDBotCommands = Tabs.Target:Button({ Title = "Bot Commands", Desc = "Show the chat command list", Callback = function()
-    UI:Notify({ Title = "Bot Commands", Content = ".give/.remove username perms, .bots user1,user2, .check perms, .autoarrest, .autoguns", Duration = 8 })
-    UI:Notify({ Title = "Bot Commands", Content = ".protect [user], .kill user, .loopkill user, .orbit [user], .bring, .stage, .follow [user], .dance, .form1/.form2/.formc, .stop", Duration = 8 })
-end })
+Tabs.Target:Notice({ Strike = "Bots", Text = "coming soon.." })
 
 --========================================================--
 -- 7. LOCATIONS (MAP WAYPOINTS)
@@ -20272,91 +20420,8 @@ Controls.VehicleSoundPreset = Tabs.Vehicles:Dropdown({
     end,
 })
 
-Tabs.Vehicles:Section({ Title = "Vehicle Fling" })
-
-local function getFlingTargetValues()
-    local values = { "None" }
-    local players = {}
-    for _, player in ipairs(Players:GetPlayers()) do
-        if player ~= LocalPlayer then table.insert(players, player.Name) end
-    end
-    table.sort(players)
-    for _, name in ipairs(players) do table.insert(values, name) end
-    return values
 end
 
-Controls.FlingCarTarget = Tabs.Vehicles:Dropdown({
-    Title = "Fling Target",
-    Desc = "Choose a player before enabling the vehicle fling loop",
-    Values = getFlingTargetValues(),
-    Value = Settings.FlingCarTarget ~= "" and Settings.FlingCarTarget or "None",
-    Callback = function(Value)
-        local name = type(Value) == "string" and Value ~= "None" and Value or ""
-        if name ~= "" and not Players:FindFirstChild(name) then
-            name = ""
-            if Controls.FlingCarTarget then Controls.FlingCarTarget:Set("None", true) end
-        end
-        Settings.FlingCarTarget = name
-        VehicleFling.SetTarget(name ~= "" and name or nil)
-        if name == "" and Settings.FlingCar then
-            Settings.FlingCar = false
-            VehicleFling.Set(false)
-            if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
-        end
-    end,
-})
-
-Controls.FlingCar = Tabs.Vehicles:Toggle({
-    Title = "Fling Car",
-    Desc = "Spawns temporary cars and directs owned seats toward the selected target",
-    Value = Settings.FlingCar == true,
-    Callback = function(State)
-        if State and (Settings.FlingCarTarget == "" or not Players:FindFirstChild(Settings.FlingCarTarget)) then
-            Settings.FlingCar = false
-            if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
-            UI:Notify({ Title = "Fling Car", Content = "Select an online player first.", Duration = 3, Type = "warn" })
-            return
-        end
-        Settings.FlingCar = State
-        local enabled = VehicleFling.Set(State)
-        if State and not enabled then
-            Settings.FlingCar = false
-            if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
-            UI:Notify({ Title = "Fling Car", Content = "Required vehicle spawner/remotes are unavailable here.", Duration = 3, Type = "warn" })
-        end
-    end,
-})
-
-VehicleFling.SetNotifier(function(message)
-    UI:Notify({ Title = "Fling Car", Content = tostring(message), Duration = 3 })
-    if tostring(message):lower():find("target left", 1, true) then
-        Settings.FlingCarTarget = ""
-        Settings.FlingCar = false
-        if Controls.FlingCarTarget then Controls.FlingCarTarget:Set("None", true) end
-        if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
-        VehicleFling.Set(false)
-    end
-end)
-
-flingPlayerAddedConnection = Players.PlayerAdded:Connect(function()
-    task.defer(function()
-        if Controls.FlingCarTarget then Controls.FlingCarTarget:Refresh(getFlingTargetValues()) end
-    end)
-end)
-flingPlayerRemovingConnection = Players.PlayerRemoving:Connect(function(player)
-    if Settings.FlingCarTarget == player.Name then
-        VehicleFling.SetTarget(nil)
-        Settings.FlingCarTarget, Settings.FlingCar = "", false
-        VehicleFling.Set(false)
-        if Controls.FlingCarTarget then Controls.FlingCarTarget:Set("None", true) end
-        if Controls.FlingCar then Controls.FlingCar:Set(false, true) end
-        UI:Notify({ Title = "Fling Car", Content = "The selected player left; fling was stopped.", Duration = 3 })
-    end
-    task.defer(function()
-        if Controls.FlingCarTarget then Controls.FlingCarTarget:Refresh(getFlingTargetValues()) end
-    end)
-end)
-end
 
 
 Tabs.Vehicles:Section({ Title = "Vehicle Shells" })
