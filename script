@@ -1892,9 +1892,67 @@ end
 
 local gettingWeapon = false
 
+local function fireGiverRemote(giver)
+    -- Parallax (get gun) mechanism: a RemoteEvent named "GiverPressed".
+    -- No character movement — the grant happens server-side.
+    pcall(function()
+        local rs = game:GetService("ReplicatedStorage")
+        local gp = rs:FindFirstChild("GiverPressed", true)
+        if gp and gp:IsA("RemoteEvent") then
+            gp:FireServer(giver)
+            if giver.Parent and giver.Parent:IsA("Model") then
+                pcall(function() gp:FireServer(giver.Parent) end)
+            end
+        end
+    end)
+    pcall(function()
+        local gp2 = giver:FindFirstChild("GiverPressed", true)
+        if gp2 and gp2:IsA("RemoteEvent") then
+            gp2:FireServer()
+        end
+    end)
+end
+
+local function triggerGiver(giver, root)
+    fireGiverRemote(giver)
+
+    pcall(function()
+        local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+        local interact = remotes and (remotes:FindFirstChild("InteractWithItem") or remotes:FindFirstChild("Interact"))
+        if interact then
+            if interact:IsA("RemoteFunction") then
+                interact:InvokeServer(giver)
+            else
+                interact:FireServer(giver)
+            end
+        end
+    end)
+
+    pcall(function()
+        local remote = workspace:FindFirstChild("Remote")
+        local itemHandler = remote and (remote:FindFirstChild("ItemHandler") or remote:FindFirstChild("ItemHandler2"))
+        if itemHandler then
+            if itemHandler:IsA("RemoteFunction") then
+                itemHandler:InvokeServer(giver)
+            else
+                itemHandler:FireServer(giver)
+            end
+        end
+    end)
+
+    if firetouchinterest and root and root.Parent then
+        pcall(function()
+            firetouchinterest(giver, root, 0)
+            task.wait(0.1)
+            firetouchinterest(giver, root, 1)
+        end)
+    end
+end
+
 local function acquireGun(weaponName)
-    -- Parallax grab pattern (get gun script): teleport the character onto the
-    -- giver, fire InteractWithItem + touch interest, wait for the tool.
+    -- Parallax (get gun) grab: fire GiverPressed remotely, no visible
+    -- teleporting. One-frame position flash only as a distance-check
+    -- fallback, restored on the same frame (donor offset: giver pos -10y).
     if gettingWeapon then return false end
     if type(weaponName) ~= "string" or weaponName == "" then return false end
     local char, hum, root = getCharacter()
@@ -1908,56 +1966,34 @@ local function acquireGun(weaponName)
     gettingWeapon = true
     notify("Get Weapons", "Trying to get " .. weaponName .. "...", 3)
 
-    local savedCF = root.CFrame
-    pcall(function() root.CFrame = giver.CFrame + Vector3.new(0, 3, 0) end)
-    task.wait(0.15)
-
-    -- A) modern PL interaction remote (used by Parallax's spawners/givers)
-    pcall(function()
-        local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
-        local interact = remotes and (remotes:FindFirstChild("InteractWithItem") or remotes:FindFirstChild("Interact"))
-        if interact then
-            if interact:IsA("RemoteFunction") then
-                interact:InvokeServer(giver)
-            else
-                interact:FireServer(giver)
-            end
-        end
-    end)
-
-    -- B) touch interest on the giver
-    if firetouchinterest then
-        pcall(function()
-            firetouchinterest(giver, root, 0)
-            task.wait(0.2)
-            firetouchinterest(giver, root, 1)
-        end)
-    end
-
-    -- C) legacy ItemHandler pickup
-    pcall(function()
-        local remote = workspace:FindFirstChild("Remote")
-        local itemHandler = remote and (remote:FindFirstChild("ItemHandler") or remote:FindFirstChild("ItemHandler2"))
-        if itemHandler then
-            if itemHandler:IsA("RemoteFunction") then
-                itemHandler:InvokeServer(giver)
-            else
-                itemHandler:FireServer(giver)
-            end
-        end
-    end)
+    triggerGiver(giver, root)
 
     local obtained = false
     local elapsed = 0
-    while elapsed < 3.5 do
+    while elapsed < 1.2 do
         if playerHasGun(weaponName) then obtained = true break end
         task.wait(0.1)
         elapsed = elapsed + 0.1
     end
 
-    if root and root.Parent then
+    if not obtained and root and root.Parent then
+        -- invisible one-frame flash onto the giver position (donor offset)
+        local savedCF = root.CFrame
+        local pos = giver.Position
+        pcall(function()
+            root.CFrame = CFrame.new(pos.X, pos.Y - 10, pos.Z)
+            triggerGiver(giver, root)
+        end)
         pcall(function() root.CFrame = savedCF end)
+
+        elapsed = 0
+        while elapsed < 1.5 do
+            if playerHasGun(weaponName) then obtained = true break end
+            task.wait(0.1)
+            elapsed = elapsed + 0.1
+        end
     end
+
     gettingWeapon = false
 
     if obtained then
