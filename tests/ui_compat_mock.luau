@@ -86,7 +86,7 @@ Workspace.CurrentCamera = camera
 local function trackConn(conn) return conn end
 -- INSERT UI HERE
 local window = UI:CreateWindow({Scale = 0.9})
-local gui = assert(env.NightFallGUI)
+local gui = assert(env.VALKYRIEGUI or env.NightFallGUI)
 local main = assert(gui:FindFirstChild("MainFrame"))
 local tab = window:Tab({Title="Player"})
 local otherTab = window:Tab({Title="Combat"})
