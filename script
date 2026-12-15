@@ -1,12 +1,12 @@
 --[[
-    y0ungDare Menu (merged) | Prison Life
+    VALKYRIE Menu (merged) | Prison Life
 
     Menu shell/UI: Nightfall UI (from `Sonuc`, per spec).
-    Feature set: all Sonuc features + y0ungDare features ported from `script`.
+    Feature set: all Sonuc features + VALKYRIE features ported from `script`.
     Tabs (spec order): Player, Visuals, Weapons, Effects, Combat, Target,
     Locations, Vehicles, Configs.
 
-    Sonuc's box-ESP stack is parked (spec: use the y0ungDare ESP family).
+    Sonuc's box-ESP stack is parked (spec: use the VALKYRIE ESP family).
     Ported block provenance lives in the PORT SHIM LAYER section below.
 ]]
 --========================================================--
@@ -651,9 +651,9 @@ local Settings = {
 -- SETTINGS TABLE END
 --========================================================--
 --========================================================================--
--- PORT SHIM LAYER: y0ungDare feature modules lifted from `script`
+-- PORT SHIM LAYER: VALKYRIE feature modules lifted from `script`
 -- Menu shell/UI = Nightfall (from Sonuc). Feature blocks below are the
--- original y0ungDare engines, extracted verbatim; this shim supplies the
+-- original VALKYRIE engines, extracted verbatim; this shim supplies the
 -- old menu's top-level rows and helpers as hidden driver objects.
 --
 -- PORT SOURCE MAP (line offsets inside `script` as received in-repo):
@@ -687,11 +687,11 @@ player = Players.LocalPlayer
 players = Players
 localp = player
 playerGui = player:WaitForChild("PlayerGui")
-y0ungDarePlayerGui = playerGui
+VALKYRIEPlayerGui = playerGui
 
 holder = Instance.new("ScreenGui")
-holder.Name = "y0ungDareMenuv45"
-y0ungDareMenuv45 = holder
+holder.Name = "VALKYRIEMenuv45"
+VALKYRIEMenuv45 = holder
 holder.ResetOnSpawn = false
 holder.IgnoreGuiInset = true
 holder.DisplayOrder = 50
@@ -746,11 +746,11 @@ developerButton = makeRow(Frame, "DeveloperToolsButton", "Bot Menu", 289, 5)
 heading = Instance.new("TextLabel")
 heading.Name = "YDPortHeading"
 heading.Size = UDim2.fromOffset(200, 32)
-heading.Text = "y0ungDare"
+heading.Text = "VALKYRIE"
 heading.Parent = Frame
 byline = heading:Clone()
 byline.Name = "YDPortByline"
-byline.Text = "By @y0ungdare"
+byline.Text = "By @VALKYRIE"
 byline.Parent = Frame
 back = makeRow(Frame, "YDPortBack", "< BACK", 14, 72)
 GetAllGuns = makeRow(Frame, "GetAllGuns", "Get All Guns")
@@ -4730,39 +4730,128 @@ local SilentAim = (function()
         return ok and v or nil
     end
 
+    local function upvalueList(fn)
+        local list = {}
+        if type(fn) ~= "function" or type(debug) ~= "table" or type(debug.getupvalue) ~= "function" then
+            return list
+        end
+        for index = 1, 64 do
+            local ok, name, value = pcall(debug.getupvalue, fn, index)
+            if not ok or name == nil then break end
+            table.insert(list, { index = index, name = name, value = value })
+        end
+        return list
+    end
+
+    local function findRaycastParams(fn)
+        for _, entry in ipairs(upvalueList(fn)) do
+            if typeof(entry.value) == "RaycastParams" then
+                return entry.value
+            end
+        end
+        return nil
+    end
+
+    local function isGunDataTable(value)
+        return type(value) == "table"
+            and (value.Range ~= nil or value.Damage ~= nil or value.Behavior ~= nil or value.FireRate ~= nil)
+    end
+
+    -- Resolve shoot/bullet/gun-data by shape first; legacy upvalue indices are
+    -- only a hint, so game updates cannot silently break the wallbang hook.
+    local function resolveShoot(shoot)
+        if type(shoot) ~= "function" then return false end
+        local bullet, bulletIndex
+        local legacyBullet = safeUpvalue(shoot, 16)
+        if type(legacyBullet) == "function" and findRaycastParams(legacyBullet) then
+            bullet, bulletIndex = legacyBullet, 16
+        else
+            for _, entry in ipairs(upvalueList(shoot)) do
+                if type(entry.value) == "function" and findRaycastParams(entry.value) then
+                    bullet, bulletIndex = entry.value, entry.index
+                    break
+                end
+            end
+        end
+        if not bullet then return false end
+        local gunData = safeUpvalue(shoot, 10)
+        if not isGunDataTable(gunData) then
+            gunData = nil
+            for _, entry in ipairs(upvalueList(shoot)) do
+                if isGunDataTable(entry.value) then
+                    gunData = entry.value
+                    break
+                end
+            end
+        end
+        local reload = safeUpvalue(shoot, 2)
+        if type(reload) ~= "function" or reload == bullet then
+            reload = nil
+            for _, entry in ipairs(upvalueList(shoot)) do
+                if type(entry.value) == "function" and entry.index ~= bulletIndex then
+                    reload = reload or entry.value
+                    if #upvalueList(entry.value) >= 3 then
+                        reload = entry.value
+                        break
+                    end
+                end
+            end
+        end
+        pl.Shoot = shoot
+        pl.Bullet = bullet
+        pl.BulletIndex = bulletIndex
+        pl.GunData = gunData
+        pl.Reload = reload
+        if type(reload) == "function" then
+            local sound = safeUpvalue(reload, 3)
+            if type(sound) ~= "function" then
+                sound = nil
+                for _, entry in ipairs(upvalueList(reload)) do
+                    if type(entry.value) == "function" then
+                        sound = entry.value
+                        break
+                    end
+                end
+            end
+            pl.PlaySound = sound
+        end
+        castRayParams = findRaycastParams(bullet)
+        return true
+    end
+
+    local function scanInputBegan(gui)
+        if not gui then return false end
+        local ok, cons = pcall(getconnections, gui.InputBegan)
+        if not ok or type(cons) ~= "table" then return false end
+        for _, connection in ipairs(cons) do
+            local fn = connection.Function
+            if fn then
+                local shoot = safeUpvalue(fn, 2)
+                if type(shoot) == "function" and resolveShoot(shoot) then
+                    return true
+                end
+                for _, entry in ipairs(upvalueList(fn)) do
+                    if type(entry.value) == "function" and resolveShoot(entry.value) then
+                        return true
+                    end
+                end
+            end
+        end
+        return false
+    end
+
     local function getShootFunction()
         if pl.Bullet and pl.Shoot then return true end
         if type(getconnections) ~= "function" or type(debug) ~= "table" or type(debug.getupvalue) ~= "function" then
             return false
         end
 
-        local gui = LocalPlayer.PlayerGui:FindFirstChild("Home")
-        gui = gui and gui:FindFirstChild("hud")
-        gui = gui and gui:FindFirstChild("ActionArea")
-        if gui then
-            for _, connection in ipairs(getconnections(gui.InputBegan)) do
-                local fn = connection.Function
-                if fn then
-                    local shoot = safeUpvalue(fn, 2)
-                    if type(shoot) == "function" then
-                        local bullet = safeUpvalue(shoot, 16)
-                        if type(bullet) == "function" then
-                            pl.Shoot     = shoot
-                            pl.Reload    = safeUpvalue(shoot, 2)
-                            pl.Bullet    = bullet
-                            pl.GunData   = safeUpvalue(shoot, 10)
-                            if type(pl.Reload) == "function" then
-                                pl.PlaySound = safeUpvalue(pl.Reload, 3)
-                            end
-
-                            local params = safeUpvalue(bullet, 2)
-                            if typeof(params) == "RaycastParams" then
-                                castRayParams = params
-                            end
-                            break
-                        end
-                    end
-                end
+        local home = LocalPlayer.PlayerGui:FindFirstChild("Home")
+        local hud = home and home:FindFirstChild("hud")
+        if scanInputBegan(hud and hud:FindFirstChild("ActionArea")) then return true end
+        if home then
+            for _, descendant in ipairs(home:GetDescendants()) do
+                if descendant.Name == "ActionArea" and scanInputBegan(descendant) then return true end
             end
         end
 
@@ -4780,9 +4869,16 @@ local SilentAim = (function()
                     if type(onEquipped) == "function" then
                         pl.OnEquipped = onEquipped
                         local canBeDamaged = safeUpvalue(onEquipped, 20)
-                        if type(canBeDamaged) == "function" then
-                            pl.CanBeDamaged = canBeDamaged
+                        if type(canBeDamaged) ~= "function" then
+                            canBeDamaged = nil
+                            for _, entry in ipairs(upvalueList(onEquipped)) do
+                                if type(entry.value) == "function" then
+                                    canBeDamaged = entry.value
+                                    break
+                                end
+                            end
                         end
+                        pl.CanBeDamaged = canBeDamaged
                     end
                     break
                 end
@@ -5070,15 +5166,22 @@ local SilentAim = (function()
     local function removeHook()
         if not oldBulletHook then return true end
         local bullet = pl.Bullet
-        local ok = pcall(function()
-            if type(restorefunction) == "function" then
-                restorefunction(bullet)
-            elseif type(hookfunction) == "function" then
-                hookfunction(bullet, oldBulletHook)
-            else
-                error("hook restoration API unavailable")
-            end
-        end)
+        local ok
+        if pl.UsedSetupvalue and type(debug) == "table" and type(debug.setupvalue) == "function"
+            and type(pl.Shoot) == "function" and pl.BulletIndex then
+            ok = pcall(debug.setupvalue, pl.Shoot, pl.BulletIndex, oldBulletHook)
+            if ok then pl.UsedSetupvalue = false end
+        else
+            ok = pcall(function()
+                if type(restorefunction) == "function" then
+                    restorefunction(bullet)
+                elseif type(hookfunction) == "function" then
+                    hookfunction(bullet, oldBulletHook)
+                else
+                    error("hook restoration API unavailable")
+                end
+            end)
+        end
         if ok then oldBulletHook = nil end
         return ok
     end
@@ -5088,12 +5191,27 @@ local SilentAim = (function()
             return removeHook()
         end
         if oldBulletHook then return true end
-        if type(hookfunction) ~= "function" then
-            warn("[SilentAim/Wallbang] Executor hookfunction API is unavailable.")
+        local hasSetupvalue = type(debug) == "table" and type(debug.setupvalue) == "function"
+        if type(hookfunction) ~= "function" and not hasSetupvalue then
+            warn("[SilentAim/Wallbang] Executor hook APIs are unavailable.")
             return false
         end
         local ok, discovered = pcall(getShootFunction)
         if not ok or not discovered or type(pl.Bullet) ~= "function" then
+            return false
+        end
+        -- Path A: swap the bullet upvalue in place (works without hookfunction).
+        if hasSetupvalue and type(pl.Shoot) == "function" and pl.BulletIndex then
+            local swapped = pcall(debug.setupvalue, pl.Shoot, pl.BulletIndex, Hook)
+            if swapped then
+                oldBulletHook = pl.Bullet
+                pl.UsedSetupvalue = true
+                return true
+            end
+        end
+        -- Path B: executor hookfunction.
+        if type(hookfunction) ~= "function" then
+            warn("[SilentAim/Wallbang] Executor hookfunction API is unavailable.")
             return false
         end
         local success, original = pcall(hookfunction, pl.Bullet, Hook)
@@ -5102,6 +5220,7 @@ local SilentAim = (function()
             return false
         end
         oldBulletHook = original
+        pl.UsedSetupvalue = false
         return true
     end
 
@@ -8856,9 +8975,9 @@ end)()
 --========================================================--
 
 local Window = UI:CreateWindow({
-    Title = "y0ungDare Menu (Nightfall)",
+    Title = "VALKYRIE Menu (Nightfall)",
     Icon = "moon",
-    Author = "@y0ungDare",
+    Author = "@VALKYRIE",
     Folder = "Nightfall",
     Scale = 0.90,
     Transparent = true,
@@ -10642,8 +10761,8 @@ local function yd_port1()
 local function OEHKA_fake_script() -- XRayVision.XRayController 
 	local script = Instance.new('LocalScript', XRayVision)
 
-	local y0ungDareMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
-		local y0ungDareMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
+	local VALKYRIEMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
+		local VALKYRIEMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
 	
 				local button = script.Parent
 				local Workspace = game:GetService("Workspace")
@@ -10713,7 +10832,7 @@ coroutine.wrap(OEHKA_fake_script)()
 local function EDPLXHQ_fake_script() -- WallEsp.client 
 	local script = Instance.new('LocalScript', WallEsp)
 
-	-- y0ungDare Wall ESP + HugBug-style Skeleton ESP
+	-- VALKYRIE Wall ESP + HugBug-style Skeleton ESP
 	-- Replace the LocalScript inside your existing TextButton with this entire script.
 	-- Uses standard Roblox GUI objects (no Drawing API or external loader).
 	local Players = game:GetService("Players")
@@ -11160,8 +11279,8 @@ local function yd_port2()
 local function KLTI_fake_script() -- aurakill.AuraKillController 
 	local script = Instance.new('LocalScript', aurakill)
 
-	local y0ungDareMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
-		local y0ungDareMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
+	local VALKYRIEMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
+		local VALKYRIEMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
 	
 				-- Isolated from the uploaded Ludowig KillAura implementation.
 				-- Original defaults: 10 studs, 0.1 second interval, maximum 4 targets per batch.
@@ -11244,8 +11363,8 @@ coroutine.wrap(KLTI_fake_script)()
 local function XMLYUIN_fake_script() -- SetSpawnPoint.TeleportScript 
 	local script = Instance.new('LocalScript', SetSpawnPoint)
 
-	local y0ungDareMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
-		local y0ungDareMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
+	local VALKYRIEMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
+		local VALKYRIEMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
 	
 				local _304df533e735 = game:GetService("Players").LocalPlayer
 	
@@ -11269,8 +11388,8 @@ coroutine.wrap(XMLYUIN_fake_script)()
 local function IIAUQR_fake_script() -- TeleportToSpawn.TeleportScript 
 	local script = Instance.new('LocalScript', TeleportToSpawn)
 
-	local y0ungDareMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
-		local y0ungDareMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
+	local VALKYRIEMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
+		local VALKYRIEMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
 	
 				local _304df533e735 = game:GetService("Players").LocalPlayer
 	
@@ -11302,8 +11421,8 @@ local function yd_port3()
 local function EQMVTH_fake_script() -- removedoors.RemoveDoorsToggle 
 	local script = Instance.new('LocalScript', removedoors)
 
-	local y0ungDareMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
-		local y0ungDareMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
+	local VALKYRIEMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
+		local VALKYRIEMenuv42 = script:FindFirstAncestorOfClass("ScreenGui")
 	
 				-- Ludowig Remove All Doors: extracted standalone toggle.
 				-- Client-side only; requires matching Prison Life Workspace door structure.
@@ -11525,7 +11644,7 @@ local function HRWYOVR_fake_script()
     byline.Position = UDim2.fromOffset(3, 49)
     byline.Size = UDim2.new(1, -10, 0, 23)
     byline.BackgroundTransparency = 1
-    byline.Text = "By @y0ungdare"
+    byline.Text = "By @VALKYRIE"
     byline.Font = Enum.Font.Arcade
     byline.TextSize = 15
     byline.TextColor3 = Color3.fromRGB(37, 28, 191)
@@ -11583,7 +11702,7 @@ local function HRWYOVR_fake_script()
     end)
     -- Laser Attachment controls on the Weapons page.
     local laserSettings = {enabled = false, color = "Purple"}
-    shared.y0ungDareLaserAttachment = laserSettings
+    shared.VALKYRIELaserAttachment = laserSettings
     local laserToggle = makeButton("LaserAttachmentToggle", "Laser Attachment: OFF", 119)
     local laserColors = {"Purple", "Red", "Green", "Blue"}
     -- Same selector behavior as Gun Camo: click to cycle through colors.
@@ -11607,7 +11726,7 @@ local function HRWYOVR_fake_script()
     end)
     -- Primary Appearance: opt-in visual replacement for assault rifles only.
     local primaryAppearance = {enabled = false}
-    shared.y0ungDarePrimaryAppearance = primaryAppearance
+    shared.VALKYRIEPrimaryAppearance = primaryAppearance
     local primaryAppearanceButton = makeButton("PrimaryAppearanceToggle", "Change Gun Appearance: GHXST  >", 159)
     -- Appearance selector: GHXST is the existing model; additional styles can be added later.
     local primaryAppearanceStyles = {
@@ -11737,7 +11856,7 @@ do
         Green = Color3.fromRGB(30, 255, 85),
         Blue = Color3.fromRGB(35, 115, 255),
     }
-    local laserSettings = shared.y0ungDareLaserAttachment or {enabled = false, color = "Purple"}
+    local laserSettings = shared.VALKYRIELaserAttachment or {enabled = false, color = "Purple"}
     local knownGuns = {
         ["AK-47"] = true, ["M4A1"] = true, ["M9"] = true,
         ["MP5"] = true, ["Remington 870"] = true,
@@ -11768,12 +11887,12 @@ do
 
         -- Laser starts slightly in front of the weapon handle.
         originAttachment = Instance.new("Attachment")
-        originAttachment.Name = "y0ungDarePurpleLaserMuzzle"
+        originAttachment.Name = "VALKYRIEPurpleLaserMuzzle"
         originAttachment.Position = Vector3.new(0, 0, -math.max(handle.Size.Z * 0.5, 0.15))
         originAttachment.Parent = handle
 
         endPart = Instance.new("Part")
-        endPart.Name = "y0ungDarePurpleLaserEndpoint"
+        endPart.Name = "VALKYRIEPurpleLaserEndpoint"
         endPart.Size = Vector3.new(0.05, 0.05, 0.05)
         endPart.Transparency = 1
         endPart.Anchored = true
@@ -11785,7 +11904,7 @@ do
         endAttachment.Parent = endPart
 
         beam = Instance.new("Beam")
-        beam.Name = "y0ungDarePurpleLaser"
+        beam.Name = "VALKYRIEPurpleLaser"
         beam.Attachment0 = originAttachment
         beam.Attachment1 = endAttachment
         beam.FaceCamera = true
@@ -11819,7 +11938,7 @@ do
     local elapsed = 0
     local connection
     connection = ydConnect(RunService.RenderStepped, function(dt)
-        if not y0ungDareMenuv45.Parent then
+        if not VALKYRIEMenuv45.Parent then
             clearLaser()
             connection:Disconnect()
             return
@@ -11863,7 +11982,7 @@ end
 do
 local function yd_port6()
 
--- y0ungDare: local-only replacement appearance for M4A1, FAL, AK-47, and MP5 only.
+-- VALKYRIE: local-only replacement appearance for M4A1, FAL, AK-47, and MP5 only.
 -- The original Tool, Handle, remotes, and weapon scripts remain intact.
 do
     local Players = game:GetService("Players")
@@ -11873,7 +11992,7 @@ do
     local failedAt = {}
     local originals = setmetatable({}, {__mode = "k"})
     local known = { ["M4A1"] = true, ["FAL"] = true, ["AK-47"] = true, ["MP5"] = true }
-    local settings = shared.y0ungDarePrimaryAppearance or {enabled = false}
+    local settings = shared.VALKYRIEPrimaryAppearance or {enabled = false}
     local function loadTemplate(assetId)
         if templates[assetId] then return templates[assetId] end
         if failedAt[assetId] and os.clock() - failedAt[assetId] < 4 then return nil end
@@ -11882,12 +12001,12 @@ do
         end)
         if not ok or not objects or #objects == 0 then
             failedAt[assetId] = os.clock()
-            warn("y0ungDare gun appearance: could not load model " .. tostring(assetId) .. ". Check permissions.")
+            warn("VALKYRIE gun appearance: could not load model " .. tostring(assetId) .. ". Check permissions.")
             return nil
         end
         local source = objects[1]
         local model = Instance.new("Model")
-        model.Name = "y0ungDareGunVisualTemplate"
+        model.Name = "VALKYRIEGunVisualTemplate"
         -- Preserve contents of uploaded Tool models; deleting a Tool before
         -- moving its children would remove the entire visible gun.
         local root = source:IsA("Tool") and source or source:FindFirstChildWhichIsA("Tool", true) or source
@@ -11904,7 +12023,7 @@ do
             end
         end
         if not model:FindFirstChildWhichIsA("BasePart", true) then
-            warn("y0ungDare gun appearance: model " .. tostring(assetId) .. " has no visible parts.")
+            warn("VALKYRIE gun appearance: model " .. tostring(assetId) .. " has no visible parts.")
             model:Destroy()
             source:Destroy()
             failedAt[assetId] = os.clock()
@@ -11916,14 +12035,14 @@ do
     end
     local function applyVisual(tool)
         if not settings.enabled or not tool:IsA("Tool") or not known[tool.Name] then return end
-        if tool:FindFirstChild("y0ungDareReplacementAppearance") then return end
+        if tool:FindFirstChild("VALKYRIEReplacementAppearance") then return end
         local handle = tool:FindFirstChild("Handle")
         if not handle or not handle:IsA("BasePart") then return end
         local assetId = settings.assetId or 106526034195206
         local template = loadTemplate(assetId)
         if not template then return end
         local visual = template:Clone()
-        visual.Name = "y0ungDareReplacementAppearance"
+        visual.Name = "VALKYRIEReplacementAppearance"
         visual:SetAttribute("AppearanceAssetId", assetId)
         visual.Parent = tool
         -- Align the model center with the original Handle, and scale to a
@@ -11986,7 +12105,7 @@ do
                 part.CanQuery = false
                 part.Massless = true
                 local weld = Instance.new("WeldConstraint")
-                weld.Name = "y0ungDareVisualWeld"
+                weld.Name = "VALKYRIEVisualWeld"
                 weld.Part0 = handle
                 weld.Part1 = part
                 weld.Parent = part
@@ -12012,7 +12131,7 @@ do
         end)
     end
     local function restoreVisual(tool)
-        local visual = tool:FindFirstChild("y0ungDareReplacementAppearance")
+        local visual = tool:FindFirstChild("VALKYRIEReplacementAppearance")
         if visual then visual:Destroy() end
         local saved = originals[tool]
         if saved then
@@ -12141,7 +12260,7 @@ do
     byline.Position = UDim2.fromOffset(3, 49)
     byline.Size = UDim2.new(1, -10, 0, 23)
     byline.BackgroundTransparency = 1
-    byline.Text = "By @y0ungdare"
+    byline.Text = "By @VALKYRIE"
     byline.Font = Enum.Font.Arcade
     byline.TextSize = 15
     byline.TextColor3 = Color3.fromRGB(37, 28, 191)
@@ -12678,7 +12797,7 @@ do
         refreshMorphButtons()
         if selectedMorph then queueMorph(char, morphVersion, true) end
     end)
-    y0ungDareMenuv45.Destroying:Connect(function()
+    VALKYRIEMenuv45.Destroying:Connect(function()
         morphDisposed = true
         morphVersion = morphVersion + 1
         selectedMorph = nil
@@ -12695,7 +12814,7 @@ do
     local invisibleEnabled = false
     local InvisibleRealCFrame = nil
     local InvisibleAnimationTrack = nil
-    local InvisibleRenderKey = "y0ungDareInvisibleRender"
+    local InvisibleRenderKey = "VALKYRIEInvisibleRender"
     local InvisibleOriginalTransparency = {}
     local InvisibleOriginalCanCollide = {}
     local InvisibleOriginalRootTransparency = nil
@@ -13018,7 +13137,7 @@ do
     byline.Position = UDim2.fromOffset(3, 49)
     byline.Size = UDim2.new(1, -10, 0, 23)
     byline.BackgroundTransparency = 1
-    byline.Text = "By @y0ungdare"
+    byline.Text = "By @VALKYRIE"
     byline.Font = Enum.Font.Arcade
     byline.TextSize = 15
     byline.TextColor3 = Color3.fromRGB(37, 28, 191)
@@ -13281,7 +13400,7 @@ local cfg = {
     c4espshowdist = true,
 }
 
-local visuals = {container = y0ungDareMenuv45}
+local visuals = {container = VALKYRIEMenuv45}
 local c4espCache = {}
 local trackedC4s = {}
 
@@ -13731,7 +13850,7 @@ ydConnect(RunService.PreRender, updateC4Esp)
                     end
                 end)
                 Button.Destroying:Connect(stop)
-                y0ungDareMenuv45.Destroying:Connect(stop)
+                VALKYRIEMenuv45.Destroying:Connect(stop)
                 updateButton()
             end
             -- Priority ESP: integrated from the symbols-only, no-criminal Status ESP.
@@ -13743,7 +13862,7 @@ ydConnect(RunService.PreRender, updateC4Esp)
                 local button = row(visualsPage, "PriorityESPButton", "Priority ESP: OFF", 239, 72)
                 local holder = Instance.new('Folder')
                 holder.Name = 'PriorityESPStatusTags'
-                holder.Parent = y0ungDareMenuv45
+                holder.Parent = VALKYRIEMenuv45
 
             local enabled, destroyed = false, false
             local records, globalConnections = {}, {}
@@ -13930,7 +14049,7 @@ ydConnect(RunService.PreRender, updateC4Esp)
                 stop()
             end
             button.Destroying:Connect(cleanup)
-            y0ungDareMenuv45.Destroying:Connect(cleanup)
+            VALKYRIEMenuv45.Destroying:Connect(cleanup)
             WallEsp:SetAttribute("PriorityESPEnabled", false)
             refreshButton()
             end
@@ -13943,7 +14062,7 @@ ydConnect(RunService.PreRender, updateC4Esp)
                 local tags = {}
                 local holder = Instance.new("Folder")
                 holder.Name = "ForcefieldESPStatusTags"
-                holder.Parent = y0ungDareMenuv45
+                holder.Parent = VALKYRIEMenuv45
 
                 local function removeTag(plr)
                     local tag = tags[plr]
@@ -14033,7 +14152,7 @@ ydConnect(RunService.PreRender, updateC4Esp)
                     stop()
                 end
                 button.Destroying:Connect(cleanup)
-                y0ungDareMenuv45.Destroying:Connect(cleanup)
+                VALKYRIEMenuv45.Destroying:Connect(cleanup)
                 refreshButton()
             end
             local marker = WallEsp:FindFirstChild("JiggySelectionMarker")
@@ -15611,7 +15730,7 @@ local function yd_port10()
                             folder:Destroy()
                         end
                         vehiclePage.Destroying:Connect(cleanup)
-                        y0ungDareMenuv45.Destroying:Connect(cleanup)
+                        VALKYRIEMenuv45.Destroying:Connect(cleanup)
                         refresh()
                         -- Start warming the default appearance before the first toggle.
                         task.defer(function()
@@ -15966,7 +16085,7 @@ local function yd_port11()
                             mutedGroup:Destroy()
                         end
                         vehiclePage.Destroying:Connect(cleanup)
-                        y0ungDareMenuv45.Destroying:Connect(cleanup)
+                        VALKYRIEMenuv45.Destroying:Connect(cleanup)
                     end
                     initVehicleSound()
 end
@@ -16063,7 +16182,7 @@ local function yd_port12()
                             table.clear(seats); oldSeat = nil
                         end)
                         vehiclePage.Destroying:Connect(cleanup)
-                        y0ungDareMenuv45.Destroying:Connect(cleanup)
+                        VALKYRIEMenuv45.Destroying:Connect(cleanup)
                     end
 end
 yd_port12()
@@ -16342,7 +16461,7 @@ do
             setBotNoAnimations(enabled)
 
         end
-        y0ungDareMenuv45.Destroying:Connect(function()
+        VALKYRIEMenuv45.Destroying:Connect(function()
             setBotListenerUtilities(false)
         end)
 
@@ -16407,14 +16526,14 @@ do
 
             if not humanoid or humanoid.Health <= 0 or not hitPart or not myRoot
                 or not tool or not shootEvent or not shootEvent:IsA("RemoteEvent") then
-                y0ungDareMenuv45:SetAttribute("BotAimTargetUserId", nil)
+                VALKYRIEMenuv45:SetAttribute("BotAimTargetUserId", nil)
                 return
             end
 
             -- Keep publishing the exact command-selected user for the integrated
             -- Silent Aimbot / Wallbang V2 state, but use the reliable direct
             -- ShootEvent path for bot-command firing.
-            y0ungDareMenuv45:SetAttribute("BotAimTargetUserId", target.UserId)
+            VALKYRIEMenuv45:SetAttribute("BotAimTargetUserId", target.UserId)
             botFollowState.lastTargetShot = os.clock()
             botFollowState.botShotsSinceReload = botFollowState.botShotsSinceReload + 1
 
@@ -16453,7 +16572,7 @@ do
         local botArrestPending = {}
         local botArrestGeneration = 0
         task.spawn(function()
-            while y0ungDareMenuv45.Parent do
+            while VALKYRIEMenuv45.Parent do
                 task.wait(0.15)
                 if botMode and botAutoArrest and botArrestRemote and botArrestRemote:IsA("RemoteFunction") then
                     local character = player.Character
@@ -16664,7 +16783,7 @@ do
         ydConnect(Players.PlayerAdded, function(victim)
             if autoDefend then watchProtectPlayer(victim) end
         end)
-        y0ungDareMenuv45.Destroying:Connect(stopProtectMonitoring)
+        VALKYRIEMenuv45.Destroying:Connect(stopProtectMonitoring)
         local formationNames = {"Two Rows Behind", "Single File", "Line Behind", "Circle", "V Formation", "Box Guard"}
         local formationLayouts = {
             {{-1, 1}, {0, 1}, {1, 1}, {-1, 2}, {0, 2}, {1, 2}},
@@ -17038,7 +17157,7 @@ do
                 -- Stop every controller-driven bot activity without relocating the bot.
                 protectedPlayer, botLeader, botFollowing = nil, nil, false
                 botAttackTarget, autoDefend, botOrbit = nil, false, false
-                y0ungDareMenuv45:SetAttribute("BotAimTargetUserId", nil)
+                VALKYRIEMenuv45:SetAttribute("BotAimTargetUserId", nil)
                 stopProtectMonitoring()
                 loopAttackTarget = nil
                 botAutoArrest = false
@@ -17281,7 +17400,7 @@ do
         local visiblePermissions = {} -- [UserId] = username
         local permissionBanner = Instance.new("TextLabel")
         permissionBanner.Name = "BotPermissionsBanner"
-        permissionBanner.Parent = y0ungDareMenuv45
+        permissionBanner.Parent = VALKYRIEMenuv45
         permissionBanner.AnchorPoint = Vector2.new(0.5, 0)
         permissionBanner.Position = UDim2.new(0.5, 0, 0, 18)
         permissionBanner.Size = UDim2.new(0, 510, 0, 68)
@@ -17433,7 +17552,7 @@ do
                 attackRoot = nil
             end
             if not attackRoot then
-                y0ungDareMenuv45:SetAttribute("BotAimTargetUserId", nil)
+                VALKYRIEMenuv45:SetAttribute("BotAimTargetUserId", nil)
             end
             if attackRoot then
                 local angle = (activeSlot() - 1) * (math.pi / 3)
@@ -17912,7 +18031,7 @@ do
             stopCarFollow()
         end
         button.Destroying:Connect(cleanup)
-        y0ungDareMenuv45.Destroying:Connect(cleanup)
+        VALKYRIEMenuv45.Destroying:Connect(cleanup)
 
         -- Parent last so the existing localization, hover, and sound observers
         -- pick up the completed button and translate both ON/OFF states.
@@ -18822,7 +18941,7 @@ notify("ForceKick", "Loaded", 4)
         local launching = false
         PortConnect(button, "Activated", function()
             if launching or not ydAlive then return end
-            local existingGui = y0ungDarePlayerGui:FindFirstChild("ForceKickGUI")
+            local existingGui = VALKYRIEPlayerGui:FindFirstChild("ForceKickGUI")
             if existingGui and existingGui:IsA("ScreenGui") then
                 existingGui.Enabled = true
                 return
@@ -18847,7 +18966,7 @@ end
 -- MENU WIRING: Nightfall shell (from Sonuc), 9 tabs per spec:
 --   player / visuals / weapons / effects / combat / target /
 --   locations / vehicles / configs
--- Ported y0ungDare features are driven through PortFire(name);
+-- Ported VALKYRIE features are driven through PortFire(name);
 -- engine state lives in the extracted blocks above.
 --========================================================--
 do
@@ -19002,23 +19121,23 @@ Controls.AntiInvis = Tabs.Player:Toggle({ Title = "Anti-Invis", Desc = "Reveals 
 Controls.TaseBypass = Tabs.Player:Toggle({ Title = "Tase Bypass", Desc = "Immunity against guard tasers", Value = false, Callback = function(State) Settings.TaseBypass = State TaseBypassCtl.Set(State) end })
 
 
-Tabs.Player:Section({ Title = "Doors (y0ungDare)" })
-Controls.YDRemoveDoors = Tabs.Player:Toggle({ Title = "Remove Doors", Desc = "Unparents every Workspace door client-side; restores on disable (y0ungDare)", Value = false, Callback = function() PortFire("remove_doors") end })
+Tabs.Player:Section({ Title = "Doors (VALKYRIE)" })
+Controls.YDRemoveDoors = Tabs.Player:Toggle({ Title = "Remove Doors", Desc = "Unparents every Workspace door client-side; restores on disable (VALKYRIE)", Value = false, Callback = function() PortFire("remove_doors") end })
 
 --========================================================--
 -- 2. VISUALS (ESP, HUD, LIGHTING)
 --========================================================--
 -- Sonuc's box-ESP stack is parked on purpose: spec says use the
--- y0ungDare ESP family below, not Sonuc's.
-Tabs.Visuals:Section({ Title = "ESP (y0ungDare)" })
-Controls.YDEspSkeleton = Tabs.Visuals:Toggle({ Title = "Skeleton ESP", Desc = "Skeleton/wall ESP core (y0ungDare)", Value = false, Callback = function() PortFire("skeleton_esp") end })
-Controls.YDEspXray = Tabs.Visuals:Toggle({ Title = "X-Ray Vision", Desc = "See characters through walls (y0ungDare)", Value = false, Callback = function() PortFire("xray") end })
+-- VALKYRIE ESP family below, not Sonuc's.
+Tabs.Visuals:Section({ Title = "ESP (VALKYRIE)" })
+Controls.YDEspSkeleton = Tabs.Visuals:Toggle({ Title = "Skeleton ESP", Desc = "Skeleton/wall ESP core (VALKYRIE)", Value = false, Callback = function() PortFire("skeleton_esp") end })
+Controls.YDEspXray = Tabs.Visuals:Toggle({ Title = "X-Ray Vision", Desc = "See characters through walls (VALKYRIE)", Value = false, Callback = function() PortFire("xray") end })
 Controls.YDEspName = Tabs.Visuals:Toggle({ Title = "Username ESP", Desc = "Shows player usernames through walls", Value = false, Callback = function() PortFire("name_esp") end })
 Controls.YDEspNickname = Tabs.Visuals:Toggle({ Title = "Nickname ESP", Desc = "Shows display names through walls", Value = false, Callback = function() PortFire("nickname_esp") end })
 Controls.YDEspPriority = Tabs.Visuals:Toggle({ Title = "Priority ESP", Desc = "Inline priority marker on tracked players", Value = false, Callback = function() PortFire("priority_esp") end })
 Controls.YDEspC4 = Tabs.Visuals:Toggle({ Title = "C4 ESP", Desc = "Marks planted C4 with distance", Value = false, Callback = function() PortFire("c4_esp") end })
 Controls.YDEspWeapon = Tabs.Visuals:Toggle({ Title = "Weapon ESP", Desc = "Shows equipped weapon per player", Value = false, Callback = function() PortFire("weapon_esp") end })
-Controls.YDEspTracer = Tabs.Visuals:Toggle({ Title = "Tracer ESP", Desc = "Snapline to players (y0ungDare)", Value = false, Callback = function() PortFire("tracer_esp") end })
+Controls.YDEspTracer = Tabs.Visuals:Toggle({ Title = "Tracer ESP", Desc = "Snapline to players (VALKYRIE)", Value = false, Callback = function() PortFire("tracer_esp") end })
 Controls.YDEspForcefield = Tabs.Visuals:Toggle({ Title = "Forcefield ESP", Desc = "Highlights players under forcefields", Value = false, Callback = function() PortFire("forcefield_esp") end })
 
 do
@@ -19248,10 +19367,22 @@ end
 end
 
 
-Tabs.Weapons:Section({ Title = "Gun Appearance (y0ungDare)" })
+Tabs.Weapons:Section({ Title = "Gun Appearance (VALKYRIE)" })
 Controls.YDGunAppearance = Tabs.Weapons:Toggle({ Title = "Gun Appearance", Desc = "Local model swap for M4A1, FAL, AK-47, MP5 (Tool/Handle/remotes untouched)", Value = false, Callback = function() PortFire("gun_appearance") end })
-Controls.YDGunAppearancePick = Tabs.Weapons:Button({ Title = "Change Gun Appearance", Desc = "Cycle model: GHXST, RayGun, Anime, HelloKitty, Purple EVO, Abstract, Tactical, G36C, Death Machine", Callback = function() PortFire("PrimaryAppearanceToggle") end })
-Tabs.Weapons:Section({ Title = "Laser Sight (y0ungDare)" })
+Controls.YDGunAppearancePick = Tabs.Weapons:Dropdown({
+    Title = "Gun Model",
+    Parent = "Gun Appearance",
+    Desc = "Pick the local swap model",
+    Values = { "GHXST", "RayGun", "Anime", "HelloKitty", "Purple EVO", "Abstract", "Tactical", "G36C", "Death Machine" },
+    Value = "GHXST",
+    Callback = function(Value)
+        local names = { "GHXST", "RayGun", "Anime", "HelloKitty", "Purple EVO", "Abstract", "Tactical", "G36C", "Death Machine" }
+        local index = table.find(names, Value)
+        local choice = PortPreset.choices["gun_model"]
+        if index and choice and choice.set then choice.set(index) end
+    end,
+})
+Tabs.Weapons:Section({ Title = "Laser Sight (VALKYRIE)" })
 Controls.YDLaser = Tabs.Weapons:Toggle({ Title = "Laser Attachment", Desc = "Purple laser sight on supported guns, follows the aim ray", Value = false, Callback = function() PortFire("LaserAttachmentToggle") end })
 Controls.YDLaserColor = Tabs.Weapons:Button({ Title = "Laser Color", Desc = "Cycle laser color: Purple, Red, Green, Blue", Callback = function() PortFire("LaserAttachmentColor") end })
 
@@ -19389,12 +19520,9 @@ Controls.CameraFOV = Tabs.Effects:Slider({ Title = "Camera FOV", Parent = "Custo
 end
 
 
-Tabs.Effects:Section({ Title = "Player Effects (y0ungDare)" })
+Tabs.Effects:Section({ Title = "Player Effects (VALKYRIE)" })
 Controls.YDKorblox = Tabs.Effects:Toggle({ Title = "Korblox", Desc = "Korblox right-leg mesh; restores original parts on disable", Value = false, Callback = function() PortFire("KorbloxButton") end })
 Controls.YDHeadless = Tabs.Effects:Toggle({ Title = "Headless", Desc = "Invisible head (mesh 1095708); restores face/mesh on disable", Value = false, Callback = function() PortFire("HeadlessButton") end })
-Controls.YDNihilize = Tabs.Effects:Toggle({ Title = "Nihilize", Desc = "Fixed R6 H4X outfit morph (y0ungDare)", Value = false, Callback = function() PortFire("NihilizeButton") end })
-Controls.YDC00lkidd = Tabs.Effects:Toggle({ Title = "c00lkidd", Desc = "Classic red-and-black hacker morph (y0ungDare)", Value = false, Callback = function() PortFire("C00lkiddButton") end })
-Controls.YDErrorCode = Tabs.Effects:Toggle({ Title = "ErrorCode201012", Desc = "ErrorCode201012 outfit morph (y0ungDare)", Value = false, Callback = function() PortFire("ErrorCode201012Button") end })
 
 --========================================================--
 -- 5. COMBAT (SILENT AIM, WALLBANG, AURAS)
@@ -19683,9 +19811,9 @@ Controls.ArrestAura = Tabs.Combat:Toggle({
 
 
 
-Tabs.Combat:Section({ Title = "Kill & Arrest (y0ungDare)" })
-Controls.YDKillAura = Tabs.Combat:Toggle({ Title = "Kill Aura", Desc = "meleeEvent burst on up to 4 nearby enemies (y0ungDare)", Value = false, Callback = function() PortFire("kill_aura") end })
-Controls.YDArrestAll = Tabs.Combat:Toggle({ Title = "Arrest All Criminals", Desc = "Teleports to nearest criminal and arrests up to 3 per pass (y0ungDare)", Value = false, Callback = function() PortFire("arrest_criminals") end })
+Tabs.Combat:Section({ Title = "Kill & Arrest (VALKYRIE)" })
+Controls.YDKillAura = Tabs.Combat:Toggle({ Title = "Kill Aura", Desc = "meleeEvent burst on up to 4 nearby enemies (VALKYRIE)", Value = false, Callback = function() PortFire("kill_aura") end })
+Controls.YDArrestAll = Tabs.Combat:Toggle({ Title = "Arrest All Criminals", Desc = "Teleports to nearest criminal and arrests up to 3 per pass (VALKYRIE)", Value = false, Callback = function() PortFire("arrest_criminals") end })
 
 --========================================================--
 -- 6. TARGET (KILL PLAYER, FORCE KICK, BOTS)
@@ -19754,10 +19882,10 @@ end)
 
 
 
-Tabs.Target:Section({ Title = "Force Kick (y0ungDare)" })
+Tabs.Target:Section({ Title = "Force Kick (VALKYRIE)" })
 Controls.YDForceKick = Tabs.Target:Button({ Title = "Force Kick", Desc = "Opens the Force Kick window: pick a player, physics-seat kick", Callback = function() PortFire("ForceKickButton") end })
 
-Tabs.Target:Section({ Title = "Bots (y0ungDare)" })
+Tabs.Target:Section({ Title = "Bots (VALKYRIE)" })
 Controls.YDBotController = Tabs.Target:Button({ Title = "Bot Controller", Desc = "Cycle the controller account (Bot Controller: None >)", Callback = function() PortFire("BotControllerPlayerSelector") end })
 Controls.YDBotReceiver = Tabs.Target:Toggle({ Title = "Bot Receiver", Desc = "Bot Listener: accept !ydctrl45 chat commands from the controller", Value = false, Callback = function() PortFire("BotModeToggle") end })
 Controls.YDBotCommands = Tabs.Target:Button({ Title = "Bot Commands", Desc = "Show the chat command list", Callback = function()
@@ -19785,7 +19913,7 @@ end
 end
 
 
-Tabs.Locations:Section({ Title = "Spawn Point (y0ungDare)" })
+Tabs.Locations:Section({ Title = "Spawn Point (VALKYRIE)" })
 Controls.YDSetSpawn = Tabs.Locations:Button({ Title = "Set Spawn Point", Desc = "Saves your current position as spawn", Callback = function() PortFire("SetSpawnPoint") end })
 Controls.YDGoSpawn = Tabs.Locations:Button({ Title = "Teleport To Spawn Point", Desc = "Returns to the saved spawn position", Callback = function() PortFire("TeleportToSpawn") end })
 
@@ -19987,14 +20115,26 @@ end)
 end
 
 
-Tabs.Vehicles:Section({ Title = "Vehicle Shells (y0ungDare)" })
+Tabs.Vehicles:Section({ Title = "Vehicle Shells (VALKYRIE)" })
 Controls.YDVehicleShell = Tabs.Vehicles:Toggle({ Title = "Vehicle Appearance", Desc = "Cosmetic shells over Sedan/Squad (Model 1-4, Tesla Cybertruck, Tesla Roadster, BMW i8; uploaded names resolve to 2017 Audi R8, Bugatti Chiron SS, McLaren 650S GT3, Skyline GTR)", Value = false, Callback = function() PortFire("vehicle_appearance") end })
-Controls.YDVehicleShellPick = Tabs.Vehicles:Button({ Title = "Vehicle Appearance Selector", Desc = "Cycle shell model (selector shows the resolved car name)", Callback = function() PortFire("VehicleAppearanceSelector") end })
-Controls.YDVehicleShellRim = Tabs.Vehicles:Toggle({ Title = "Rim Color", Desc = "Hue-cycles shell rims only (y0ungDare)", Value = false, Callback = function() PortFire("vehicle_rim_color") end })
-Controls.YDVehicleShellBody = Tabs.Vehicles:Toggle({ Title = "Vehicle Color", Desc = "Hue-cycles shell body paint (y0ungDare)", Value = false, Callback = function() PortFire("vehicle_body_color") end })
+Controls.YDVehicleShellPick = Tabs.Vehicles:Dropdown({
+    Title = "Shell Model",
+    Parent = "Vehicle Appearance",
+    Desc = "Pick the cosmetic shell (resolved car name shows in the menu)",
+    Values = { "Model 1", "Model 2", "Model 3", "Model 4", "Tesla Cybertruck", "Tesla Roadster", "BMW i8" },
+    Value = "Model 1",
+    Callback = function(Value)
+        local names = { "Model 1", "Model 2", "Model 3", "Model 4", "Tesla Cybertruck", "Tesla Roadster", "BMW i8" }
+        local index = table.find(names, Value)
+        local choice = PortPreset.choices["vehicle_model"]
+        if index and choice and choice.set then choice.set(index) end
+    end,
+})
+Controls.YDVehicleShellRim = Tabs.Vehicles:Toggle({ Title = "Rim Color", Desc = "Hue-cycles shell rims only (VALKYRIE)", Value = false, Callback = function() PortFire("vehicle_rim_color") end })
+Controls.YDVehicleShellBody = Tabs.Vehicles:Toggle({ Title = "Vehicle Color", Desc = "Hue-cycles shell body paint (VALKYRIE)", Value = false, Callback = function() PortFire("vehicle_body_color") end })
 
-Tabs.Vehicles:Section({ Title = "Vehicle Audio & Speed (y0ungDare)" })
-Controls.YDVehicleSound = Tabs.Vehicles:Toggle({ Title = "Custom Vehicle Sound", Desc = "Dynamic engine audio that pitches with speed (y0ungDare)", Value = false, Callback = function() PortFire("vehicle_sound") end })
+Tabs.Vehicles:Section({ Title = "Vehicle Audio & Speed (VALKYRIE)" })
+Controls.YDVehicleSound = Tabs.Vehicles:Toggle({ Title = "Custom Vehicle Sound", Desc = "Dynamic engine audio that pitches with speed (VALKYRIE)", Value = false, Callback = function() PortFire("vehicle_sound") end })
 do
     local soundNames = { "Engine Loop 1 (Dynamic)", "Engine Loop 2 (Dynamic)", "Engine Loop 4 (Dynamic)", "Engine Loop 5 (Dynamic)", "Engine Loop 7 (Dynamic)", "Engine Loop 6 (Dynamic)" }
     Controls.YDVehicleSoundPick = Tabs.Vehicles:Dropdown({
@@ -20013,8 +20153,8 @@ do
         end,
     })
 end
-Controls.YDVehicleSpeed = Tabs.Vehicles:Toggle({ Title = "Vehicle Speed", Desc = "Drive-speed override for the vehicle seat (y0ungDare)", Value = false, Callback = function() PortFire("vehicle_speed") end })
-Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Desc = "Parks a shield car on top of you with physics sim radius (y0ungDare)", Value = false, Callback = function() PortFire("car_shield") end })
+Controls.YDVehicleSpeed = Tabs.Vehicles:Toggle({ Title = "Vehicle Speed", Desc = "Drive-speed override for the vehicle seat (VALKYRIE)", Value = false, Callback = function() PortFire("vehicle_speed") end })
+Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Desc = "Parks a shield car on top of you with physics sim radius (VALKYRIE)", Value = false, Callback = function() PortFire("car_shield") end })
 
 --========================================================--
 -- 9. CONFIGS (KILLFEED, CONFIG MANAGER, PRESETS, UI, UNLOAD)
