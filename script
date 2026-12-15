@@ -2015,16 +2015,29 @@ local AutoGuns = (function()
                 if hasSelection() then
                     local char, hum, root = getCharacter()
                     if char and hum and root and hum.Health > 0 then
-                        local savedCF = root.CFrame
+                        -- Inventory check first: if any selected gun is already
+                        -- held (you can carry max 2), do not teleport at all.
+                        local anyHeld = false
                         for gunName, wanted in pairs(Selected) do
-                            if not Enabled then break end
-                            if wanted and not playerHasGun(gunName) then
-                                pcall(function() acquireGun(gunName) end)
-                                task.wait(0.15)
+                            if wanted and playerHasGun(gunName) then
+                                anyHeld = true
+                                break
                             end
                         end
-                        local char2, _, root2 = getCharacter()
-                        if char2 and root2 and savedCF then pcall(function() char2:PivotTo(savedCF) end) end
+                        if not anyHeld then
+                            local savedCF = root.CFrame
+                            local names = {}
+                            for gunName, wanted in pairs(Selected) do
+                                if wanted then table.insert(names, gunName) end
+                            end
+                            table.sort(names)
+                            if names[1] then
+                                pcall(function() acquireGun(names[1]) end)
+                                task.wait(0.15)
+                            end
+                            local char2, _, root2 = getCharacter()
+                            if char2 and root2 and savedCF then pcall(function() char2:PivotTo(savedCF) end) end
+                        end
                     end
                 end
                 task.wait(0.35)
@@ -7018,16 +7031,26 @@ local VisualExtras = (function()
         frame.Visible = true
     end
     local lastDamagedAt = setmetatable({}, { __mode = "k" })
+    local lastHitPlayer = nil
     local lastOverlay, lastCross, cursorHiddenByUs = false, false, false
+    local mouseOverMenu = false
+    local menuHooked = false
+    local function hookMenuFrame()
+        if menuHooked then return end
+        menuHooked = true
+        pcall(function()
+            local env = getgenv and getgenv()
+            local nf = env and env.VALKYRIEGUI
+            local mf = nf and nf:FindFirstChild("MainFrame")
+            if mf then
+                mf.MouseEnter:Connect(function() mouseOverMenu = true end)
+                mf.MouseLeave:Connect(function() mouseOverMenu = false end)
+            end
+        end)
+    end
     local function updateMouseCursor()
-        local nf
-        if getgenv then
-            local ok, env = pcall(getgenv)
-            if ok and type(env) == "table" then nf = env.VALKYRIEGUI end
-        end
-        local mf = nf and nf:FindFirstChild("MainFrame")
-        local menuOpen = nf and nf.Enabled ~= false and mf and mf.Visible == true
-        local hide = Settings.CustomCrosshair == true and not menuOpen and UserInputService:GetFocusedTextBox() == nil
+        hookMenuFrame()
+        local hide = Settings.CustomCrosshair == true and not mouseOverMenu and UserInputService:GetFocusedTextBox() == nil
         if hide then
             if UserInputService.MouseIconEnabled then UserInputService.MouseIconEnabled = false end
             cursorHiddenByUs = true
@@ -7070,6 +7093,7 @@ local VisualExtras = (function()
                             if firing and hum.Health >= 0 then
                                 lastHitAt = now
                                 lastDamagedAt[hum] = now
+                                lastHitPlayer = p
                             end
                             if old > 0 and hum.Health <= 0 then
                                 local damagedByUs = (lastDamagedAt[hum] and (now - lastDamagedAt[hum]) < 3.0) or p == tkTarget or firing
@@ -7093,7 +7117,16 @@ local VisualExtras = (function()
             local elapsed = now - lastHitAt
             hitmarkerRoot.Visible = elapsed < 0.18
             if hitmarkerRoot.Visible then
-                hitmarkerRoot.Position = UDim2.fromOffset(mousePos.X, mousePos.Y)
+                -- Draw the hitmarker on the player who took damage, not on the mouse.
+                local drawPos = mousePos
+                local lp = lastHitPlayer
+                local lchar = lp and lp.Parent and lp.Character
+                local lpart = lchar and (lchar:FindFirstChild("Head") or lchar:FindFirstChild("HumanoidRootPart"))
+                if lpart then
+                    local vp, vis = cam:WorldToViewportPoint(lpart.Position + Vector3.new(0, 2.2, 0))
+                    if vis and vp.Z > 0 then drawPos = Vector2.new(vp.X, vp.Y) end
+                end
+                hitmarkerRoot.Position = UDim2.fromOffset(drawPos.X, drawPos.Y)
                 local killFlash = (now - lastKillAt) < 0.18
                 local col = HIT_COLOR_NAMES[killFlash and Settings.KillHitmarkerColor or Settings.HitmarkerColor] or Color3.new(1, 1, 1)
                 for _, t in ipairs(hitTicks) do t.BackgroundColor3 = col; t.BackgroundTransparency = elapsed / 0.18 end
@@ -7201,6 +7234,13 @@ local VisualExtras = (function()
             if needSync then pcall(applySkySpec) end
         end
     end))
+    -- Enforce the cursor state late in the frame so nothing can re-show the
+    -- OS mouse icon after us while the custom crosshair is on.
+    pcall(function()
+        RunService:BindToRenderStep("VALKYRIE_Cursor", Enum.RenderPriority.Last.Value + 1, function()
+            pcall(updateMouseCursor)
+        end)
+    end)
     local function applyEffectColor(name)
         local spec = EFFECT_COLOR_MAP[name] or EFFECT_COLOR_MAP.Red
         EFFECT_COLOR_NAME = name or "Red"
@@ -9291,11 +9331,18 @@ local WeaponSounds = (function()
     local toolDefaults = {}
     local soundDefaults = setmetatable({}, { __mode = "k" })
 
+    local function isFireSound(obj)
+        if not obj:IsA("Sound") then return false end
+        if obj.Name == "ShootSound" then return true end
+        local lower = obj.Name:lower()
+        return lower:find("fire", 1, true) ~= nil or lower:find("shoot", 1, true) ~= nil
+    end
+
     local function applySoundPackToTool(tool)
         if not isSoundTool(tool) then return end
         local packData = CurrentSoundPack and SoundPacks[CurrentSoundPack] or nil
         for _, obj in ipairs(tool:GetDescendants()) do
-            if obj:IsA("Sound") and obj.Name == "ShootSound" then
+            if isFireSound(obj) then
                 local original = soundDefaults[obj]
                 if not original then
                     original = toolDefaults[tool.Name]
@@ -9318,6 +9365,17 @@ local WeaponSounds = (function()
     end
 
     local function applySoundPackToAllTools()
+        -- Swap the gun templates in ReplicatedStorage too so every clone
+        -- inherits the pack sound even after the gun re-enters the backpack.
+        pcall(function()
+            local tools = game:GetService("ReplicatedStorage"):FindFirstChild("Tools")
+            local guns = tools and tools:FindFirstChild("Guns")
+            if guns then
+                for _, tool in ipairs(guns:GetChildren()) do
+                    if tool:IsA("Tool") then applySoundPackToTool(tool) end
+                end
+            end
+        end)
         local char = LocalPlayer.Character
         if char then for _, tool in ipairs(char:GetChildren()) do applySoundPackToTool(tool) end end
         local backpack = LocalPlayer:FindFirstChild("Backpack")
@@ -19943,6 +20001,15 @@ notify("ForceKick", "Loaded", 4)
         -- The menu's existing hover, sound and localization observers handle this row.
         button.Parent = page
     end
+    -- Load the SaintJewsten force kick engine at startup so the Target page
+    -- bridge works; keep its separate window hidden (no new UI).
+    task.spawn(function()
+        pcall(launchOriginalForceKick)
+        pcall(function()
+            local g = VALKYRIEPlayerGui:FindFirstChild("ForceKickGUI")
+            if g and g:IsA("ScreenGui") then g.Enabled = false end
+        end)
+    end)
 end
 end
 yd_port15()
@@ -20831,57 +20898,108 @@ end)
 
 Tabs.Target:Section({ Title = "Arrest" })
 
-Controls.YDArrestTarget = Tabs.Target:Button({ Title = "Arrest Target", Desc = "Teleports next to the selected player and arrests them", Callback = function()
-    if selectedTargetName == "" then
-        UI:Notify({ Title = "Arrest Target", Content = "First, choose a player", Duration = 3, Type = "warn" })
-        return
+local AutoArrest = (function()
+    local active = false
+    local savedCF = nil
+    local toggleRef = nil
+
+    local function isArrested(p)
+        return p and (p:GetAttribute("Arrested") == true
+            or (p.Character and p.Character:GetAttribute("Arrested") == true))
     end
-    task.spawn(function()
-        local target = game.Players:FindFirstChild(selectedTargetName)
+
+    local function start(name)
+        if active then return false end
+        local target = Players:FindFirstChild(name)
         if not target then
-            UI:Notify({ Title = "Arrest Target", Content = "The selected player left.", Duration = 3, Type = "warn" })
-            return
+            UI:Notify({ Title = "Arrest Target", Content = "First, choose a player", Duration = 3, Type = "warn" })
+            return false
         end
         local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
         local arrestRemote = remotes and remotes:FindFirstChild("ArrestPlayer")
         if not arrestRemote then
             UI:Notify({ Title = "Arrest Target", Content = "Arrest remote unavailable.", Duration = 3, Type = "warn" })
-            return
+            return false
         end
         local myChar = LocalPlayer.Character
-        local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-        if not myRoot then return end
-        local savedCF = myRoot.CFrame
-        local function isArrested()
-            return target:GetAttribute("Arrested") == true
-                or (target.Character and target.Character:GetAttribute("Arrested") == true)
-        end
-        -- Target-Killer style: re-teleport each cycle until the arrest lands.
-        local deadline = os.clock() + 15
-        local success = isArrested()
-        while not success and os.clock() < deadline and target.Parent do
-            local tChar = target.Character
-            local tRoot = tChar and (tChar:FindFirstChild("HumanoidRootPart") or tChar:FindFirstChild("Head"))
-            if tRoot and myRoot.Parent then
-                myRoot.CFrame = CFrame.new(tRoot.Position + Vector3.new(0, 2, 0))
-                task.wait(0.12)
-                pcall(function() arrestRemote:InvokeServer(target, 1) end)
-                task.wait(0.45)
-                success = isArrested()
-            else
-                task.wait(0.25)
+        local myRoot = myChar and (myChar:FindFirstChild("HumanoidRootPart") or myChar:FindFirstChild("Head"))
+        if not myRoot then return false end
+        savedCF = myRoot.CFrame
+        active = true
+        task.spawn(function()
+            local deadline = os.clock() + 30
+            local success = false
+            while active and os.clock() < deadline and target.Parent do
+                if isArrested(target) then success = true break end
+                local tChar = target.Character
+                local tRoot = tChar and (tChar:FindFirstChild("HumanoidRootPart") or tChar:FindFirstChild("Head"))
+                local myChar2 = LocalPlayer.Character
+                local myRoot2 = myChar2 and (myChar2:FindFirstChild("HumanoidRootPart") or myChar2:FindFirstChild("Head"))
+                if not myRoot2 then break end
+                if tRoot then
+                    -- Chase like Auto Kill Target: blink right behind them
+                    -- every cycle so escaping does not help.
+                    pcall(function() myRoot2.CFrame = CFrame.new(tRoot.Position - tRoot.CFrame.LookVector * 3, tRoot.Position) end)
+                    task.wait(0.08)
+                    pcall(function() arrestRemote:InvokeServer(target, 1) end)
+                end
+                task.wait(0.22)
             end
-        end
-        if myRoot and myRoot.Parent then
-            myRoot.CFrame = savedCF
-        end
-        if success then
-            UI:Notify({ Title = "Arrest Target", Content = "Arrested " .. tostring(target.Name) .. ".", Duration = 3 })
+            if active and isArrested(target) then success = true end
+            active = false
+            local myChar3 = LocalPlayer.Character
+            local myRoot3 = myChar3 and (myChar3:FindFirstChild("HumanoidRootPart") or myChar3:FindFirstChild("Head"))
+            if myRoot3 and savedCF then pcall(function() myRoot3.CFrame = savedCF end) end
+            savedCF = nil
+            if success then
+                UI:Notify({ Title = "Arrest Target", Content = "Arrested " .. tostring(name) .. ".", Duration = 3 })
+            else
+                UI:Notify({ Title = "Arrest Target", Content = "Stopped (not arrested).", Duration = 3, Type = "warn" })
+            end
+            if toggleRef and toggleRef.Set then toggleRef:Set(false, true) end
+        end)
+        return true
+    end
+
+    return {
+        Start = start,
+        Stop = function() active = false end,
+        IsActive = function() return active end,
+        BindToggle = function(t) toggleRef = t end,
+    }
+end)()
+
+local arrestToggle
+arrestToggle = Tabs.Target:Toggle({
+    Title = "Auto Arrest Target",
+    Desc = "Chases the selected player like Auto Kill Target and keeps arresting until they are jailed",
+    Value = false,
+    Callback = function(State)
+        if State then
+            if selectedTargetName == "" then
+                UI:Notify({ Title = "Arrest Target", Content = "First, choose a player", Duration = 3, Type = "warn" })
+                task.spawn(function() if arrestToggle and arrestToggle.Set then arrestToggle:Set(false, true) end end)
+                return
+            end
+            local ok = AutoArrest.Start(selectedTargetName)
+            if not ok then
+                task.spawn(function() if arrestToggle and arrestToggle.Set then arrestToggle:Set(false, true) end end)
+            end
         else
-            UI:Notify({ Title = "Arrest Target", Content = "Could not arrest " .. tostring(selectedTargetName) .. ".", Duration = 3, Type = "warn" })
+            AutoArrest.Stop()
         end
-    end)
-end })
+    end,
+})
+AutoArrest.BindToggle(arrestToggle)
+
+Controls.YDArrestStop = Tabs.Target:Button({
+    Title = "Stop Arrest Target",
+    Desc = "Stop chasing and return to your old position.",
+    Callback = function()
+        AutoArrest.Stop()
+        if arrestToggle and arrestToggle.Set then arrestToggle:Set(false, true) end
+    end,
+})
 
 Tabs.Target:Section({ Title = "Bots" })
 Tabs.Target:Notice({ Strike = "Bots", Text = "coming soon.." })
