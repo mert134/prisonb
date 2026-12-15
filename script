@@ -4717,6 +4717,7 @@ local SilentAim = (function()
     local pl              = {}
     local oldBulletHook   = nil
     local castRayParams   = nil
+    local discoveryWarned = false
     local lastTargetPlayer, lastTargetPart = nil, nil
     local wallbangQueryParams = RaycastParams.new()
     wallbangQueryParams.FilterType = Enum.RaycastFilterType.Include
@@ -4761,11 +4762,13 @@ local SilentAim = (function()
     -- only a hint, so game updates cannot silently break the wallbang hook.
     local function resolveShoot(shoot)
         if type(shoot) ~= "function" then return false end
-        local bullet, bulletIndex
-        local legacyBullet = safeUpvalue(shoot, 16)
-        if type(legacyBullet) == "function" and findRaycastParams(legacyBullet) then
-            bullet, bulletIndex = legacyBullet, 16
-        else
+        -- Donor layout first: bullet(16), reload(2), gun data(10). Type checks
+        -- only - the working build never demanded shape proofs at these slots.
+        local bullet, bulletIndex = safeUpvalue(shoot, 16), 16
+        if type(bullet) ~= "function" then
+            bullet, bulletIndex = nil, nil
+            -- Layout-drift fallback: a bullet candidate must itself carry the
+            -- shot's RaycastParams upvalue. Never latch arbitrary functions.
             for _, entry in ipairs(upvalueList(shoot)) do
                 if type(entry.value) == "function" and findRaycastParams(entry.value) then
                     bullet, bulletIndex = entry.value, entry.index
@@ -4775,48 +4778,23 @@ local SilentAim = (function()
         end
         if not bullet then return false end
         local gunData = safeUpvalue(shoot, 10)
-        if not isGunDataTable(gunData) then
-            gunData = nil
-            for _, entry in ipairs(upvalueList(shoot)) do
-                if isGunDataTable(entry.value) then
-                    gunData = entry.value
-                    break
-                end
-            end
-        end
+        if type(gunData) ~= "table" then gunData = nil end
         local reload = safeUpvalue(shoot, 2)
-        if type(reload) ~= "function" or reload == bullet then
-            reload = nil
-            for _, entry in ipairs(upvalueList(shoot)) do
-                if type(entry.value) == "function" and entry.index ~= bulletIndex then
-                    reload = reload or entry.value
-                    if #upvalueList(entry.value) >= 3 then
-                        reload = entry.value
-                        break
-                    end
-                end
-            end
-        end
+        if type(reload) ~= "function" or reload == bullet then reload = nil end
+        local sound = type(reload) == "function" and safeUpvalue(reload, 3) or nil
         pl.Shoot = shoot
         pl.Bullet = bullet
         pl.BulletIndex = bulletIndex
         pl.GunData = gunData
         pl.Reload = reload
-        if type(reload) == "function" then
-            local sound = safeUpvalue(reload, 3)
-            if type(sound) ~= "function" then
-                sound = nil
-                for _, entry in ipairs(upvalueList(reload)) do
-                    if type(entry.value) == "function" then
-                        sound = entry.value
-                        break
-                    end
-                end
-            end
-            pl.PlaySound = sound
-        end
-        castRayParams = findRaycastParams(bullet)
+        pl.PlaySound = type(sound) == "function" and sound or nil
+        castRayParams = findRaycastParams(bullet) or castRayParams
         return true
+    end
+
+    local function looksLikeShoot(fn)
+        return type(safeUpvalue(fn, 16)) == "function"
+            and (type(safeUpvalue(fn, 10)) == "table" or type(safeUpvalue(fn, 2)) == "function")
     end
 
     local function scanInputBegan(gui)
@@ -4830,8 +4808,11 @@ local SilentAim = (function()
                 if type(shoot) == "function" and resolveShoot(shoot) then
                     return true
                 end
+                -- Layout drift fallback: only closures carrying the donor
+                -- signature (bullet at 16) may count as the shoot closure.
                 for _, entry in ipairs(upvalueList(fn)) do
-                    if type(entry.value) == "function" and resolveShoot(entry.value) then
+                    if type(entry.value) == "function" and looksLikeShoot(entry.value)
+                        and resolveShoot(entry.value) then
                         return true
                     end
                 end
@@ -4868,17 +4849,11 @@ local SilentAim = (function()
                     local onEquipped = safeUpvalue(fn, 3)
                     if type(onEquipped) == "function" then
                         pl.OnEquipped = onEquipped
+                        -- Donor slot only: guessing another function here would
+                        -- make canBeDamaged() return false for everyone and
+                        -- silently empty the wallbang target list. Nil = safe.
                         local canBeDamaged = safeUpvalue(onEquipped, 20)
-                        if type(canBeDamaged) ~= "function" then
-                            canBeDamaged = nil
-                            for _, entry in ipairs(upvalueList(onEquipped)) do
-                                if type(entry.value) == "function" then
-                                    canBeDamaged = entry.value
-                                    break
-                                end
-                            end
-                        end
-                        pl.CanBeDamaged = canBeDamaged
+                        pl.CanBeDamaged = type(canBeDamaged) == "function" and canBeDamaged or nil
                     end
                     break
                 end
@@ -5167,8 +5142,7 @@ local SilentAim = (function()
         if not oldBulletHook then return true end
         local bullet = pl.Bullet
         local ok
-        if pl.UsedSetupvalue and type(debug) == "table" and type(debug.setupvalue) == "function"
-            and type(pl.Shoot) == "function" and pl.BulletIndex then
+        if pl.UsedSetupvalue then
             ok = pcall(debug.setupvalue, pl.Shoot, pl.BulletIndex, oldBulletHook)
             if ok then pl.UsedSetupvalue = false end
         else
@@ -5198,9 +5172,25 @@ local SilentAim = (function()
         end
         local ok, discovered = pcall(getShootFunction)
         if not ok or not discovered or type(pl.Bullet) ~= "function" then
+            if not discoveryWarned then
+                discoveryWarned = true
+                warn("[SilentAim/Wallbang] gun module not found yet - equip a gun, then toggle the feature again.")
+            end
             return false
         end
-        -- Path A: swap the bullet upvalue in place (works without hookfunction).
+        discoveryWarned = false
+        -- Path A: hook the bullet function object itself (donor behavior - every
+        -- call site is covered, not just one upvalue slot).
+        if type(hookfunction) == "function" then
+            local success, original = pcall(hookfunction, pl.Bullet, Hook)
+            if success and type(original) == "function" then
+                oldBulletHook = original
+                pl.UsedSetupvalue = false
+                return true
+            end
+            warn("[SilentAim/Wallbang] Hook failed: " .. tostring(original))
+        end
+        -- Path B: swap the bullet upvalue in place (hookfunction-less executors).
         if hasSetupvalue and type(pl.Shoot) == "function" and pl.BulletIndex then
             local swapped = pcall(debug.setupvalue, pl.Shoot, pl.BulletIndex, Hook)
             if swapped then
@@ -5209,19 +5199,7 @@ local SilentAim = (function()
                 return true
             end
         end
-        -- Path B: executor hookfunction.
-        if type(hookfunction) ~= "function" then
-            warn("[SilentAim/Wallbang] Executor hookfunction API is unavailable.")
-            return false
-        end
-        local success, original = pcall(hookfunction, pl.Bullet, Hook)
-        if not success or type(original) ~= "function" then
-            warn("[SilentAim/Wallbang] Hook failed: " .. tostring(original))
-            return false
-        end
-        oldBulletHook = original
-        pl.UsedSetupvalue = false
-        return true
+        return false
     end
 
     local function scheduleHookRetry()
