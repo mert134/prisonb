@@ -20261,7 +20261,8 @@ BEInmates = (function() -- global handle (chunk register headroom)
                         task.wait(0.25)
                     else
                         if mark ~= "angry" then
-                            pcall(function() myRoot2.CFrame = CFrame.new(tRoot.Position - tRoot.CFrame.LookVector * 3, tRoot.Position) end)
+                            -- teleport INSIDE the player so every punch lands
+                            pcall(function() myRoot2.CFrame = tRoot.CFrame end)
                         end
                         pcall(function() meleeEvent:FireServer(target, 1, 1) end)
                         task.wait(0.2)
