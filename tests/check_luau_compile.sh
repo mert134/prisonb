@@ -7,7 +7,7 @@ if ! command -v luau-compile >/dev/null 2>&1; then
     echo "luau-compile not found" >&2
     exit 1
 fi
-for f in Sonuc ornekmenu script; do
+for f in Sonuc ornekmenu script v1.1; do
     for o in 0 1 2; do
         luau-compile -O$o "$f" > /dev/null
     done

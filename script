@@ -1,5 +1,5 @@
 --[[
-    VALKYRIE Menu (merged) | Prison Life
+    VALKYRIE Menu v1 (merged) | Prison Life
 
     Menu shell/UI: VALKYRIE UI (from `Sonuc`, per spec).
     Feature set: all Sonuc features + VALKYRIE features ported from `script`.
@@ -9593,7 +9593,7 @@ local GunSwitch = (function()
 end)()
 
 local Window = UI:CreateWindow({
-    Title = "VALKYRIE Menu",
+    Title = "VALKYRIE Menu v1",
     Icon = "moon",
     Author = "",
     Folder = "VALKYRIE",
