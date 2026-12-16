@@ -2007,6 +2007,25 @@ local AutoGuns = (function()
         return false
     end
 
+    local failed = {}
+
+    local function countHeldGuns()
+        -- PL gun slots: max 2 guns (the taser does not take a gun slot).
+        local count = 0
+        local char = LocalPlayer.Character
+        local bp = LocalPlayer:FindFirstChild("Backpack")
+        for _, container in ipairs({ char, bp }) do
+            if container then
+                for _, c in ipairs(container:GetChildren()) do
+                    if c:IsA("Tool") and isGun(c) and not c.Name:lower():find("taser", 1, true) then
+                        count += 1
+                    end
+                end
+            end
+        end
+        return count
+    end
+
     local function loop()
         if running then return end
         running = true
@@ -2015,26 +2034,33 @@ local AutoGuns = (function()
                 if hasSelection() then
                     local char, hum, root = getCharacter()
                     if char and hum and root and hum.Health > 0 then
-                        -- Inventory check first: if any selected gun is already
-                        -- held (you can carry max 2), do not teleport at all.
-                        local anyHeld = false
+                        -- Fill up with every selected gun that is missing,
+                        -- one grab per cycle, while the inventory has gun room
+                        -- (max 2). Never teleport once all selected guns are
+                        -- held or the slots are full (e.g. AK-47 + MP5 kept).
+                        local missing = {}
                         for gunName, wanted in pairs(Selected) do
-                            if wanted and playerHasGun(gunName) then
-                                anyHeld = true
+                            if wanted and not playerHasGun(gunName) then
+                                table.insert(missing, gunName)
+                            end
+                        end
+                        table.sort(missing)
+                        local gunName = nil
+                        for _, n in ipairs(missing) do
+                            if (failed[n] or 0) < 3 then
+                                gunName = n
                                 break
                             end
                         end
-                        if not anyHeld then
+                        if gunName and countHeldGuns() < 2 then
                             local savedCF = root.CFrame
-                            local names = {}
-                            for gunName, wanted in pairs(Selected) do
-                                if wanted then table.insert(names, gunName) end
+                            local ok, got = pcall(acquireGun, gunName)
+                            if ok and got then
+                                failed[gunName] = nil
+                            else
+                                failed[gunName] = (failed[gunName] or 0) + 1
                             end
-                            table.sort(names)
-                            if names[1] then
-                                pcall(function() acquireGun(names[1]) end)
-                                task.wait(0.15)
-                            end
+                            task.wait(0.15)
                             local char2, _, root2 = getCharacter()
                             if char2 and root2 and savedCF then pcall(function() char2:PivotTo(savedCF) end) end
                         end
@@ -2058,9 +2084,11 @@ local AutoGuns = (function()
         SetGun = function(name, v)
             if type(name) ~= "string" or name == "" then return end
             Selected[name] = v == true
+            failed = {}
         end,
         SetGuns = function(list)
             Selected = {}
+            failed = {}
             if type(list) == "table" then
                 for _, n in ipairs(list) do
                     if type(n) == "string" and n ~= "" then
