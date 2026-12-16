@@ -14,7 +14,10 @@ harness = (root / "tests/ui_compat_mock.luau").read_text(encoding="utf-8")
 
 for name in ("Sonuc", "script"):
     source = (root / name).read_text(encoding="utf-8")
-    start = source.index("-- UI adapted from ornekmenu")
+    try:
+        start = source.index("-- UI adapted from ornekmenu")
+    except ValueError:
+        start = source.index("local UI = (function()")
     end = source.index("\nlocal Settings = {", start)
     script = harness.replace("-- INSERT UI HERE", source[start:end], 1)
 
