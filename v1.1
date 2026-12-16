@@ -138,7 +138,7 @@ local UI = (function()
             BackgroundTransparency = 1, BorderSizePixel = 0, ScaleType = Enum.ScaleType.Fit,
             Image = "rbxthumb://type=Asset&id=100969753210820&w=420&h=420",
         }, top)
-        local title = text(top, "VALKYRIE  |  [RIGHT SHIFT / INSERT] Toggle Menu", 13, colors.text)
+        local title = text(top, "VALKYRIE v1.1  |  [RIGHT SHIFT / INSERT] Toggle Menu", 13, colors.text)
         title.Font = Enum.Font.GothamBold
         title.Position, title.Size = UDim2.fromOffset(52, 0), UDim2.new(0, 410, 1, 0)
         local fpsLabel = text(top, "| FPS: --", 11, Color3.fromRGB(0, 229, 255))
@@ -9554,7 +9554,7 @@ local GunSwitch = (function()
 end)()
 
 local Window = UI:CreateWindow({
-    Title = "VALKYRIE Menu",
+    Title = "VALKYRIE Menu v1.1",
     Icon = "moon",
     Author = "",
     Folder = "VALKYRIE",
@@ -17955,6 +17955,51 @@ do
             end
             botModeButton.Text = "Bot Listener: " .. (botMode and "ON" or "OFF")
         end)
+        BotMenuAPI = {
+            SetEnabled = function(on)
+                on = on == true
+                refreshController()
+                if on and not selectedController then return botMode end
+                if on ~= botMode then
+                    botMode = not botMode
+                    setBotListenerUtilities(botMode)
+                    if not botMode then
+                        local currentRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+                        clearBotRelative(currentRoot)
+                        botFollowing = false
+                        botAttackTarget = nil
+                        autoDefend = false
+                        botOrbit = false
+                        stopProtectMonitoring()
+                    end
+                end
+                botModeButton.Text = "Bot Listener: " .. (botMode and "ON" or "OFF")
+                return botMode
+            end,
+            IsEnabled = function() return botMode end,
+            SetController = function(p)
+                if p and p ~= player and p.Parent == Players then
+                    selectedController = p
+                    controllerName = p.Name
+                else
+                    selectedController = nil
+                    controllerName = ""
+                end
+                refreshController()
+            end,
+            GetController = function() return selectedController end,
+            SetTarget = function(p)
+                if p and p ~= player and p.Parent == Players and not isBotListener(p) and p ~= selectedController then
+                    stopProtectMonitoring()
+                    protectedPlayer, botLeader, botFollowing = nil, nil, false
+                    botAttackTarget, autoDefend, botOrbit = p, false, false
+                    loopAttackTarget = nil
+                else
+                    botAttackTarget = nil
+                end
+            end,
+            GetTarget = function() return botAttackTarget end,
+        }
         local function findCommandPlayer(username)
             if type(username) ~= "string" or username == "" then return nil end
             username = username:lower():gsub("^@", "")
@@ -20754,7 +20799,90 @@ Controls.YDArrestStop = Tabs.Target:Button({
 })
 
 Tabs.Target:Section({ Title = "Bots" })
-Tabs.Target:Notice({ Strike = "Bots", Text = "coming soon.." })
+
+;(function()
+local botDisplayToName = {}
+local function botDisplayFor(p)
+    if p.DisplayName == p.Name then return p.Name end
+    return p.DisplayName .. " (" .. p.Name .. ")"
+end
+local function getBotValues()
+    local values, plist = {}, {}
+    botDisplayToName = {}
+    for _, p in ipairs(game.Players:GetPlayers()) do
+        if p ~= LocalPlayer then table.insert(plist, p) end
+    end
+    table.sort(plist, function(a, b) return botDisplayFor(a) < botDisplayFor(b) end)
+    for _, p in ipairs(plist) do
+        local disp = botDisplayFor(p)
+        botDisplayToName[disp] = p.Name
+        table.insert(values, disp)
+    end
+    return values
+end
+
+Controls.BotTargetPlayer = Tabs.Target:Dropdown({
+    Title = "Bot Target Player",
+    Values = getBotValues(),
+    Value = nil,
+    Callback = function(Value)
+        local name = botDisplayToName[Value]
+        local target = name and game.Players:FindFirstChild(name) or nil
+        if target then
+            if BotMenuAPI and BotMenuAPI.SetTarget then BotMenuAPI.SetTarget(target) end
+        end
+    end,
+})
+
+Controls.BotController = Tabs.Target:Dropdown({
+    Title = "Bot Controller",
+    Values = getBotValues(),
+    Value = nil,
+    Callback = function(Value)
+        local name = botDisplayToName[Value]
+        local target = name and game.Players:FindFirstChild(name) or nil
+        if BotMenuAPI and BotMenuAPI.SetController then BotMenuAPI.SetController(target) end
+    end,
+})
+
+local botListenerToggle
+botListenerToggle = Tabs.Target:Toggle({
+    Title = "Bot Listener",
+    Value = false,
+    Callback = function(State)
+        if not BotMenuAPI then
+            UI:Notify({ Title = "Bots", Content = "Bot engine unavailable.", Duration = 3, Type = "warn" })
+            if botListenerToggle and botListenerToggle.Set then botListenerToggle:Set(false, true) end
+            return
+        end
+        local on = BotMenuAPI.SetEnabled(State)
+        if on ~= State then
+            if botListenerToggle and botListenerToggle.Set then botListenerToggle:Set(on, true) end
+            if State and not on then
+                UI:Notify({ Title = "Bots", Content = "Select a controller player first", Duration = 3, Type = "warn" })
+            end
+        end
+    end,
+})
+
+local _botRefreshScheduled = false
+local function scheduleBotDropdownRefresh()
+    if _botRefreshScheduled then return end
+    _botRefreshScheduled = true
+    task.delay(0.3, function()
+        _botRefreshScheduled = false
+        local vals = getBotValues()
+        pcall(function() Controls.BotTargetPlayer:Refresh(vals) end)
+        pcall(function() Controls.BotController:Refresh(vals) end)
+    end)
+end
+game.Players.PlayerAdded:Connect(function(p)
+    if p ~= LocalPlayer then scheduleBotDropdownRefresh() end
+end)
+game.Players.PlayerRemoving:Connect(function(p)
+    if p ~= LocalPlayer then scheduleBotDropdownRefresh() end
+end)
+end)()
 
 do
 Tabs.Locations:Section({ Title = "Map Locations" })

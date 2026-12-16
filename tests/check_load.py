@@ -15,7 +15,7 @@ root = Path(__file__).resolve().parent.parent
 harness = (root / "tests/full_load_mock.luau").read_text(encoding="utf-8")
 
 failed = False
-for name in ("Sonuc", "script"):
+for name in ("Sonuc", "script", "v1.1"):
     source = (root / name).read_text(encoding="utf-8")
     combined = harness.replace("-- INSERT SCRIPT HERE", source, 1)
     with tempfile.TemporaryDirectory() as directory:

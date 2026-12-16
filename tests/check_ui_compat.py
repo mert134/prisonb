@@ -12,7 +12,7 @@ import tempfile
 root = Path(__file__).resolve().parent.parent
 harness = (root / "tests/ui_compat_mock.luau").read_text(encoding="utf-8")
 
-for name in ("Sonuc", "script"):
+for name in ("Sonuc", "script", "v1.1"):
     source = (root / name).read_text(encoding="utf-8")
     try:
         start = source.index("-- UI adapted from ornekmenu")
