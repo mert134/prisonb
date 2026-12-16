@@ -8664,6 +8664,8 @@ local MeleeAura = (function()
     }
 end)()
 
+
+
 local ArrestAura = (function()
     local COOLDOWN      = 7
     local ARREST_RANGE  = 7.5
@@ -20182,6 +20184,138 @@ Tabs.Player:Section({ Title = "Doors" })
 Controls.YDRemoveDoors = Tabs.Player:Toggle({ Title = "Remove Doors", Desc = "Unparents every Workspace door client-side; restores on disable", Value = false, Callback = function() PortFire("remove_doors") end })
 
 --========================================================--
+-- BE INMATES (guard melee hunter)
+--========================================================--
+-- Mark rules copied from the altyapı prioritySymbol (Priority ESP):
+--   no mark = innocent inmate, chain (Trespassing) = target, angry (Hostile) = never teleport to.
+BEInmates = (function() -- global handle (chunk register headroom)
+    local active = false
+    local kills = 0
+    local KILL_GOAL = 3
+    local toggleRef = nil
+
+    local function markOf(player)
+        local char = player and player.Character
+        if not char then return "unknown" end
+        if char:GetAttribute("Hostile") == true then return "angry" end
+        if char:GetAttribute("Trespassing") == true then return "chain" end
+        return nil
+    end
+
+    local function isCandidate(player)
+        if player == LocalPlayer then return false end
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not hum or hum.Health <= 0 then return false end
+        local inmates = game:GetService("Teams"):FindFirstChild("Inmates")
+        if not player.Team or player.Team ~= inmates then return false end
+        local mark = markOf(player)
+        return mark == nil or mark == "chain"
+    end
+
+    local function pickTarget(myRoot)
+        local best, bestDist = nil, math.huge
+        for _, p in ipairs(Players:GetPlayers()) do
+            if isCandidate(p) then
+                local tRoot = p.Character and (p.Character:FindFirstChild("HumanoidRootPart") or p.Character:FindFirstChild("Head"))
+                if tRoot then
+                    local d = (tRoot.Position - myRoot.Position).Magnitude
+                    if d < bestDist then best, bestDist = p, d end
+                end
+            end
+        end
+        return best
+    end
+
+    local function start()
+        if active then return false end
+        local meleeEvent = ReplicatedStorage:FindFirstChild("meleeEvent")
+        if not meleeEvent then meleeEvent = ReplicatedStorage:WaitForChild("meleeEvent", 5) end
+        if not meleeEvent or not meleeEvent:IsA("RemoteEvent") then
+            UI:Notify({ Title = "BE Inmates", Content = "meleeEvent unavailable.", Duration = 3, Type = "warn" })
+            return false
+        end
+        local myChar = LocalPlayer.Character
+        local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+        local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+        if not myRoot or not myHum or myHum.Health <= 0 then return false end
+        local savedCF = myRoot.CFrame
+        active = true
+        kills = 0
+        task.spawn(function()
+            while active and kills < KILL_GOAL do
+                local myChar2 = LocalPlayer.Character
+                local myRoot2 = myChar2 and myChar2:FindFirstChild("HumanoidRootPart")
+                local myHum2 = myChar2 and myChar2:FindFirstChildOfClass("Humanoid")
+                if not myRoot2 or not myHum2 or myHum2.Health <= 0 then break end
+                local target = pickTarget(myRoot2)
+                local tChar = target and target.Character
+                local tRoot = tChar and (tChar:FindFirstChild("HumanoidRootPart") or tChar:FindFirstChild("Head"))
+                local tHum = tChar and tChar:FindFirstChildOfClass("Humanoid")
+                if target and tRoot and tHum and tHum.Health > 0 then
+                    local mark = markOf(target)
+                    local dist = (tRoot.Position - myRoot2.Position).Magnitude
+                    -- Angry-marked players are never teleported to; only finish
+                    -- a punch combo if already standing next to them.
+                    if mark == "angry" and dist > 10 then
+                        task.wait(0.25)
+                    else
+                        if mark ~= "angry" then
+                            pcall(function() myRoot2.CFrame = CFrame.new(tRoot.Position - tRoot.CFrame.LookVector * 3, tRoot.Position) end)
+                        end
+                        pcall(function() meleeEvent:FireServer(target, 1, 1) end)
+                        task.wait(0.2)
+                        if tHum.Health <= 0 then
+                            kills += 1
+                            UI:Notify({ Title = "BE Inmates", Content = "Punched down " .. tostring(target.Name) .. " (" .. tostring(kills) .. "/" .. tostring(KILL_GOAL) .. ")", Duration = 2 })
+                        end
+                    end
+                else
+                    task.wait(0.5)
+                end
+            end
+            active = false
+            local myChar3 = LocalPlayer.Character
+            local myRoot3 = myChar3 and myChar3:FindFirstChild("HumanoidRootPart")
+            if myRoot3 and savedCF then pcall(function() myRoot3.CFrame = savedCF end) end
+            if kills >= KILL_GOAL then
+                UI:Notify({ Title = "BE Inmates", Content = "Done: " .. tostring(kills) .. " inmates punched down.", Duration = 3 })
+            else
+                UI:Notify({ Title = "BE Inmates", Content = "Stopped (" .. tostring(kills) .. "/" .. tostring(KILL_GOAL) .. ").", Duration = 3, Type = "warn" })
+            end
+            if toggleRef and toggleRef.Set then toggleRef:Set(false, true) end
+        end)
+        return true
+    end
+
+    return {
+        Start = start,
+        Stop = function() active = false end,
+        IsActive = function() return active end,
+        BindToggle = function(t) toggleRef = t end,
+    }
+end)()
+
+Tabs.Player:Section({ Title = "BE Inmates" })
+
+Controls.YDBEInmates = Tabs.Player:Toggle({
+    Title = "BE Inmates (Use if you are Guards)",
+    Desc = "Blinks behind unmarked and chain-marked inmates (never teleports to angry-marked ones) and punches them down with melee; kills 3 and stops",
+    Value = false,
+    Callback = function(State)
+        if State then
+            local ok = BEInmates.Start()
+            if not ok then
+                task.spawn(function() local t = Controls.YDBEInmates if t and t.Set then t:Set(false, true) end end)
+            end
+        else
+            BEInmates.Stop()
+        end
+    end,
+})
+BEInmates.BindToggle(Controls.YDBEInmates)
+
+--========================================================--
 -- 2. VISUALS (ESP, HUD, LIGHTING)
 --========================================================--
 -- Sonuc's box-ESP stack is parked on purpose: spec says use the
@@ -20987,8 +21121,7 @@ local AutoArrest = (function()
     }
 end)()
 
-local arrestToggle
-arrestToggle = Tabs.Target:Toggle({
+Controls.YDArrestToggle = Tabs.Target:Toggle({
     Title = "Auto Arrest Target",
     Desc = "Chases the selected player like Auto Kill Target and keeps arresting until they are jailed",
     Value = false,
@@ -20996,26 +21129,27 @@ arrestToggle = Tabs.Target:Toggle({
         if State then
             if selectedTargetName == "" then
                 UI:Notify({ Title = "Arrest Target", Content = "First, choose a player", Duration = 3, Type = "warn" })
-                task.spawn(function() if arrestToggle and arrestToggle.Set then arrestToggle:Set(false, true) end end)
+                task.spawn(function() local t = Controls.YDArrestToggle if t and t.Set then t:Set(false, true) end end)
                 return
             end
             local ok = AutoArrest.Start(selectedTargetName)
             if not ok then
-                task.spawn(function() if arrestToggle and arrestToggle.Set then arrestToggle:Set(false, true) end end)
+                task.spawn(function() local t = Controls.YDArrestToggle if t and t.Set then t:Set(false, true) end end)
             end
         else
             AutoArrest.Stop()
         end
     end,
 })
-AutoArrest.BindToggle(arrestToggle)
+AutoArrest.BindToggle(Controls.YDArrestToggle)
 
 Controls.YDArrestStop = Tabs.Target:Button({
     Title = "Stop Arrest Target",
     Desc = "Stop chasing and return to your old position.",
     Callback = function()
         AutoArrest.Stop()
-        if arrestToggle and arrestToggle.Set then arrestToggle:Set(false, true) end
+        local t = Controls.YDArrestToggle
+        if t and t.Set then t:Set(false, true) end
     end,
 })
 
