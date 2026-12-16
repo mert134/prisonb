@@ -1943,8 +1943,9 @@ end
 
 
 local function acquireGun(weaponName)
-    -- script2 "Instant Weapon Grab (Teleports)" — teleportToGiver, verbatim:
-    -- teleport onto the giver + BodyVelocity shove for 0.2s, then restore.
+    -- Best get guns: script1's InteractWithItem remote grab first, then the
+    -- script2 "Instant Weapon Grab (Teleports)" teleportToGiver touch as
+    -- fallback (teleport onto the giver + BodyVelocity shove for 0.2s).
     if gettingWeapon then return false end
     if type(weaponName) ~= "string" or weaponName == "" then return false end
     local char, hum, root = getCharacter()
@@ -2014,20 +2015,42 @@ local function acquireGun(weaponName)
     local savedCF = root.CFrame
     local offset = Vector3.new(0, 3, 2)
     root.CFrame = giver.CFrame + offset
-    local bv = mk("BodyVelocity", { MaxForce = Vector3.new(1e6, 1e6, 1e6), Velocity = -offset.Unit * 50 }, root)
-    task.wait(0.2)
-    bv:Destroy()
+
+    -- BEST GET GUNS fast path (ported from script1's get guns): stand at the
+    -- giver and drive the game's own Remotes.InteractWithItem so the server
+    -- hands the weapon over directly, re-firing until it lands like the
+    -- original. The touch grab below stays as fallback.
+    local interact = ReplicatedStorage:FindFirstChild("Remotes")
+    interact = interact and interact:FindFirstChild("InteractWithItem")
+    local obtained = false
+    if interact then
+        for _ = 1, 10 do
+            if interact:IsA("RemoteFunction") then
+                task.spawn(function() pcall(function() interact:InvokeServer(giver) end) end)
+            else
+                pcall(function() interact:FireServer(giver) end)
+            end
+            obtained = playerHasGun(weaponName)
+            if obtained then break end
+            task.wait(0.2)
+        end
+    end
+
+    if not obtained then
+        -- script2 "Instant Weapon Grab (Teleports)" touch: BodyVelocity shove
+        -- onto the giver for 0.2s (verbatim), then verify the inventory.
+        local bv = mk("BodyVelocity", { MaxForce = Vector3.new(1e6, 1e6, 1e6), Velocity = -offset.Unit * 50 }, root)
+        task.wait(0.2)
+        bv:Destroy()
+        for _ = 1, 10 do
+            obtained = playerHasGun(weaponName)
+            if obtained then break end
+            task.wait(0.2)
+        end
+    end
+
     root.CFrame = savedCF
     pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-
-    -- The tool lands in the backpack only after the server processes the
-    -- giver touch, so poll the inventory before declaring failure.
-    local obtained = false
-    for _ = 1, 15 do
-        obtained = playerHasGun(weaponName)
-        if obtained then break end
-        task.wait(0.2)
-    end
     gettingWeapon = false
 
     if obtained then
