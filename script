@@ -2864,6 +2864,21 @@ local ChamsESP = (function()
     local hooked = {}
     local FILL = Color3.fromRGB(120, 80, 255)
     local OUTLINE = Color3.fromRGB(185, 150, 255)
+    local function lightenColor(c, f)
+        local ok, res = pcall(function()
+            return Color3.new(math.min(1, c.R + f), math.min(1, c.G + f), math.min(1, c.B + f))
+        end)
+        if ok and res then return res end
+        return c
+    end
+    local function colorize(hl, player)
+        if not hl then return end
+        pcall(function()
+            local col = getPlayerColor(player)
+            hl.FillColor = col
+            hl.OutlineColor = lightenColor(col, 0.25)
+        end)
+    end
     local function clear(player)
         local hl = highlights[player]
         highlights[player] = nil
@@ -2879,13 +2894,13 @@ local ChamsESP = (function()
         if not hl or not hl.Parent then
             hl = Instance.new("Highlight")
             hl.Name = "VALKYRIE_Chams"
-            hl.FillColor = FILL
-            hl.OutlineColor = OUTLINE
             hl.FillTransparency = 0.75
             hl.OutlineTransparency = 0.35
             hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
             highlights[player] = hl
         end
+        -- Team colors like the username ESP (inmates orange, guards blue).
+        colorize(hl, player)
         hl.Adornee = char
         hl.Parent = char
     end
@@ -2894,6 +2909,11 @@ local ChamsESP = (function()
         hooked[player] = true
         player.CharacterAdded:Connect(function() task.delay(0.1, function() apply(player) end) end)
         player.CharacterRemoving:Connect(function() clear(player) end)
+        pcall(function()
+            player:GetPropertyChangedSignal("Team"):Connect(function()
+                colorize(highlights[player], player)
+            end)
+        end)
     end
     pcall(function()
         for _, p in ipairs(Players:GetPlayers()) do hook(p); apply(p) end
@@ -5114,10 +5134,6 @@ local SilentAim = (function()
 		    local player, char, hum = entity.Player, entity.Character, entity.Humanoid
 		    if hum.Health <= 0 or hum:GetState() == Enum.HumanoidStateType.Dead or char:FindFirstChildWhichIsA('ForceField') then return false end
 		    if SETTINGS.TeamCheck and (player.Team == lplr.Team or player.Team == teams:FindFirstChild('Neutral')) then return false end
-		    if player.Team == teams:FindFirstChild('Inmates') then
-		        if attackCheck and lplr.Team == teams:FindFirstChild('Guards') and not char:GetAttribute('Hostile') then return false end
-		        if not char:GetAttribute('Hostile') and not char:GetAttribute('Trespassing') then return false end
-		    end
 		    return true
 		end
 		local function getMousePosition(camera)
@@ -5826,6 +5842,7 @@ local SilentAim = (function()
         if type(name) == 'string' and name ~= '' then SETTINGS.AimPart = name end
     end
     function api.SetSkipDowned(v) SETTINGS.SkipDowned = not not v end
+    function api.SetTeamCheck(v) SETTINGS.TeamCheck = not not v end
     function api.GetTarget() return lastTargetPlayer, lastTargetPart end
 
     return api
@@ -20475,6 +20492,7 @@ Controls.SilentAim = Tabs.Combat:Toggle({ Title = "Silent Aim", Desc = "Silently
         SilentAim.SetHitChance(Settings.SilentAimHitChance or 100)
         SilentAim.SetRange(500, Settings.SilentAimFOV or 180)
         SilentAim.SetWalls(Settings.SilentAimWallCheck == true)
+        SilentAim.SetTeamCheck(Settings.SilentAimTeamCheck == true)
         SilentAim.SetAimPart(Settings.SilentAimHitPart or "Head")
         SilentAim.Set(State)
     end
@@ -20572,7 +20590,7 @@ Controls.SilentAimFOVCenterDot = Tabs.Combat:Toggle({
 
 Controls.SilentAimWall = Tabs.Combat:Toggle({ Title = "Wall Check", Parent = "Silent Aim", Desc = "Only targets enemies visible through line of sight", Value = Settings.SilentAimWallCheck or false, Callback = function(State) Settings.SilentAimWallCheck = State if SilentAim and SilentAim.SetWalls then SilentAim.SetWalls(State) end end })
 
-Controls.SilentAimTeam = Tabs.Combat:Toggle({ Title = "Team Check", Parent = "Silent Aim", Desc = "Prevents targeting players on your own team", Value = Settings.SilentAimTeamCheck or false, Callback = function(State) Settings.SilentAimTeamCheck = State end })
+Controls.SilentAimTeam = Tabs.Combat:Toggle({ Title = "Team Check", Parent = "Silent Aim", Desc = "Prevents targeting players on your own team", Value = Settings.SilentAimTeamCheck or false, Callback = function(State) Settings.SilentAimTeamCheck = State if SilentAim and SilentAim.SetTeamCheck then SilentAim.SetTeamCheck(State) end end })
 
 Controls.SilentAimHitPart = Tabs.Combat:Dropdown({ Title = "Target Part", Parent = "Silent Aim", Desc = "Body part where bullets will register", Values = { "Head", "Torso", "HumanoidRootPart", "UpperTorso" }, Value = "Head", Callback = function(Value) Settings.SilentAimHitPart = Value or "Head" if SilentAim and SilentAim.SetAimPart then SilentAim.SetAimPart(Settings.SilentAimHitPart) end end })
 
