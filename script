@@ -3788,6 +3788,10 @@ end
 local function fireCleanShootEvent(shootEvent, tool, origin, targetPos, targetPart, bulletCount)
     if not shootEvent or not origin or not targetPos then return false end
     local env = (typeof(getgenv) == "function" and getgenv()) or _G
+    if targetPart then
+        -- Remember the exact damage spot so the hitmarker can stay glued to it.
+        env._NF_LastShotImpact = { part = targetPart, pos = targetPos, at = os.clock() }
+    end
     if env._NF_MarkLocalShot then env._NF_MarkLocalShot() end
     local count = math.max(1, tonumber(bulletCount) or 1)
     local payload = {}
@@ -7134,6 +7138,7 @@ local VisualExtras = (function()
     end
     local lastDamagedAt = setmetatable({}, { __mode = "k" })
     local lastHitPlayer = nil
+    local lastHitPart, lastHitOffset = nil, nil
     local lastOverlay, lastCross, cursorHiddenByUs = false, false, false
     local mouseOverMenu = false
     local menuHooked = false
@@ -7196,6 +7201,16 @@ local VisualExtras = (function()
                                 lastHitAt = now
                                 lastDamagedAt[hum] = now
                                 lastHitPlayer = p
+                                local env = (typeof(getgenv) == "function" and getgenv()) or _G
+                                local impact = env._NF_LastShotImpact
+                                if impact and impact.part and impact.part.Parent and p.Character
+                                    and impact.part:IsDescendantOf(p.Character)
+                                    and (os.clock() - (impact.at or 0)) < 2.0 then
+                                    lastHitPart = impact.part
+                                    lastHitOffset = impact.pos - impact.part.Position
+                                else
+                                    lastHitPart, lastHitOffset = nil, nil
+                                end
                             end
                             if old > 0 and hum.Health <= 0 then
                                 local damagedByUs = (lastDamagedAt[hum] and (now - lastDamagedAt[hum]) < 3.0) or p == tkTarget or firing
@@ -7217,22 +7232,32 @@ local VisualExtras = (function()
         end
         if Settings.Hitmarker then
             local elapsed = now - lastHitAt
-            hitmarkerRoot.Visible = elapsed < 0.18
+            hitmarkerRoot.Visible = elapsed < 1.0
             if hitmarkerRoot.Visible then
-                -- Draw the hitmarker on the player who took damage, not on the mouse.
-                local drawPos = mousePos
-                local lp = lastHitPlayer
-                local lchar = lp and lp.Parent and lp.Character
-                local lpart = lchar and (lchar:FindFirstChild("Head") or lchar:FindFirstChild("HumanoidRootPart"))
-                if lpart then
+                -- The hitmarker stays glued to the exact spot that took damage and
+                -- NEVER sits on the mouse cursor.
+                local drawPos = nil
+                local lpos = nil
+                if lastHitPart and lastHitPart.Parent then
+                    lpos = lastHitPart.Position + lastHitOffset
+                elseif lastHitPlayer and lastHitPlayer.Parent then
+                    local lchar = lastHitPlayer.Character
+                    local lpart = lchar and (lchar:FindFirstChild("Head") or lchar:FindFirstChild("HumanoidRootPart"))
+                    if lpart then lpos = lpart.Position + Vector3.new(0, 2.2, 0) end
+                end
+                if lpos then
                     local lcam = workspace.CurrentCamera
-                    local vp, vis = lcam and lcam:WorldToViewportPoint(lpart.Position + Vector3.new(0, 2.2, 0))
+                    local vp, vis = lcam and lcam:WorldToViewportPoint(lpos)
                     if vis and vp.Z > 0 then drawPos = Vector2.new(vp.X, vp.Y) end
                 end
-                hitmarkerRoot.Position = UDim2.fromOffset(drawPos.X, drawPos.Y)
-                local killFlash = (now - lastKillAt) < 0.18
-                local col = HIT_COLOR_NAMES[killFlash and Settings.KillHitmarkerColor or Settings.HitmarkerColor] or Color3.new(1, 1, 1)
-                for _, t in ipairs(hitTicks) do t.BackgroundColor3 = col; t.BackgroundTransparency = elapsed / 0.18 end
+                if drawPos then
+                    hitmarkerRoot.Position = UDim2.fromOffset(drawPos.X, drawPos.Y)
+                    local killFlash = (now - lastKillAt) < 0.18
+                    local col = HIT_COLOR_NAMES[killFlash and Settings.KillHitmarkerColor or Settings.HitmarkerColor] or Color3.new(1, 1, 1)
+                    for _, t in ipairs(hitTicks) do t.BackgroundColor3 = col; t.BackgroundTransparency = elapsed / 1.0 end
+                else
+                    hitmarkerRoot.Visible = false
+                end
             end
         else
             hitmarkerRoot.Visible = false
