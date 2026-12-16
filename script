@@ -7225,7 +7225,8 @@ local VisualExtras = (function()
                 local lchar = lp and lp.Parent and lp.Character
                 local lpart = lchar and (lchar:FindFirstChild("Head") or lchar:FindFirstChild("HumanoidRootPart"))
                 if lpart then
-                    local vp, vis = cam:WorldToViewportPoint(lpart.Position + Vector3.new(0, 2.2, 0))
+                    local lcam = workspace.CurrentCamera
+                    local vp, vis = lcam and lcam:WorldToViewportPoint(lpart.Position + Vector3.new(0, 2.2, 0))
                     if vis and vp.Z > 0 then drawPos = Vector2.new(vp.X, vp.Y) end
                 end
                 hitmarkerRoot.Position = UDim2.fromOffset(drawPos.X, drawPos.Y)
@@ -9556,6 +9557,9 @@ local WeaponSounds = (function()
         SetPack = function(name)
             if name == "None" or not name then CurrentSoundPack = nil else CurrentSoundPack = name end
             applySoundPackToAllTools()
+        end,
+        GetOriginal = function(toolName)
+            return toolDefaults[toolName]
         end,
         GetPackNames = function()
             local t = {"None"}
@@ -12524,10 +12528,13 @@ local function HRWYOVR_fake_script()
                                 local original = defaults[obj]
                                 if not original then
                                     original = toolDefaults[tool.Name]
+                                    if not original and WeaponSounds and WeaponSounds.GetOriginal then
+                                        original = WeaponSounds.GetOriginal(tool.Name)
+                                    end
                                     if not original then
                                         original = {id = obj.SoundId, volume = obj.Volume}
-                                        toolDefaults[tool.Name] = original
                                     end
+                                    toolDefaults[tool.Name] = original
                                     defaults[obj] = original
                                 end
                                 if enabled then
@@ -12556,7 +12563,9 @@ local function HRWYOVR_fake_script()
     task.spawn(function()
         while panel.Parent do
             task.wait(0.25)
-            pcall(updateSounds)
+            -- Only police sounds while the changer is ON; when it is off the
+            -- Weapon Sounds packs own the fire sounds and must not be reverted.
+            if enabled then pcall(updateSounds) end
         end
     end)
 end
