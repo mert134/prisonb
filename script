@@ -1955,12 +1955,55 @@ local function acquireGun(weaponName)
         return false
     end
 
+    -- Reject a resolved giver that clearly belongs to a different weapon
+    -- (workspace child order shifts at runtime, so the index lookup can hit
+    -- the wrong giver model). Uninformative names are accepted.
+    local function giverLooksRight(g, wn)
+        if not g then return false end
+        local wl = tostring(wn or ""):lower()
+        local fam
+        if wl:find("remington", 1, true) or wl:find("shotgun", 1, true) then fam = { "remington", "shotgun" }
+        elseif wl:find("ak", 1, true) then fam = { "ak" }
+        elseif wl:find("m4", 1, true) then fam = { "m4" }
+        elseif wl:find("mp5", 1, true) then fam = { "mp5" }
+        elseif wl:find("m9", 1, true) then fam = { "m9" }
+        elseif wl:find("sniper", 1, true) or wl:find("m700", 1, true) then fam = { "sniper", "m700" }
+        elseif wl:find("revolver", 1, true) then fam = { "revolver" }
+        elseif wl:find("fal", 1, true) then fam = { "fal" }
+        else return true end
+        local names = {}
+        local p1 = g.Parent
+        local p2 = p1 and p1.Parent
+        if p1 then table.insert(names, tostring(p1.Name):lower()) end
+        if p2 then table.insert(names, tostring(p2.Name):lower()) end
+        local ta = g:GetAttribute("ToolName")
+        if ta then table.insert(names, tostring(ta):lower()) end
+        local allFams = { "remington", "shotgun", "ak", "m4", "mp5", "m9", "sniper", "m700", "revolver", "fal" }
+        local sawOther = false
+        for _, blob in ipairs(names) do
+            for _, k in ipairs(fam) do
+                if blob:find(k, 1, true) then return true end
+            end
+            for _, k in ipairs(allFams) do
+                if blob:find(k, 1, true) then sawOther = true end
+            end
+        end
+        return not sawOther
+    end
+
     local giver
     pcall(function()
         giver = s2GetGiverByWeaponName(weaponName)
+        if giver and not giverLooksRight(giver, weaponName) then giver = nil end
     end)
     if not giver then
-        pcall(function() giver = getGiverByWeaponName(weaponName) end)
+        pcall(function()
+            giver = getGiverByWeaponName(weaponName)
+            if giver and not giverLooksRight(giver, weaponName) then giver = nil end
+        end)
+    end
+    if not giver then
+        pcall(function() giver = findGunGiver(weaponName) end)
     end
     if not giver or not giver:IsA("BasePart") then
         notify("Get Weapons", "TouchGiver not found", 3)
@@ -1977,7 +2020,14 @@ local function acquireGun(weaponName)
     root.CFrame = savedCF
     pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
 
-    local obtained = playerHasGun(weaponName)
+    -- The tool lands in the backpack only after the server processes the
+    -- giver touch, so poll the inventory before declaring failure.
+    local obtained = false
+    for _ = 1, 15 do
+        obtained = playerHasGun(weaponName)
+        if obtained then break end
+        task.wait(0.2)
+    end
     gettingWeapon = false
 
     if obtained then
@@ -2046,8 +2096,10 @@ local AutoGuns = (function()
                         end
                         table.sort(missing)
                         local gunName = nil
+                        local now = os.clock()
                         for _, n in ipairs(missing) do
-                            if (failed[n] or 0) < 3 then
+                            local f = failed[n]
+                            if not f or f.count < 3 or (now - f.at) > 30 then
                                 gunName = n
                                 break
                             end
@@ -2058,7 +2110,11 @@ local AutoGuns = (function()
                             if ok and got then
                                 failed[gunName] = nil
                             else
-                                failed[gunName] = (failed[gunName] or 0) + 1
+                                local f = failed[gunName]
+                                if not f or (os.clock() - f.at) > 30 then f = { count = 0 } end
+                                f.count += 1
+                                f.at = os.clock()
+                                failed[gunName] = f
                             end
                             task.wait(0.15)
                             local char2, _, root2 = getCharacter()
