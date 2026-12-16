@@ -1943,9 +1943,8 @@ end
 
 
 local function acquireGun(weaponName)
-    -- Best get guns: script1's InteractWithItem remote grab first, then the
-    -- script2 "Instant Weapon Grab (Teleports)" teleportToGiver touch as
-    -- fallback (teleport onto the giver + BodyVelocity shove for 0.2s).
+    -- script2 "Instant Weapon Grab (Teleports)" — teleportToGiver, verbatim:
+    -- teleport onto the giver + BodyVelocity shove for 0.2s, then restore.
     if gettingWeapon then return false end
     if type(weaponName) ~= "string" or weaponName == "" then return false end
     local char, hum, root = getCharacter()
@@ -2016,21 +2015,6 @@ local function acquireGun(weaponName)
     local offset = Vector3.new(0, 3, 2)
     root.CFrame = giver.CFrame + offset
 
-    -- Bonus while standing here: fire the game's own interaction remote once
-    -- (script1's grab). Non-blocking - if the server ignores it nothing is
-    -- lost, and it adds zero waiting time.
-    local interact = ReplicatedStorage:FindFirstChild("Remotes")
-    interact = interact and interact:FindFirstChild("InteractWithItem")
-    if interact then
-        if interact:IsA("RemoteFunction") then
-            task.spawn(function() pcall(function() interact:InvokeServer(giver) end) end)
-        else
-            pcall(function() interact:FireServer(giver) end)
-        end
-    end
-
-    -- script2 "Instant Weapon Grab (Teleports)" touch: BodyVelocity shove
-    -- onto the giver for 0.2s (verbatim), then straight back home.
     local bv = mk("BodyVelocity", { MaxForce = Vector3.new(1e6, 1e6, 1e6), Velocity = -offset.Unit * 50 }, root)
     task.wait(0.2)
     bv:Destroy()
