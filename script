@@ -20151,7 +20151,6 @@ Tabs.Player:Section({ Title = "Movement & Physics" })
 
 Controls.InfJump = Tabs.Player:Toggle({
     Title = "Inf Jump",
-    Desc = "Hold space to ascend / fly upwards",
     Value = false,
     Callback = function(State)
         Settings.InfJump = State
@@ -20161,7 +20160,6 @@ Controls.InfJump = Tabs.Player:Toggle({
 
 Controls.WalkSpeedPlayer = Tabs.Player:Slider({
     Title = "Walk Speed",
-    Desc = "Running speed",
     Value = { Min = 16, Max = 150, Default = 16 },
     Callback = function(Value)
         setWalkSpeed(Value)
@@ -20172,7 +20170,6 @@ Controls.WalkSpeedPlayer = Tabs.Player:Slider({
 
 Controls.JumpPowerPlayer = Tabs.Player:Slider({
     Title = "Jump Power",
-    Desc = "Jump height (JumpPower / JumpHeight)",
     Value = { Min = 50, Max = 250, Default = 50 },
     Callback = function(Value)
         setJumpPower(Value)
@@ -20187,11 +20184,10 @@ Controls.JumpPowerPlayer = Tabs.Player:Slider({
     end
 })
 
-Controls.Gravity = Tabs.Player:Slider({ Title = "Gravity", Desc = "Adjust world gravity (Default: 196.2)", Value = { Min = 0, Max = 300, Default = 196.2 }, Callback = function(Value) setGravity(Value) end })
+Controls.Gravity = Tabs.Player:Slider({ Title = "Gravity", Value = { Min = 0, Max = 300, Default = 196.2 }, Callback = function(Value) setGravity(Value) end })
 
 Controls.AlwaysSprint = Tabs.Player:Toggle({
     Title = "Always Sprint",
-    Desc = "Keeps sprint speed active while moving",
     Value = false,
     Callback = function(State)
         if AlwaysSprint and AlwaysSprint.Set then AlwaysSprint.Set(State) end
@@ -20200,9 +20196,9 @@ Controls.AlwaysSprint = Tabs.Player:Toggle({
 
 Tabs.Player:Section({ Title = "Noclip & Stealth" })
 
-Controls.Noclip = Tabs.Player:Toggle({ Title = "Noclip", Desc = "Walk through walls and obstacles", Value = false, Callback = function(State) Settings.Noclip = State updateNoclip() end })
+Controls.Noclip = Tabs.Player:Toggle({ Title = "Noclip", Value = false, Callback = function(State) Settings.Noclip = State updateNoclip() end })
 
-Controls.Invisible = Tabs.Player:Toggle({ Title = "Invisible", Desc = "FE Invisibility exploit", Value = false, Callback = function(State) FEInvisible.Set(State) end })
+Controls.Invisible = Tabs.Player:Toggle({ Title = "Invisible", Value = false, Callback = function(State) FEInvisible.Set(State) end })
 
 
 
@@ -20210,63 +20206,61 @@ Controls.Invisible = Tabs.Player:Toggle({ Title = "Invisible", Desc = "FE Invisi
 
 Tabs.Player:Section({ Title = "Character Automatics" })
 
-Controls.QuickRespawn = Tabs.Player:Toggle({ Title = "Quick Respawn", Desc = "Fast respawn upon death", Value = Settings.QuickRespawn or false, Callback = function(State) QuickRespawn.Set(State) end })
+Controls.QuickRespawn = Tabs.Player:Toggle({ Title = "Quick Respawn", Value = Settings.QuickRespawn or false, Callback = function(State) QuickRespawn.Set(State) end })
 
 Controls.AutoHeal = Tabs.Player:Toggle({
     Title = "Auto Heal",
-    Desc = "Automatically eats food when health is low",
     Value = false,
     Callback = function(State)
         if AutoHeal and AutoHeal.Set then AutoHeal.Set(State) end
     end,
 })
 
-Controls.ReturnOnDeath = Tabs.Player:Toggle({ Title = "Return on Death", Desc = "Teleports back to the death position upon respawning", Value = Settings.ReturnOnDeath or false, Callback = function(State) ReturnOnDeath.Set(State) end })
+Controls.ReturnOnDeath = Tabs.Player:Toggle({ Title = "Return on Death", Value = Settings.ReturnOnDeath or false, Callback = function(State) ReturnOnDeath.Set(State) end })
 
 Controls.BecomeCriminal = Tabs.Player:Button({
     Title = "Become Criminal",
-    Desc = "Teleports to the criminal spawn pad to switch teams",
     Callback = function()
         pcall(becomeCriminalOnce)
     end,
 })
 
-Controls.AutoCriminal = Tabs.Player:Toggle({ Title = "Auto Criminal", Desc = "Automatically joins criminal team", Value = false, Callback = function(State) AutoCriminal.Set(State) end })
+Controls.AutoCriminal = Tabs.Player:Toggle({ Title = "Auto Criminal", Value = false, Callback = function(State) AutoCriminal.Set(State) end })
 
-Controls.AntiAFK = Tabs.Player:Toggle({ Title = "Anti-AFK", Desc = "Prevents 20-minute idle kick", Value = Settings.AntiAFK, Callback = function(State) Settings.AntiAFK = State end })
+Controls.AntiAFK = Tabs.Player:Toggle({ Title = "Anti-AFK", Value = Settings.AntiAFK, Callback = function(State) Settings.AntiAFK = State end })
 
 --========================================================--
 -- 2B. VEHICLES
 --========================================================--
 
-Controls.AntiFling = Tabs.Player:Toggle({ Title = "Anti-Fling", Desc = "Prevents players from flinging you with physics collisions", Value = Settings.AntiFling == true, Callback = function(State) Settings.AntiFling = State updateAntiFling() end })
+Controls.AntiFling = Tabs.Player:Toggle({ Title = "Anti-Fling", Value = Settings.AntiFling == true, Callback = function(State) Settings.AntiFling = State updateAntiFling() end })
 
 Tabs.Player:Section({ Title = "Safety Protections" })
 
-Controls.AntiArrest = Tabs.Player:Toggle({ Title = "Anti-Arrest", Desc = "Attempts to interrupt the arrest animation and restore your original team", Value = Settings.AntiArrest == true, Callback = function(State) Settings.AntiArrest = State SafetyProtections.Set("AntiArrest", State) end })
+Controls.AntiArrest = Tabs.Player:Toggle({ Title = "Anti-Arrest", Value = Settings.AntiArrest == true, Callback = function(State) Settings.AntiArrest = State SafetyProtections.Set("AntiArrest", State) end })
 
-Controls.AntiVoid = Tabs.Player:Toggle({ Title = "Anti-Void", Desc = "Returns your character above the map if it falls below the void threshold", Value = Settings.AntiVoid == true, Callback = function(State) Settings.AntiVoid = State SafetyProtections.Set("AntiVoid", State) end })
+Controls.AntiVoid = Tabs.Player:Toggle({ Title = "Anti-Void", Value = Settings.AntiVoid == true, Callback = function(State) Settings.AntiVoid = State SafetyProtections.Set("AntiVoid", State) end })
 
-Controls.AntiSitBring = Tabs.Player:Toggle({ Title = "Anti-Sit / Bring", Desc = "Disables the seated state and immediately stands your character up", Value = Settings.AntiSitBring == true, Callback = function(State) Settings.AntiSitBring = State SafetyProtections.Set("AntiSitBring", State) end })
+Controls.AntiSitBring = Tabs.Player:Toggle({ Title = "Anti-Sit / Bring", Value = Settings.AntiSitBring == true, Callback = function(State) Settings.AntiSitBring = State SafetyProtections.Set("AntiSitBring", State) end })
 
-Controls.AntiElectricFence = Tabs.Player:Toggle({ Title = "Anti-Electric Fence", Desc = "Disables touch/query on Prison_Fences damage parts locally", Value = Settings.AntiElectricFence == true, Callback = function(State) Settings.AntiElectricFence = State SafetyProtections.Set("AntiElectricFence", State) end })
+Controls.AntiElectricFence = Tabs.Player:Toggle({ Title = "Anti-Electric Fence", Value = Settings.AntiElectricFence == true, Callback = function(State) Settings.AntiElectricFence = State SafetyProtections.Set("AntiElectricFence", State) end })
 
-Controls.AntiSkyBarrier = Tabs.Player:Toggle({ Title = "Anti-Sky Barrier", Desc = "Moves your character below the sky kill barrier while ascending", Value = Settings.AntiSkyBarrier == true, Callback = function(State) Settings.AntiSkyBarrier = State SafetyProtections.Set("AntiSkyBarrier", State) end })
-Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Desc = "Parks a shield car on top of you with physics sim radius", Value = false, Callback = function() PortFire("car_shield") end })
-
-
-Controls.AntiKick = Tabs.Player:Toggle({ Title = "Anti-Kick", Desc = "Detects extreme vehicle-seat velocity and returns you to your last safe position", Value = Settings.AntiKick == true, Callback = function(State) Settings.AntiKick = State SafetyProtections.Set("AntiKick", State) end })
+Controls.AntiSkyBarrier = Tabs.Player:Toggle({ Title = "Anti-Sky Barrier", Value = Settings.AntiSkyBarrier == true, Callback = function(State) Settings.AntiSkyBarrier = State SafetyProtections.Set("AntiSkyBarrier", State) end })
+Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Value = false, Callback = function() PortFire("car_shield") end })
 
 
+Controls.AntiKick = Tabs.Player:Toggle({ Title = "Anti-Kick", Value = Settings.AntiKick == true, Callback = function(State) Settings.AntiKick = State SafetyProtections.Set("AntiKick", State) end })
 
 
-Controls.AntiInvis = Tabs.Player:Toggle({ Title = "Anti-Invis", Desc = "Reveals invisible exploiters so you can see them", Value = false, Callback = function(State) AntiInvis.Set(State) end })
 
-Controls.TaseBypass = Tabs.Player:Toggle({ Title = "Tase Bypass", Desc = "Immunity against guard tasers", Value = false, Callback = function(State) Settings.TaseBypass = State TaseBypassCtl.Set(State) end })
+
+Controls.AntiInvis = Tabs.Player:Toggle({ Title = "Anti-Invis", Value = false, Callback = function(State) AntiInvis.Set(State) end })
+
+Controls.TaseBypass = Tabs.Player:Toggle({ Title = "Tase Bypass", Value = false, Callback = function(State) Settings.TaseBypass = State TaseBypassCtl.Set(State) end })
 
 
 Tabs.Player:Section({ Title = "Doors" })
-Controls.YDRemoveDoors = Tabs.Player:Toggle({ Title = "Remove Doors", Desc = "Unparents every Workspace door client-side; restores on disable", Value = false, Callback = function() PortFire("remove_doors") end })
+Controls.YDRemoveDoors = Tabs.Player:Toggle({ Title = "Remove Doors", Value = false, Callback = function() PortFire("remove_doors") end })
 
 --========================================================--
 -- BE INMATES (guard melee hunter)
@@ -20386,7 +20380,7 @@ Tabs.Player:Section({ Title = "BE Inmates" })
 
 Controls.YDBEInmates = Tabs.Player:Toggle({
     Title = "BE Inmates (Use if you are Guards)",
-    Desc = "Blinks behind unmarked and chain-marked inmates (never teleports to angry-marked ones) and punches them down with melee; kills 3 and stops",
+    Desc = "IMPORTANT: IF YOU DO THIS YOU CANNOT BECOME A POLICE OFFICER AGAIN",
     Value = false,
     Callback = function(State)
         if State then
@@ -20407,14 +20401,14 @@ BEInmates.BindToggle(Controls.YDBEInmates)
 -- Sonuc's box-ESP stack is parked on purpose: spec says use the
 -- VALKYRIE ESP family below, not Sonuc's.
 Tabs.Visuals:Section({ Title = "ESP" })
-Controls.YDEspXray = Tabs.Visuals:Toggle({ Title = "X-Ray Vision", Desc = "See characters through walls", Value = false, Callback = function() PortFire("xray") end })
-Controls.YDEspName = Tabs.Visuals:Toggle({ Title = "Name ESP", Desc = "Shows nickname (username) through walls", Value = false, Callback = function() PortFire("name_esp") PortFire("nickname_esp") end })
-Controls.YDEspPriority = Tabs.Visuals:Toggle({ Title = "Priority ESP", Desc = "Inline priority marker on tracked players", Value = false, Callback = function() PortFire("priority_esp") end })
-Controls.YDEspC4 = Tabs.Visuals:Toggle({ Title = "C4 ESP", Desc = "Marks planted C4 with distance", Value = false, Callback = function() PortFire("c4_esp") end })
-Controls.YDEspWeapon = Tabs.Visuals:Toggle({ Title = "Weapon ESP", Desc = "Shows equipped weapon per player", Value = false, Callback = function() PortFire("weapon_esp") end })
-Controls.YDEspTracer = Tabs.Visuals:Toggle({ Title = "Tracer ESP", Desc = "Snapline to players", Value = false, Callback = function() PortFire("tracer_esp") end })
-Controls.YDEspForcefield = Tabs.Visuals:Toggle({ Title = "Forcefield ESP", Desc = "Highlights players under forcefields", Value = false, Callback = function() PortFire("forcefield_esp") end })
-Controls.YDChams = Tabs.Visuals:Toggle({ Title = "Chams ESP", Desc = "Soft highlight through walls (engine-rendered, light on FPS)", Value = false, Callback = function(State) ChamsESP.Set(State) end })
+Controls.YDEspXray = Tabs.Visuals:Toggle({ Title = "X-Ray Vision", Value = false, Callback = function() PortFire("xray") end })
+Controls.YDEspName = Tabs.Visuals:Toggle({ Title = "Name ESP", Value = false, Callback = function() PortFire("name_esp") PortFire("nickname_esp") end })
+Controls.YDEspPriority = Tabs.Visuals:Toggle({ Title = "Priority ESP", Value = false, Callback = function() PortFire("priority_esp") end })
+Controls.YDEspC4 = Tabs.Visuals:Toggle({ Title = "C4 ESP", Value = false, Callback = function() PortFire("c4_esp") end })
+Controls.YDEspWeapon = Tabs.Visuals:Toggle({ Title = "Weapon ESP", Value = false, Callback = function() PortFire("weapon_esp") end })
+Controls.YDEspTracer = Tabs.Visuals:Toggle({ Title = "Tracer ESP", Value = false, Callback = function() PortFire("tracer_esp") end })
+Controls.YDEspForcefield = Tabs.Visuals:Toggle({ Title = "Forcefield ESP", Value = false, Callback = function() PortFire("forcefield_esp") end })
+Controls.YDChams = Tabs.Visuals:Toggle({ Title = "Chams ESP", Value = false, Callback = function(State) ChamsESP.Set(State) end })
 
 do
 
@@ -20428,11 +20422,11 @@ Tabs.Visuals:Section({ Title = "2D Overlays & Info" })
 
 
 
-Controls.SilentTargetSnap = Tabs.Visuals:Toggle({ Title = "Silent Aim Target Line", Desc = "Shows snapline and lock marker on Silent Aim target", Value = false, Callback = function(State) Settings.SilentTargetSnap = State end })
+Controls.SilentTargetSnap = Tabs.Visuals:Toggle({ Title = "Silent Aim Target Line", Value = false, Callback = function(State) Settings.SilentTargetSnap = State end })
 
 Tabs.Visuals:Section({ Title = "World Lighting" })
 
-Controls.Fullbright = Tabs.Visuals:Toggle({ Title = "Fullbright", Desc = "Removes darkness, fog, and shadows for full visibility", Value = false, Callback = function(State) Settings.Fullbright = State updateFullbright() VisualExtras.UpdateWorld() end })
+Controls.Fullbright = Tabs.Visuals:Toggle({ Title = "Fullbright", Value = false, Callback = function(State) Settings.Fullbright = State updateFullbright() VisualExtras.UpdateWorld() end })
 end
 
 
@@ -20444,7 +20438,6 @@ Tabs.Weapons:Section({ Title = "Gun Mods" })
 
 Controls.GunMods = Tabs.Weapons:Toggle({
     Title = "Gun Mods",
-    Desc = "Enable custom gun modifications (fire rate, spread, full auto)",
     Value = false,
     Callback = function(State)
         if GunMods and GunMods.Set then GunMods.Set(State) end
@@ -20454,7 +20447,6 @@ Controls.GunMods = Tabs.Weapons:Toggle({
 Controls.GunFireRate = Tabs.Weapons:Slider({
     Title = "Fire Rate (Speed)",
     Parent = "Gun Mods",
-    Desc = "Shots per second (higher = faster)",
     Value = { Min = 1, Max = 30, Default = 15 },
     Callback = function(Value)
         if GunMods and GunMods.SetShotsPerSec then GunMods.SetShotsPerSec(Value) end
@@ -20464,7 +20456,6 @@ Controls.GunFireRate = Tabs.Weapons:Slider({
 Controls.GunNoSpread = Tabs.Weapons:Toggle({
     Title = "No Spread",
     Parent = "Gun Mods",
-    Desc = "Removes bullet spread for perfect accuracy",
     Value = false,
     Callback = function(State)
         if GunMods and GunMods.SetNoSpread then GunMods.SetNoSpread(State) end
@@ -20474,7 +20465,6 @@ Controls.GunNoSpread = Tabs.Weapons:Toggle({
 Controls.GunFullAuto = Tabs.Weapons:Toggle({
     Title = "Full Auto",
     Parent = "Gun Mods",
-    Desc = "Makes supported guns fully automatic",
     Value = false,
     Callback = function(State)
         if GunMods and GunMods.SetAutoFire then GunMods.SetAutoFire(State) end
@@ -20484,7 +20474,6 @@ Controls.GunFullAuto = Tabs.Weapons:Toggle({
 Controls.AutoReload = Tabs.Weapons:Toggle({
     Title = "Auto Reload",
     Parent = "Gun Mods",
-    Desc = "Automatically reloads your equipped gun when empty",
     Value = false,
     Callback = function(State)
         if AutoReload and AutoReload.Set then AutoReload.Set(State) end
@@ -20494,7 +20483,6 @@ Controls.AutoReload = Tabs.Weapons:Toggle({
 
 Controls.GunSwitch = Tabs.Weapons:Toggle({
     Title = "Gun Switch",
-    Desc = "Rapidly cycles equipped guns",
     Value = false,
     Callback = function(State)
         if GunSwitch and GunSwitch.SetEnabled then GunSwitch.SetEnabled(State) end
@@ -20504,7 +20492,6 @@ Controls.GunSwitch = Tabs.Weapons:Toggle({
 Controls.GunSwitchDelay = Tabs.Weapons:Slider({
     Title = "Gun Switch Delay",
     Parent = "Gun Switch",
-    Desc = "Delay between weapon switches",
     Value = { Min = 0.01, Max = 1, Default = 0.01 },
     Callback = function(Value)
         if GunSwitch and GunSwitch.SetDelay then GunSwitch.SetDelay(Value) end
@@ -20514,7 +20501,6 @@ Controls.GunSwitchDelay = Tabs.Weapons:Slider({
 Controls.GunSwitchCycleAll = Tabs.Weapons:Toggle({
     Title = "Cycle All Guns",
     Parent = "Gun Switch",
-    Desc = "Cycle all supported guns instead of selected list",
     Value = false,
     Callback = function(State)
         if GunSwitch and GunSwitch.SetCycleAll then GunSwitch.SetCycleAll(State) end
@@ -20535,7 +20521,6 @@ local _gunNames = { "M9", "Revolver", "MP5", "AK-47", "M4A1", "FAL", "Remington 
 
 Controls.GetGuns = Tabs.Weapons:Dropdown({
     Title = "Get Guns",
-    Desc = "Pick one or more to automatically get them",
     Multi = true,
     Values = _gunNames,
     Value = {},
@@ -20557,7 +20542,6 @@ Controls.GetGuns = Tabs.Weapons:Dropdown({
 
 Controls.AutoGunsList = Tabs.Weapons:Dropdown({
     Title = "Auto Guns",
-    Desc = "Weapons given after every respawn",
     Multi = true,
     Values = _gunNames,
     Value = {},
@@ -20568,7 +20552,6 @@ Controls.AutoGunsList = Tabs.Weapons:Dropdown({
 
 Controls.AutoGuns = Tabs.Weapons:Toggle({
     Title = "Enable Auto Guns",
-    Desc = "Give the selected weapons after respawn",
     Value = false,
     Callback = function(State)
         if AutoGuns and AutoGuns.SetEnabled then AutoGuns.SetEnabled(State) end
@@ -20578,11 +20561,10 @@ end
 
 
 Tabs.Weapons:Section({ Title = "Gun Appearance" })
-Controls.YDGunAppearance = Tabs.Weapons:Toggle({ Title = "Gun Appearance", Desc = "Local model swap for M4A1, FAL, AK-47, MP5 (Tool/Handle/remotes untouched)", Value = false, Callback = function() PortFire("gun_appearance") end })
+Controls.YDGunAppearance = Tabs.Weapons:Toggle({ Title = "Gun Appearance", Value = false, Callback = function() PortFire("gun_appearance") end })
 Controls.YDGunAppearancePick = Tabs.Weapons:Dropdown({
     Title = "Gun Model",
     Parent = "Gun Appearance",
-    Desc = "Pick the local swap model",
     Values = { "GHXST", "RayGun", "Anime", "HelloKitty", "Purple EVO", "Abstract", "Tactical", "G36C", "Death Machine" },
     Value = "GHXST",
     Callback = function(Value)
@@ -20602,7 +20584,6 @@ Tabs.Effects:Section({ Title = "Combat Effects" })
 
 Controls.EffectColor = Tabs.Effects:Dropdown({
     Title = "Effect Color",
-    Desc = "Changes crosshair / hitmarker / kill effect color",
     Values = { "Red", "Blue", "Green", "Purple", "Pink", "Orange", "Yellow", "Cyan", "White", "Black" },
     Value = Settings.EffectColorName or "Red",
     Callback = function(Value)
@@ -20613,16 +20594,16 @@ Controls.EffectColor = Tabs.Effects:Dropdown({
     end,
 })
 
-Controls.CustomCrosshair = Tabs.Effects:Toggle({ Title = "Custom Crosshair", Icon = "crosshair-reticle", Desc = "Draws dynamic VALKYRIE crosshair at aim position", Value = false, Callback = function(State) Settings.CustomCrosshair = State end })
+Controls.CustomCrosshair = Tabs.Effects:Toggle({ Title = "Custom Crosshair", Icon = "crosshair-reticle", Value = false, Callback = function(State) Settings.CustomCrosshair = State end })
 
-Controls.CrosshairStyle = Tabs.Effects:Dropdown({ Title = "Crosshair Style", Parent = "Custom Crosshair", Desc = "Shape of the custom crosshair", Values = { "Cross", "Dot", "T-Cross" }, Value = "Cross", Callback = function(Value) Settings.CrosshairStyle = Value or "Cross" end })
+Controls.CrosshairStyle = Tabs.Effects:Dropdown({ Title = "Crosshair Style", Parent = "Custom Crosshair", Values = { "Cross", "Dot", "T-Cross" }, Value = "Cross", Callback = function(Value) Settings.CrosshairStyle = Value or "Cross" end })
 
-Controls.CrosshairGap = Tabs.Effects:Slider({ Title = "Crosshair Gap", Parent = "Custom Crosshair", Desc = "Center gap size in pixels", Value = { Min = 1, Max = 16, Default = 5 }, Callback = function(Value) Settings.CrosshairGap = tonumber(Value) or 5 end })
+Controls.CrosshairGap = Tabs.Effects:Slider({ Title = "Crosshair Gap", Parent = "Custom Crosshair", Value = { Min = 1, Max = 16, Default = 5 }, Callback = function(Value) Settings.CrosshairGap = tonumber(Value) or 5 end })
 
-Controls.Hitmarker = Tabs.Effects:Toggle({ Title = "Hitmarker", Icon = "hitmarker", Desc = "Flashes X marker on crosshair when damaging enemies", Value = false, Callback = function(State) Settings.Hitmarker = State end })
+Controls.Hitmarker = Tabs.Effects:Toggle({ Title = "Hitmarker", Icon = "hitmarker", Value = false, Callback = function(State) Settings.Hitmarker = State end })
 local _hitColors = { "White", "Red", "Green", "Blue", "Purple", "Yellow", "Cyan", "Orange", "Pink" }
-Controls.HitmarkerColor = Tabs.Effects:Dropdown({ Title = "Hitmarker Color", Parent = "Hitmarker", Desc = "Flash color for normal hit markers", Values = _hitColors, Value = "White", Callback = function(Value) Settings.HitmarkerColor = Value end })
-Controls.KillHitmarkerColor = Tabs.Effects:Dropdown({ Title = "Kill Hitmarker Color", Parent = "Hitmarker", Desc = "Flash color when the hit kills the target", Values = _hitColors, Value = "Red", Callback = function(Value) Settings.KillHitmarkerColor = Value end })
+Controls.HitmarkerColor = Tabs.Effects:Dropdown({ Title = "Hitmarker Color", Parent = "Hitmarker", Values = _hitColors, Value = "White", Callback = function(Value) Settings.HitmarkerColor = Value end })
+Controls.KillHitmarkerColor = Tabs.Effects:Dropdown({ Title = "Kill Hitmarker Color", Parent = "Hitmarker", Values = _hitColors, Value = "Red", Callback = function(Value) Settings.KillHitmarkerColor = Value end })
 
 
 
@@ -20634,7 +20615,6 @@ Tabs.Effects:Section({ Title = "Sound Packs / Hit & Kill Sounds" })
 
 Controls.WeaponSoundPack = Tabs.Effects:Dropdown({
     Title = "Weapon Sound Pack",
-    Desc = "Changes shoot sound for supported guns",
     Values = {"None","Bubble Shot","Dart Gun","Energy Shot","Laser Shot","Neverlose","Silenced Shot"},
     Value = "None",
     Callback = function(Value)
@@ -20646,7 +20626,6 @@ Controls.WeaponSoundPack = Tabs.Effects:Dropdown({
 
 Controls.KillSoundEnabled = Tabs.Effects:Toggle({
     Title = "Custom Kill Sound",
-    Desc = "Plays a custom sound on your kills (killfeed-based)",
     Value = false,
     Callback = function(State)
         if WeaponSounds and WeaponSounds.SetKillSoundEnabled then WeaponSounds.SetKillSoundEnabled(State) end
@@ -20656,7 +20635,6 @@ Controls.KillSoundEnabled = Tabs.Effects:Toggle({
 Controls.KillSound = Tabs.Effects:Dropdown({
     Title = "Kill Sound",
     Parent = "Custom Kill Sound",
-    Desc = "Select kill sound",
     Values = {"None","Bark Fart","Cat Laughing Meme","CoD Kaboom","Creepy Bell","Diahrrea Sound","Enrique","Epic Kill 1","Epic Kill 2","Fahhh","Fatality 2","Get Out","Goku Prowler","Goofy Laugh","iPhone Ding","Laugh","PVZ Laugh","RDR2 Low Honor","Vine Boom","You are a Idiot"},
     Value = "None",
     Callback = function(Value)
@@ -20666,14 +20644,13 @@ Controls.KillSound = Tabs.Effects:Dropdown({
 
 Tabs.Effects:Section({ Title = "World & Sky" })
 
-Controls.NoFog = Tabs.Effects:Toggle({ Title = "No Fog", Icon = "nofog", Desc = "Clears distance fog and atmosphere haze", Value = false, Callback = function(State) Settings.NoFog = State VisualExtras.UpdateWorld() end })
+Controls.NoFog = Tabs.Effects:Toggle({ Title = "No Fog", Icon = "nofog", Value = false, Callback = function(State) Settings.NoFog = State VisualExtras.UpdateWorld() end })
 
-Controls.WorldTint = Tabs.Effects:Toggle({ Title = "World Tint", Icon = "palette", Desc = "Applies atmospheric colored lighting across the world", Value = false, Callback = function(State) Settings.WorldTint = State VisualExtras.UpdateWorld() end })
+Controls.WorldTint = Tabs.Effects:Toggle({ Title = "World Tint", Icon = "palette", Value = false, Callback = function(State) Settings.WorldTint = State VisualExtras.UpdateWorld() end })
 
 Controls.WorldTintColor = Tabs.Effects:Dropdown({
     Title = "World Tint Color",
     Parent = "World Tint",
-    Desc = "Color of the World Tint effect",
     Values = { "Red", "Pink", "Blue", "Cyan", "Purple", "Green", "Orange", "White" },
     Value = "Red",
     Callback = function(Value)
@@ -20684,9 +20661,9 @@ Controls.WorldTintColor = Tabs.Effects:Dropdown({
 
 
 
-Controls.CustomFOV = Tabs.Effects:Toggle({ Title = "Custom Camera FOV", Icon = "fov", Desc = "Overrides camera field of view", Value = false, Callback = function(State) Settings.CustomFOV = State end })
+Controls.CustomFOV = Tabs.Effects:Toggle({ Title = "Custom Camera FOV", Icon = "fov", Value = false, Callback = function(State) Settings.CustomFOV = State end })
 
-Controls.CameraFOV = Tabs.Effects:Slider({ Title = "Camera FOV", Parent = "Custom Camera FOV", Desc = "Field of view angle", Value = { Min = 60, Max = 120, Default = 90 }, Callback = function(Value) Settings.CameraFOV = tonumber(Value) or 90 end })
+Controls.CameraFOV = Tabs.Effects:Slider({ Title = "Camera FOV", Parent = "Custom Camera FOV", Value = { Min = 60, Max = 120, Default = 90 }, Callback = function(Value) Settings.CameraFOV = tonumber(Value) or 90 end })
 
 --========================================================--
 -- 6. LOCATIONS (MAP WAYPOINTS)
@@ -20695,8 +20672,8 @@ end
 
 
 Tabs.Effects:Section({ Title = "Player Effects" })
-Controls.YDKorblox = Tabs.Effects:Toggle({ Title = "Korblox", Desc = "Korblox right-leg mesh; restores original parts on disable", Value = false, Callback = function() PortFire("KorbloxButton") end })
-Controls.YDHeadless = Tabs.Effects:Toggle({ Title = "Headless", Desc = "Invisible head (mesh 1095708); restores face/mesh on disable", Value = false, Callback = function() PortFire("HeadlessButton") end })
+Controls.YDKorblox = Tabs.Effects:Toggle({ Title = "Korblox", Value = false, Callback = function() PortFire("KorbloxButton") end })
+Controls.YDHeadless = Tabs.Effects:Toggle({ Title = "Headless", Value = false, Callback = function() PortFire("HeadlessButton") end })
 
 --========================================================--
 -- 5. COMBAT (SILENT AIM, WALLBANG, AURAS)
@@ -20706,7 +20683,7 @@ Controls.YDHeadless = Tabs.Effects:Toggle({ Title = "Headless", Desc = "Invisibl
 
 Tabs.Combat:Section({ Title = "Silent Aim" })
 
-Controls.SilentAim = Tabs.Combat:Toggle({ Title = "Silent Aim", Desc = "Silently redirects gun bullets to nearest enemy in FOV", Value = Settings.SilentAim or false, Callback = function(State)
+Controls.SilentAim = Tabs.Combat:Toggle({ Title = "Silent Aim", Value = Settings.SilentAim or false, Callback = function(State)
     Settings.SilentAim = State
     if SilentAim and SilentAim.Set then
         SilentAim.SetHitChance(Settings.SilentAimHitChance or 100)
@@ -20719,12 +20696,11 @@ Controls.SilentAim = Tabs.Combat:Toggle({ Title = "Silent Aim", Desc = "Silently
     updateSilentAimFOV()
 end })
 
-Controls.SilentAimFov = Tabs.Combat:Toggle({ Title = "Show FOV Circle", Parent = "Silent Aim", Desc = "Displays visual circle indicating targeting range", Value = Settings.SilentAimShowFOV or true, Callback = function(State) Settings.SilentAimShowFOV = State updateSilentAimFOV() end })
+Controls.SilentAimFov = Tabs.Combat:Toggle({ Title = "Show FOV Circle", Parent = "Silent Aim", Value = Settings.SilentAimShowFOV or true, Callback = function(State) Settings.SilentAimShowFOV = State updateSilentAimFOV() end })
 
 Controls.SilentAimFOVColorName = Tabs.Combat:Dropdown({
     Title = "FOV Circle Color",
     Parent = "Show FOV Circle",
-    Desc = "Changes color of the Silent Aim visual circle",
     Values = { "Red", "Purple", "Blue", "Green", "White", "Yellow", "Cyan", "Pink", "Orange" },
     Value = Settings.SilentAimFOVColorName or "Red",
     Callback = function(Value)
@@ -20751,7 +20727,6 @@ Controls.SilentAimFOVColorName = Tabs.Combat:Dropdown({
 
 Controls.SilentAimFOVThickness = Tabs.Combat:Slider({
     Title = "FOV Thickness",
-    Desc = "Thickness of the silent aim FOV circle",
     Value = { Min = 1, Max = 6, Default = Settings.SilentAimFOVThickness or 2 },
     Callback = function(Value)
         Settings.SilentAimFOVThickness = tonumber(Value) or 2
@@ -20761,7 +20736,6 @@ Controls.SilentAimFOVThickness = Tabs.Combat:Slider({
 
 Controls.SilentAimFOVFilled = Tabs.Combat:Toggle({
     Title = "FOV Fill",
-    Desc = "Fills the inside of the FOV circle",
     Value = Settings.SilentAimFOVFilled == true,
     Callback = function(State)
         Settings.SilentAimFOVFilled = State
@@ -20771,7 +20745,6 @@ Controls.SilentAimFOVFilled = Tabs.Combat:Toggle({
 
 Controls.SilentAimFOVFillTransparency = Tabs.Combat:Slider({
     Title = "FOV Fill Transparency",
-    Desc = "How transparent the FOV fill is",
     Value = { Min = 0, Max = 1, Default = Settings.SilentAimFOVFillTransparency or 0.9 },
     Callback = function(Value)
         Settings.SilentAimFOVFillTransparency = tonumber(Value) or 0.9
@@ -20781,7 +20754,6 @@ Controls.SilentAimFOVFillTransparency = Tabs.Combat:Slider({
 
 Controls.SilentAimFOVRainbow = Tabs.Combat:Toggle({
     Title = "Rainbow FOV",
-    Desc = "Cycles the FOV circle through rainbow colors",
     Value = Settings.SilentAimFOVRainbow == true,
     Callback = function(State)
         Settings.SilentAimFOVRainbow = State
@@ -20791,7 +20763,6 @@ Controls.SilentAimFOVRainbow = Tabs.Combat:Toggle({
 
 Controls.SilentAimFOVRainbowSpeed = Tabs.Combat:Slider({
     Title = "Rainbow Speed",
-    Desc = "Speed of rainbow FOV color cycle",
     Value = { Min = 1, Max = 10, Default = Settings.SilentAimFOVRainbowSpeed or 2 },
     Callback = function(Value)
         Settings.SilentAimFOVRainbowSpeed = tonumber(Value) or 2
@@ -20800,7 +20771,6 @@ Controls.SilentAimFOVRainbowSpeed = Tabs.Combat:Slider({
 
 Controls.SilentAimFOVCenterDot = Tabs.Combat:Toggle({
     Title = "FOV Center Dot",
-    Desc = "Shows a small dot in the center of the FOV circle",
     Value = Settings.SilentAimFOVCenterDot == true,
     Callback = function(State)
         Settings.SilentAimFOVCenterDot = State
@@ -20808,15 +20778,15 @@ Controls.SilentAimFOVCenterDot = Tabs.Combat:Toggle({
     end
 })
 
-Controls.SilentAimWall = Tabs.Combat:Toggle({ Title = "Wall Check", Parent = "Silent Aim", Desc = "Only targets enemies visible through line of sight", Value = Settings.SilentAimWallCheck or false, Callback = function(State) Settings.SilentAimWallCheck = State if SilentAim and SilentAim.SetWalls then SilentAim.SetWalls(State) end end })
+Controls.SilentAimWall = Tabs.Combat:Toggle({ Title = "Wall Check", Parent = "Silent Aim", Value = Settings.SilentAimWallCheck or false, Callback = function(State) Settings.SilentAimWallCheck = State if SilentAim and SilentAim.SetWalls then SilentAim.SetWalls(State) end end })
 
-Controls.SilentAimTeam = Tabs.Combat:Toggle({ Title = "Team Check", Parent = "Silent Aim", Desc = "Prevents targeting players on your own team", Value = Settings.SilentAimTeamCheck or false, Callback = function(State) Settings.SilentAimTeamCheck = State if SilentAim and SilentAim.SetTeamCheck then SilentAim.SetTeamCheck(State) end end })
+Controls.SilentAimTeam = Tabs.Combat:Toggle({ Title = "Team Check", Parent = "Silent Aim", Value = Settings.SilentAimTeamCheck or false, Callback = function(State) Settings.SilentAimTeamCheck = State if SilentAim and SilentAim.SetTeamCheck then SilentAim.SetTeamCheck(State) end end })
 
-Controls.SilentAimHitPart = Tabs.Combat:Dropdown({ Title = "Target Part", Parent = "Silent Aim", Desc = "Body part where bullets will register", Values = { "Head", "Torso", "HumanoidRootPart", "UpperTorso" }, Value = "Head", Callback = function(Value) Settings.SilentAimHitPart = Value or "Head" if SilentAim and SilentAim.SetAimPart then SilentAim.SetAimPart(Settings.SilentAimHitPart) end end })
+Controls.SilentAimHitPart = Tabs.Combat:Dropdown({ Title = "Target Part", Parent = "Silent Aim", Values = { "Head", "Torso", "HumanoidRootPart", "UpperTorso" }, Value = "Head", Callback = function(Value) Settings.SilentAimHitPart = Value or "Head" if SilentAim and SilentAim.SetAimPart then SilentAim.SetAimPart(Settings.SilentAimHitPart) end end })
 
-Controls.SilentAimFOV = Tabs.Combat:Slider({ Title = "FOV Radius", Parent = "Silent Aim", Desc = "Radius in pixels around cursor to acquire targets", Value = { Min = 30, Max = 600, Default = Settings.SilentAimFOV or 180 }, Callback = function(Value) Settings.SilentAimFOV = tonumber(Value) or 180 if SilentAim and SilentAim.SetRange then SilentAim.SetRange(500, Settings.SilentAimFOV) end updateSilentAimFOV() end })
+Controls.SilentAimFOV = Tabs.Combat:Slider({ Title = "FOV Radius", Parent = "Silent Aim", Value = { Min = 30, Max = 600, Default = Settings.SilentAimFOV or 180 }, Callback = function(Value) Settings.SilentAimFOV = tonumber(Value) or 180 if SilentAim and SilentAim.SetRange then SilentAim.SetRange(500, Settings.SilentAimFOV) end updateSilentAimFOV() end })
 
-Controls.SilentAimHitChance = Tabs.Combat:Slider({ Title = "Hit Chance", Parent = "Silent Aim", Desc = "Percentage of redirected shots", Value = { Min = 1, Max = 100, Default = Settings.SilentAimHitChance or 100 }, Callback = function(Value) Settings.SilentAimHitChance = tonumber(Value) or 100 if SilentAim and SilentAim.SetHitChance then SilentAim.SetHitChance(Settings.SilentAimHitChance) end end })
+Controls.SilentAimHitChance = Tabs.Combat:Slider({ Title = "Hit Chance", Parent = "Silent Aim", Value = { Min = 1, Max = 100, Default = Settings.SilentAimHitChance or 100 }, Callback = function(Value) Settings.SilentAimHitChance = tonumber(Value) or 100 if SilentAim and SilentAim.SetHitChance then SilentAim.SetHitChance(Settings.SilentAimHitChance) end end })
 
 Tabs.Combat:Section({ Title = "Wallbang & Melee" })
 
@@ -20846,21 +20816,18 @@ end
 
 Controls.Wallbang = Tabs.Combat:Toggle({
     Title = "Wallbang",
-    Desc = "Redirects a shot ray through map geometry to the first valid damageable character",
     Value = Settings.Wallbang == true,
     Callback = function(State) setWallbangMode("Wallbang", State) end,
 })
 
 Controls.WallbangV2 = Tabs.Combat:Toggle({
     Title = "Wallbang v2",
-    Desc = "Uses the cursor ray to find valid characters through geometry; mutually exclusive with Wallbang",
     Value = Settings.WallbangV2 == true,
     Callback = function(State) setWallbangMode("WallbangV2", State) end,
 })
 
 Controls.RiotShieldWallbang = Tabs.Combat:Toggle({
     Title = "Riot Shield Wallbang",
-    Desc = "Makes other players' riot shields non-queryable locally and restores them when disabled",
     Value = Settings.RiotShieldWallbang == true,
     Callback = function(State)
         Settings.RiotShieldWallbang = State
@@ -20870,14 +20837,12 @@ Controls.RiotShieldWallbang = Tabs.Combat:Toggle({
 
 Controls.VehicleWallbang = Tabs.Combat:Toggle({
     Title = "Vehicle Wallbang",
-    Desc = "Ignores the car container in the local gun raycast filter when supported",
     Value = Settings.VehicleWallbang == true,
     Callback = function(State) setWallbangMode("VehicleWallbang", State) end,
 })
 
 Controls.MeleeAura = Tabs.Combat:Toggle({
     Title = "Melee Aura",
-    Desc = "Sends melee attacks to every other living player, matching the reference behavior",
     Value = Settings.MeleeAura == true,
     Callback = function(State)
         Settings.MeleeAura = State
@@ -20889,7 +20854,6 @@ Tabs.Combat:Section({ Title = "Aim Assist / Trigger Bot" })
 
 Controls.AimAssist = Tabs.Combat:Toggle({
     Title = "Aim Assist",
-    Desc = "Smoothly assists camera aim toward valid targets",
     Value = false,
     Callback = function(State)
         if AimAssist and AimAssist.Set then AimAssist.Set(State) end
@@ -20899,7 +20863,6 @@ Controls.AimAssist = Tabs.Combat:Toggle({
 Controls.AimAssistFOV = Tabs.Combat:Slider({
     Title = "Aim Assist FOV",
     Parent = "Aim Assist",
-    Desc = "Aim assist cone angle in degrees",
     Value = { Min = 1, Max = 90, Default = 22 },
     Callback = function(Value)
         if AimAssist and AimAssist.SetFOV then AimAssist.SetFOV(Value) end
@@ -20909,7 +20872,6 @@ Controls.AimAssistFOV = Tabs.Combat:Slider({
 Controls.AimAssistSmooth = Tabs.Combat:Slider({
     Title = "Responsiveness",
     Parent = "Aim Assist",
-    Desc = "Higher = snappier aim assist",
     Value = { Min = 1, Max = 50, Default = 14 },
     Callback = function(Value)
         if AimAssist and AimAssist.SetResponsiveness then AimAssist.SetResponsiveness(Value) end
@@ -20918,7 +20880,6 @@ Controls.AimAssistSmooth = Tabs.Combat:Slider({
 
 Controls.TriggerBot = Tabs.Combat:Toggle({
     Title = "Trigger Bot",
-    Desc = "Automatically fires when a valid target is in the FOV ring",
     Value = false,
     Callback = function(State)
         if TriggerBot and TriggerBot.Set then TriggerBot.Set(State) end
@@ -20928,7 +20889,6 @@ Controls.TriggerBot = Tabs.Combat:Toggle({
 Controls.TriggerBotFOV = Tabs.Combat:Slider({
     Title = "Trigger Bot FOV",
     Parent = "Trigger Bot",
-    Desc = "FOV radius in pixels for trigger bot",
     Value = { Min = 50, Max = 800, Default = 250 },
     Callback = function(Value)
         if TriggerBot and TriggerBot.SetFOV then TriggerBot.SetFOV(Value) end
@@ -20938,7 +20898,6 @@ Controls.TriggerBotFOV = Tabs.Combat:Slider({
 Controls.TriggerBotRange = Tabs.Combat:Slider({
     Title = "Trigger Bot Range",
     Parent = "Trigger Bot",
-    Desc = "Manual range limit (0 = weapon/default range)",
     Value = { Min = 0, Max = 5000, Default = 0 },
     Callback = function(Value)
         if TriggerBot and TriggerBot.SetRange then TriggerBot.SetRange(Value) end
@@ -20947,7 +20906,6 @@ Controls.TriggerBotRange = Tabs.Combat:Slider({
 
 Controls.ExpandReach = Tabs.Combat:Toggle({
     Title = "Expand Reach",
-    Desc = "Expands enemy hitbox reach for easier hits",
     Value = false,
     Callback = function(State)
         if ExpandReach and ExpandReach.Set then ExpandReach.Set(State) end
@@ -20957,7 +20915,6 @@ Controls.ExpandReach = Tabs.Combat:Toggle({
 Controls.ExpandReachSize = Tabs.Combat:Slider({
     Title = "Hitbox Size",
     Parent = "Expand Reach",
-    Desc = "Hitbox size for expanded reach",
     Value = { Min = 5, Max = 50, Default = 15 },
     Callback = function(Value)
         if ExpandReach and ExpandReach.SetSize then ExpandReach.SetSize(Value) end
@@ -20967,17 +20924,16 @@ Controls.ExpandReachSize = Tabs.Combat:Slider({
 
 Tabs.Combat:Section({ Title = "Spinbot" })
 
-Controls.Spinbot = Tabs.Combat:Toggle({ Title = "Spinbot", Desc = "Quickly spin your character to avoid enemy fire", Value = false, Callback = function(State) Settings.Spinbot = State updateSpinbot() end })
+Controls.Spinbot = Tabs.Combat:Toggle({ Title = "Spinbot", Value = false, Callback = function(State) Settings.Spinbot = State updateSpinbot() end })
 
-Controls.SpinSpeed = Tabs.Combat:Slider({ Title = "Spin Speed", Parent = "Spinbot", Desc = "Rotation speed", Value = { Min = 5, Max = 100, Default = 30 }, Callback = function(Value) Settings.SpinSpeed = tonumber(Value) or 30 end })
+Controls.SpinSpeed = Tabs.Combat:Slider({ Title = "Spin Speed", Parent = "Spinbot", Value = { Min = 5, Max = 100, Default = 30 }, Callback = function(Value) Settings.SpinSpeed = tonumber(Value) or 30 end })
 
-Controls.SpinMode = Tabs.Combat:Dropdown({ Title = "Spin Mode", Parent = "Spinbot", Desc = "Spin style mode", Values = { "Spin", "Jitter", "Random" }, Value = "Spin", Callback = function(Value) Settings.SpinMode = Value or "Spin" end })
+Controls.SpinMode = Tabs.Combat:Dropdown({ Title = "Spin Mode", Parent = "Spinbot", Values = { "Spin", "Jitter", "Random" }, Value = "Spin", Callback = function(Value) Settings.SpinMode = Value or "Spin" end })
 
 Tabs.Combat:Section({ Title = "Defense & Protection" })
 
 Controls.ArrestAura = Tabs.Combat:Toggle({
     Title = "Arrest Aura",
-    Desc = "Automatically arrests valid targets nearby when you are a Guard",
     Value = false,
     Callback = function(State)
         if ArrestAura and ArrestAura.Set then ArrestAura.Set(State) end
@@ -21016,7 +20972,6 @@ end
 
 local tkDropdown = Tabs.Target:Dropdown({
     Title = "Target Player",
-    Desc = "Choose the player to target (kill, kick, fling, arrest)",
     Values = getTkValues(),
     Value = nil,
     Callback = function(Value)
@@ -21031,12 +20986,11 @@ local tkDropdown = Tabs.Target:Dropdown({
     end,
 })
 
-Controls.TargetKillerWeapon = Tabs.Target:Dropdown({ Title = "Target Weapon", Desc = "Choose gun to use (auto-grabs if missing)", Values = { "AK-47", "Equipped / Any", "Remington 870", "M4A1", "MP5", "M9" }, Value = "AK-47", Callback = function(Value) Settings.TargetKillerWeapon = Value or "AK-47" end })
+Controls.TargetKillerWeapon = Tabs.Target:Dropdown({ Title = "Target Weapon", Values = { "AK-47", "Equipped / Any", "Remington 870", "M4A1", "MP5", "M9" }, Value = "AK-47", Callback = function(Value) Settings.TargetKillerWeapon = Value or "AK-47" end })
 
 local tkToggle
 tkToggle = Tabs.Target:Toggle({
     Title = "Auto Kill Target",
-    Desc = "Blinks behind target to shoot and evades between shots (best with Anti-KillTarget)",
     Value = false,
     Callback = function(State)
         if State then
@@ -21052,7 +21006,7 @@ tkToggle = Tabs.Target:Toggle({
     end,
 })
 
-Controls.TargetAntiAimbot = Tabs.Target:Toggle({ Title = "Anti-Aimbot Blink", Parent = "Auto Kill Target", Desc = "Blinks out of enemy aimbot range between shots and locks camera on target", Value = true, Callback = function(State) Settings.TargetAntiAimbot = State end })
+Controls.TargetAntiAimbot = Tabs.Target:Toggle({ Title = "Anti-Aimbot Blink", Parent = "Auto Kill Target", Value = true, Callback = function(State) Settings.TargetAntiAimbot = State end })
 
 local _refreshDropdownScheduled = false
 local function scheduleDropdownRefresh()
@@ -21073,7 +21027,7 @@ end)
 
 
 Tabs.Target:Section({ Title = "Force Kick" })
-Controls.YDForceKick = Tabs.Target:Button({ Title = "Force Kick", Desc = "Physics-seat kicks the selected target", Callback = function()
+Controls.YDForceKick = Tabs.Target:Button({ Title = "Force Kick", Callback = function()
     if selectedTargetName == "" then
         UI:Notify({ Title = "Force Kick", Content = "First, choose a player", Duration = 3, Type = "warn" })
         return
@@ -21081,13 +21035,12 @@ Controls.YDForceKick = Tabs.Target:Button({ Title = "Force Kick", Desc = "Physic
     YDSelectedTargetName = selectedTargetName
     PortFire("forcekick_selected")
 end })
-Controls.YDForceKickStop = Tabs.Target:Button({ Title = "Stop Force Kick", Desc = "Stops the running force kick", Callback = function() PortFire("forcekick_stop") end })
+Controls.YDForceKickStop = Tabs.Target:Button({ Title = "Stop Force Kick", Callback = function() PortFire("forcekick_stop") end })
 
 Tabs.Target:Section({ Title = "Fling Car" })
 
 Controls.FlingCar = Tabs.Target:Toggle({
     Title = "Fling Car",
-    Desc = "Spawns temporary cars and directs owned seats toward the selected target",
     Value = Settings.FlingCar == true,
     Callback = function(State)
         if State and (Settings.FlingCarTarget == "" or not Players:FindFirstChild(Settings.FlingCarTarget)) then
@@ -21209,7 +21162,6 @@ end)()
 
 Controls.YDArrestToggle = Tabs.Target:Toggle({
     Title = "Auto Arrest Target",
-    Desc = "Chases the selected player like Auto Kill Target and keeps arresting until they are jailed",
     Value = false,
     Callback = function(State)
         if State then
@@ -21231,7 +21183,6 @@ AutoArrest.BindToggle(Controls.YDArrestToggle)
 
 Controls.YDArrestStop = Tabs.Target:Button({
     Title = "Stop Arrest Target",
-    Desc = "Stop chasing and return to your old position.",
     Callback = function()
         AutoArrest.Stop()
         local t = Controls.YDArrestToggle
@@ -21257,14 +21208,14 @@ for _, loc in ipairs({
     { "📍 Hideout", "Teleport to hideout", CFrame.new(-304.232, 10.840, 884.459), "Hideout" },
     { "📍 Neutral Spawn", "Teleport to neutral spawn", CFrame.new(886.599, 39.590, 2353.903), "Neutral Spawn" },
 }) do
-    Tabs.Locations:Button({ Title = loc[1], Desc = loc[2], Callback = function() teleportToLocation(loc[3], loc[4]) end })
+    Tabs.Locations:Button({ Title = loc[1], Callback = function() teleportToLocation(loc[3], loc[4]) end })
 end
 end
 
 
 Tabs.Locations:Section({ Title = "Spawn Point" })
-Controls.YDSetSpawn = Tabs.Locations:Button({ Title = "Set Spawn Point", Desc = "Saves your current position as spawn", Callback = function() PortFire("SetSpawnPoint") end })
-Controls.YDGoSpawn = Tabs.Locations:Button({ Title = "Teleport To Spawn Point", Desc = "Returns to the saved spawn position", Callback = function() PortFire("TeleportToSpawn") end })
+Controls.YDSetSpawn = Tabs.Locations:Button({ Title = "Set Spawn Point", Callback = function() PortFire("SetSpawnPoint") end })
+Controls.YDGoSpawn = Tabs.Locations:Button({ Title = "Teleport To Spawn Point", Callback = function() PortFire("TeleportToSpawn") end })
 
 --========================================================--
 -- 8. VEHICLES (CONTROLS, APPEARANCE, AUDIO, PROTECTION)
@@ -21272,31 +21223,30 @@ Controls.YDGoSpawn = Tabs.Locations:Button({ Title = "Teleport To Spawn Point", 
 do
 Tabs.Vehicles:Section({ Title = "Vehicle Controls" })
 
-Controls.CarFly = Tabs.Vehicles:Toggle({ Title = "Car Fly", Icon = "carfly", Desc = "Fly any vehicle you drive (WASD, Space/E up, Ctrl/Q down)", Value = false, Callback = function(State) Settings.CarFly = State updateCarFly() end })
+Controls.CarFly = Tabs.Vehicles:Toggle({ Title = "Car Fly", Icon = "carfly", Value = false, Callback = function(State) Settings.CarFly = State updateCarFly() end })
 
-Controls.CarFlySpeed = Tabs.Vehicles:Slider({ Title = "Car Fly Speed", Parent = "Car Fly", Desc = "Flight speed while driving a vehicle", Value = { Min = 20, Max = 1000, Default = 120 }, Callback = function(Value) Settings.CarFlySpeed = tonumber(Value) or 120 end })
+Controls.CarFlySpeed = Tabs.Vehicles:Slider({ Title = "Car Fly Speed", Parent = "Car Fly", Value = { Min = 20, Max = 1000, Default = 120 }, Callback = function(Value) Settings.CarFlySpeed = tonumber(Value) or 120 end })
 
-Controls.CarTelekinesis = Tabs.Vehicles:Toggle({ Title = "Car Telekinesis", Icon = "cartelekinesis", Desc = "Hold LMB on any car to grab and move it (Scroll/E/Q distance, R spin, RMB throw)", Value = false, Callback = function(State) Settings.CarTelekinesis = State updateCarTelekinesis() end })
+Controls.CarTelekinesis = Tabs.Vehicles:Toggle({ Title = "Car Telekinesis", Icon = "cartelekinesis", Value = false, Callback = function(State) Settings.CarTelekinesis = State updateCarTelekinesis() end })
 
-Controls.CarThrowForce = Tabs.Vehicles:Slider({ Title = "Throw Force", Parent = "Car Telekinesis", Desc = "Launch speed when throwing a grabbed car (RMB or mouse flick)", Value = { Min = 50, Max = 1000, Default = 220 }, Callback = function(Value) Settings.CarThrowForce = tonumber(Value) or 220 end })
+Controls.CarThrowForce = Tabs.Vehicles:Slider({ Title = "Throw Force", Parent = "Car Telekinesis", Value = { Min = 50, Max = 1000, Default = 220 }, Callback = function(Value) Settings.CarThrowForce = tonumber(Value) or 220 end })
 
-Controls.CarHighlight = Tabs.Vehicles:Toggle({ Title = "Car Neon Highlight", Icon = "carneon", Desc = "Adds glowing neon RGB or themed highlight around the car you drive", Value = false, Callback = function(State) Settings.CarHighlight = State VehicleExtras.Update() end })
+Controls.CarHighlight = Tabs.Vehicles:Toggle({ Title = "Car Neon Highlight", Icon = "carneon", Value = false, Callback = function(State) Settings.CarHighlight = State VehicleExtras.Update() end })
 
-Controls.CarHighlightMode = Tabs.Vehicles:Dropdown({ Title = "Highlight Style", Parent = "Car Neon Highlight", Desc = "Color style for your vehicle highlight", Values = { "RGB Rainbow", "Red Neon", "Cyber Cyan", "Crimson Pulse" }, Value = "RGB Rainbow", Callback = function(Value) Settings.CarHighlightMode = Value or "RGB Rainbow" end })
+Controls.CarHighlightMode = Tabs.Vehicles:Dropdown({ Title = "Highlight Style", Parent = "Car Neon Highlight", Values = { "RGB Rainbow", "Red Neon", "Cyber Cyan", "Crimson Pulse" }, Value = "RGB Rainbow", Callback = function(Value) Settings.CarHighlightMode = Value or "RGB Rainbow" end })
 
-Controls.CarTornado = Tabs.Vehicles:Toggle({ Title = "Car Tornado", Icon = "cartornado", Desc = "Orbits nearby free cars smoothly around you", Value = false, Callback = function(State) Settings.CarTornado = State VehicleExtras.Update() end })
+Controls.CarTornado = Tabs.Vehicles:Toggle({ Title = "Car Tornado", Icon = "cartornado", Value = false, Callback = function(State) Settings.CarTornado = State VehicleExtras.Update() end })
 
-Controls.CarTornadoRadius = Tabs.Vehicles:Slider({ Title = "Tornado Radius", Parent = "Car Tornado", Desc = "Orbit distance around you", Value = { Min = 14, Max = 75, Default = 28 }, Callback = function(Value) Settings.CarTornadoRadius = tonumber(Value) or 28 end })
+Controls.CarTornadoRadius = Tabs.Vehicles:Slider({ Title = "Tornado Radius", Parent = "Car Tornado", Value = { Min = 14, Max = 75, Default = 28 }, Callback = function(Value) Settings.CarTornadoRadius = tonumber(Value) or 28 end })
 
-Controls.CarTornadoSpeed = Tabs.Vehicles:Slider({ Title = "Tornado Speed", Parent = "Car Tornado", Desc = "Orbit rotation speed", Value = { Min = 1, Max = 8, Default = 2.5 }, Callback = function(Value) Settings.CarTornadoSpeed = tonumber(Value) or 2.5 end })
+Controls.CarTornadoSpeed = Tabs.Vehicles:Slider({ Title = "Tornado Speed", Parent = "Car Tornado", Value = { Min = 1, Max = 8, Default = 2.5 }, Callback = function(Value) Settings.CarTornadoSpeed = tonumber(Value) or 2.5 end })
 
-Controls.AutoPilot = Tabs.Vehicles:Toggle({ Title = "Auto Pilot", Desc = "Ground-aware auto wandering (altyapı engine)", Value = false, Callback = function(State) AutoPilot.Set(State) end })
+Controls.AutoPilot = Tabs.Vehicles:Toggle({ Title = "Auto Pilot", Value = false, Callback = function(State) AutoPilot.Set(State) end })
 
 Tabs.Vehicles:Section({ Title = "Vehicle Appearance & Audio" })
 
 Controls.VehicleRimColor = Tabs.Vehicles:Toggle({
     Title = "Rim Color",
-    Desc = "Tints recognized rim and hub parts locally",
     Value = Settings.VehicleRimColor == true,
     Callback = function(State)
         Settings.VehicleRimColor = State
@@ -21315,11 +21265,10 @@ Controls.VehicleRimColorName = Tabs.Vehicles:Dropdown({
     end,
 })
 
-Controls.YDUnderglow = Tabs.Vehicles:Toggle({ Title = "Vehicle Underglow", Desc = "Ground glow under vehicles (altyapı engine)", Value = false, Callback = function() PortFire("vehicle_underglow") end })
-Controls.YDUnderglowHue = Tabs.Vehicles:Slider({ Title = "Underglow Hue", Parent = "Vehicle Underglow", Desc = "Glow color hue", Value = { Min = 0, Max = 100, Default = 92 }, Callback = function(Value) local choice = PortPreset.choices["vehicle_underglow_hue"]; if choice and choice.set then choice.set(math.clamp(Value / 100, 0, 1)) end end })
+Controls.YDUnderglow = Tabs.Vehicles:Toggle({ Title = "Vehicle Underglow", Value = false, Callback = function() PortFire("vehicle_underglow") end })
+Controls.YDUnderglowHue = Tabs.Vehicles:Slider({ Title = "Underglow Hue", Parent = "Vehicle Underglow", Value = { Min = 0, Max = 100, Default = 92 }, Callback = function(Value) local choice = PortPreset.choices["vehicle_underglow_hue"]; if choice and choice.set then choice.set(math.clamp(Value / 100, 0, 1)) end end })
 Controls.VehicleSoundEnabled = Tabs.Vehicles:Toggle({
     Title = "Custom Engine Sound",
-    Desc = "Replaces recognized engine loops locally while leaving other vehicle audio untouched",
     Value = Settings.VehicleSoundEnabled == true,
     Callback = function(State)
         Settings.VehicleSoundEnabled = State
@@ -21343,11 +21292,10 @@ end
 
 
 Tabs.Vehicles:Section({ Title = "Vehicle Shells" })
-Controls.YDVehicleShell = Tabs.Vehicles:Toggle({ Title = "Vehicle Appearance", Desc = "Cosmetic shells over Sedan/Squad (Model 1-4, Tesla Cybertruck, Tesla Roadster, BMW i8; uploaded names resolve to 2017 Audi R8, Bugatti Chiron SS, McLaren 650S GT3, Skyline GTR)", Value = false, Callback = function() PortFire("vehicle_appearance") end })
+Controls.YDVehicleShell = Tabs.Vehicles:Toggle({ Title = "Vehicle Appearance", Value = false, Callback = function() PortFire("vehicle_appearance") end })
 Controls.YDVehicleShellPick = Tabs.Vehicles:Dropdown({
     Title = "Shell Model",
     Parent = "Vehicle Appearance",
-    Desc = "Pick the cosmetic shell (resolved car name shows in the menu)",
     Values = { "Model 1", "Model 2", "Model 3", "Model 4", "Tesla Cybertruck", "Tesla Roadster", "BMW i8" },
     Value = "Model 1",
     Callback = function(Value)
@@ -21357,16 +21305,15 @@ Controls.YDVehicleShellPick = Tabs.Vehicles:Dropdown({
         if index and choice and choice.set then choice.set(index) end
     end,
 })
-Controls.YDVehicleShellRim = Tabs.Vehicles:Toggle({ Title = "Rim Color", Desc = "Hue-cycles shell rims only", Value = false, Callback = function() PortFire("vehicle_rim_color") end })
-Controls.YDVehicleShellBody = Tabs.Vehicles:Toggle({ Title = "Vehicle Color", Desc = "Hue-cycles shell body paint", Value = false, Callback = function() PortFire("vehicle_body_color") end })
+Controls.YDVehicleShellRim = Tabs.Vehicles:Toggle({ Title = "Rim Color", Value = false, Callback = function() PortFire("vehicle_rim_color") end })
+Controls.YDVehicleShellBody = Tabs.Vehicles:Toggle({ Title = "Vehicle Color", Value = false, Callback = function() PortFire("vehicle_body_color") end })
 
 Tabs.Vehicles:Section({ Title = "Vehicle Audio & Speed" })
-Controls.YDVehicleSound = Tabs.Vehicles:Toggle({ Title = "Custom Vehicle Sound", Desc = "Dynamic engine audio that pitches with speed", Value = false, Callback = function() PortFire("vehicle_sound") end })
+Controls.YDVehicleSound = Tabs.Vehicles:Toggle({ Title = "Custom Vehicle Sound", Value = false, Callback = function() PortFire("vehicle_sound") end })
 do
     local soundNames = { "Engine Loop 1 (Dynamic)", "Engine Loop 2 (Dynamic)", "Engine Loop 4 (Dynamic)", "Engine Loop 5 (Dynamic)", "Engine Loop 7 (Dynamic)", "Engine Loop 6 (Dynamic)" }
     Controls.YDVehicleSoundPick = Tabs.Vehicles:Dropdown({
         Title = "Vehicle Sound",
-        Desc = "Dynamic engine loop preset (default: Engine Loop 7 (Dynamic))",
         Values = soundNames,
         Value = "Engine Loop 7 (Dynamic)",
         Callback = function(value)
@@ -21380,7 +21327,7 @@ do
         end,
     })
 end
-Controls.YDVehicleSpeed = Tabs.Vehicles:Toggle({ Title = "Vehicle Speed", Desc = "Drive-speed override for the vehicle seat", Value = false, Callback = function() PortFire("vehicle_speed") end })
+Controls.YDVehicleSpeed = Tabs.Vehicles:Toggle({ Title = "Vehicle Speed", Value = false, Callback = function() PortFire("vehicle_speed") end })
 
 --========================================================--
 -- 9. CONFIGS (KILLFEED, CONFIG MANAGER, PRESETS, UI, UNLOAD)
@@ -21600,7 +21547,6 @@ Controls.YDVehicleSpeed = Tabs.Vehicles:Toggle({ Title = "Vehicle Speed", Desc =
     cfgInput = Tabs.Configs:Input({
         Title = "Config Name",
         Icon = "file-text",
-        Desc = "Enter a name to save a new config or overwrite one with that name.",
         Value = "",
         Placeholder = "e.g. my_config",
         Callback = function(txt)
@@ -21611,7 +21557,6 @@ Controls.YDVehicleSpeed = Tabs.Vehicles:Toggle({ Title = "Vehicle Speed", Desc =
     cfgDropdown = Tabs.Configs:Dropdown({
         Title = "Configs",
         Icon = "layers",
-        Desc = "Choose a built-in preset or a saved custom config.",
         Values = listConfigNames(),
         Value = "default",
         Callback = function(val)
@@ -21656,7 +21601,6 @@ Controls.YDVehicleSpeed = Tabs.Vehicles:Toggle({ Title = "Vehicle Speed", Desc =
     Tabs.Configs:Button({
         Title = "Load Config",
         Icon = "folder-open",
-        Desc = "Applies the settings from the selected config.",
         ButtonText = "Load",
         Callback = function()
             loadConfigByName(selectedConfig)
@@ -21666,7 +21610,6 @@ Controls.YDVehicleSpeed = Tabs.Vehicles:Toggle({ Title = "Vehicle Speed", Desc =
     Tabs.Configs:Button({
         Title = "Save Config",
         Icon = "save",
-        Desc = "Saves under the entered name, or overwrites the selected config.",
         ButtonText = "Save",
         Callback = function()
             local name = cleanName(typedConfigName)
@@ -21688,7 +21631,6 @@ Controls.YDVehicleSpeed = Tabs.Vehicles:Toggle({ Title = "Vehicle Speed", Desc =
     Tabs.Configs:Button({
         Title = "Delete / Reset Config",
         Icon = "trash",
-        Desc = "Deletes a custom config or restores a preset to its original settings.",
         ButtonText = "Delete",
         Callback = function()
             local target = cleanName(selectedConfig)
@@ -21721,7 +21663,6 @@ Controls.YDVehicleSpeed = Tabs.Vehicles:Toggle({ Title = "Vehicle Speed", Desc =
     }) do
         Tabs.Configs:Button({
             Title = presetInfo[2],
-            Desc = presetInfo[3],
             ButtonText = "Load",
             Callback = function()
                 loadConfigByName(presetInfo[1])
@@ -21737,7 +21678,6 @@ Tabs.Configs:Section({ Title = "VALKYRIE Control" })
 Tabs.Configs:Section({ Title = "Script Management", Collapsed = false })
 Tabs.Configs:Button({
     Title = "VALKYRIE Unload",
-    Desc = "Safely disables all features and unloads script",
     ButtonText = "Unload",
     Icon = "trash",
     Callback = function()
