@@ -3785,12 +3785,13 @@ local function predictAimPosition(targetPart)
     return pos + hOff + Vector3.new(0, dy + headNudge, 0)
 end
 
+local _VALKYRIE_ShotVictim = nil -- { player, part, pos, at } - pinned hitmarker anchor
 local function fireCleanShootEvent(shootEvent, tool, origin, targetPos, targetPart, bulletCount)
     if not shootEvent or not origin or not targetPos then return false end
-    local env = (typeof(getgenv) == "function" and getgenv()) or _G
     if targetPart then
         -- Remember the exact damage spot so the hitmarker can stay glued to it.
-        env._NF_LastShotImpact = { part = targetPart, pos = targetPos, at = os.clock() }
+        local owner = Players:GetPlayerFromCharacter(targetPart:FindFirstAncestorOfClass("Model"))
+        _VALKYRIE_ShotVictim = { player = owner, part = targetPart, pos = targetPos, at = os.clock() }
     end
     if env._NF_MarkLocalShot then env._NF_MarkLocalShot() end
     local count = math.max(1, tonumber(bulletCount) or 1)
@@ -6911,8 +6912,51 @@ local VisualExtras = (function()
         Pink = Color3.fromRGB(255, 130, 200),
     }
     local prevHP = setmetatable({}, { __mode = "k" })
+    local function recordShotVictim()
+        local at = os.clock()
+        local victimP, victimPart, victimPos = nil, nil, nil
+        if Settings and Settings.SilentAim and SilentAim and SilentAim.GetTarget then
+            local ok, a, b = pcall(SilentAim.GetTarget)
+            if ok and typeof(a) == "Instance" and a:IsA("Player") and typeof(b) == "Instance" then
+                victimP, victimPart, victimPos = a, b, b.Position
+            end
+        end
+        if not victimP and TargetKiller and TargetKiller.Get and TargetKiller.Get() and TargetKiller.GetTarget then
+            local ok, a = pcall(TargetKiller.GetTarget)
+            if ok and typeof(a) == "Instance" and a:IsA("Player") and a.Character then
+                local b = a.Character:FindFirstChild("Head") or a.Character:FindFirstChild("HumanoidRootPart")
+                if b then victimP, victimPart, victimPos = a, b, b.Position end
+            end
+        end
+        if not victimP then
+            local cam = workspace.CurrentCamera
+            if cam then
+                local mousePos = getCrosshairPos()
+                local ray = cam:ViewportPointToRay(mousePos.X, mousePos.Y)
+                local params = RaycastParams.new()
+                params.FilterType = Enum.RaycastFilterType.Exclude
+                pcall(function()
+                    params.FilterDescendantsInstances = { LocalPlayer and LocalPlayer.Character }
+                end)
+                local ok, hit = pcall(workspace.Raycast, workspace, ray.Origin, ray.Direction * 1200, params)
+                if ok and hit and hit.Instance then
+                    local model = hit.Instance:FindFirstAncestorOfClass("Model")
+                    local who = model and Players:GetPlayerFromCharacter(model)
+                    if who and who ~= LocalPlayer then
+                        victimP, victimPart, victimPos = who, hit.Instance, hit.Position
+                    end
+                end
+            end
+        end
+        if victimP then
+            _VALKYRIE_ShotVictim = { player = victimP, part = victimPart, pos = victimPos, at = at }
+        end
+    end
     trackConn(UserInputService.InputBegan:Connect(function(input, gpe)
-        if not gpe and input.UserInputType == Enum.UserInputType.MouseButton1 then lastFireAt = os.clock() end
+        if not gpe and input.UserInputType == Enum.UserInputType.MouseButton1 then
+            lastFireAt = os.clock()
+            pcall(recordShotVictim)
+        end
     end))
     local colorFx, savedAtm, savedAtmOrig, createdAtm, savedSkies, customSkyObj, appliedSkyPreset, savedClouds, savedFOV
     local trailRoot, activeTrailParts = nil, {}
@@ -7198,18 +7242,20 @@ local VisualExtras = (function()
                         local old = prevHP[hum]
                         if old and hum.Health < old then
                             if firing and hum.Health >= 0 then
-                                lastHitAt = now
-                                lastDamagedAt[hum] = now
-                                lastHitPlayer = p
-                                local env = (typeof(getgenv) == "function" and getgenv()) or _G
-                                local impact = env._NF_LastShotImpact
-                                if impact and impact.part and impact.part.Parent and p.Character
-                                    and impact.part:IsDescendantOf(p.Character)
-                                    and (os.clock() - (impact.at or 0)) < 2.0 then
-                                    lastHitPart = impact.part
-                                    lastHitOffset = impact.pos - impact.part.Position
-                                else
-                                    lastHitPart, lastHitOffset = nil, nil
+                                local sv = _VALKYRIE_ShotVictim
+                                local svFresh = sv and sv.player and sv.at and (os.clock() - sv.at) < 2.0
+                                -- While our own shot is fresh only credit its victim, so random
+                                -- background damage to other players never steals the marker.
+                                if not (svFresh and sv.player ~= p) then
+                                    lastHitAt = now
+                                    lastDamagedAt[hum] = now
+                                    lastHitPlayer = p
+                                    if svFresh and sv.part and sv.part.Parent then
+                                        lastHitPart = sv.part
+                                        lastHitOffset = sv.pos - sv.part.Position
+                                    else
+                                        lastHitPart, lastHitOffset = nil, nil
+                                    end
                                 end
                             end
                             if old > 0 and hum.Health <= 0 then
