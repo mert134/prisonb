@@ -1,50 +1,3 @@
---[[
-    VALKYRIE Menu v1.1 (merged) | Prison Life
-
-    v1.1 (in progress): Bots added to the Target page - Bot Listener,
-    Bot Controller and Bot Target Player selectors. Bot target player is
-    a separate selection from the Target Killer target player. Bot engine
-    source: altyapı Bot Menu (chat commands, controller, formations).
-    Bot chat commands: .give/.remove perms, .bots, .check perms, .protect,
-    .kill, .loopkill, .orbit, .bring, .stage, .follow, .dance,
-    .form1/.form2/.formc, .autoarrest, .autoguns, .stop.
-
-    Menu shell/UI: VALKYRIE UI (from `Sonuc`, per spec).
-    Feature set: all Sonuc features + VALKYRIE features ported from `script`.
-    Tabs (spec order): Player, Visuals, Weapons, Effects, Combat, Target,
-    Locations, Vehicles, Configs.
-
-    Sonuc's box-ESP stack is parked (spec: use the VALKYRIE ESP family).
-    Ported block provenance lives in the PORT SHIM LAYER map below.
-
-    --========================================================================--
-    -- PORT SHIM LAYER: VALKYRIE feature modules lifted from `script`
-    -- Menu shell/UI = VALKYRIE (from Sonuc). Feature blocks below are the
-    -- original VALKYRIE engines, extracted verbatim; this shim supplies the
-    -- old menu's top-level rows and helpers as hidden driver objects.
-    --
-    -- PORT SOURCE MAP (line offsets inside `script` as received in-repo):
-    --   e1_espcore        1582-2092   X-Ray Vision + Skeleton/Wall/Name/Priority ESP core
-    --   e2_killaura_spawn 2093-2227   Kill Aura (meleeEvent) + Set/Teleport Spawn Point
-    --   e3_removedoors    2437-2500   Remove Doors
-    --   e4_weaponspanel   2668-3010   Gun Sound / Laser Attachment / Gun Appearance picker
-    --   e5a_laser         14851-14985 Purple laser sight visual
-    --   e5_gunapply       14986-15183 Gun Appearance model swap (M4A1/FAL/AK-47/MP5)
-    --   e6_effects        15184-16052 Korblox / Headless / Nihilize / c00lkidd / ErrorCode201012
-    --   e7_arrestall      16053-16325 Arrest All Criminals
-    --   e8_espfamily      19901-20751 Username/Nickname/C4/Weapon/Tracer/Priority/Forcefield ESP
-    --   e10_vehicleshells 21656-23138 Vehicle shell appearance (Model 1-4, Tesla, BMW i8; resolves 2017 Audi R8 / Bugatti Chiron SS / McLaren 650S GT3 / Skyline GTR) + shell rim/body paint
-    --   e11_vehiclesound  23140-23480 Dynamic vehicle engine sound (Engine Loop 1/2/4/5/6/7 (Dynamic))
-    --   e12_vehiclespeed  23521-23609 Vehicle Speed
-    --   e9_bots           23780-25226 Bot Menu engine (chat commands, controller, formations)
-    --   e14_carshield     26006-26399 Car Shield
-    --   e13_forcekick     26564-27473 Force Kick (standalone SaintJewsten physics kick)
-    --
-    -- Driver protocol: .Activated/.MouseButton1Click hooks are rewritten to
-    -- PortConnect(obj, event, handler) at extraction time, so PortFire(name)
-    -- can invoke the exact handler the old menu row would have run.
-    --========================================================================--
-]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -185,7 +138,7 @@ local UI = (function()
             BackgroundTransparency = 1, BorderSizePixel = 0, ScaleType = Enum.ScaleType.Fit,
             Image = "rbxthumb://type=Asset&id=100969753210820&w=420&h=420",
         }, top)
-        local title = text(top, "VALKYRIE  |  [RIGHT SHIFT / INSERT] Toggle Menu", 13, colors.text)
+        local title = text(top, "VALKYRIE v1.1  |  [RIGHT SHIFT / INSERT] Toggle Menu", 13, colors.text)
         title.Font = Enum.Font.GothamBold
         title.Position, title.Size = UDim2.fromOffset(52, 0), UDim2.new(0, 410, 1, 0)
         local fpsLabel = text(top, "| FPS: --", 11, Color3.fromRGB(0, 229, 255))

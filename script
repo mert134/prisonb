@@ -177,7 +177,7 @@ local UI = (function()
             BackgroundTransparency = 1, BorderSizePixel = 0, ScaleType = Enum.ScaleType.Fit,
             Image = "rbxthumb://type=Asset&id=100969753210820&w=420&h=420",
         }, top)
-        local title = text(top, "VALKYRIE  |  [RIGHT SHIFT / INSERT] Toggle Menu", 13, colors.text)
+        local title = text(top, "VALKYRIE v1  |  [RIGHT SHIFT / INSERT] Toggle Menu", 13, colors.text)
         title.Font = Enum.Font.GothamBold
         title.Position, title.Size = UDim2.fromOffset(52, 0), UDim2.new(0, 410, 1, 0)
         local fpsLabel = text(top, "| FPS: --", 11, Color3.fromRGB(0, 229, 255))
