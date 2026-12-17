@@ -1,0 +1,23 @@
+kk botslara bu komutları ekle:
+
+forcekick <user> (ismi yazılan kullanıcıya force kick yapıyolar)
+
+loopfollow <user> (kullanıcıyı sürekli takip eder sadece komut girildiğinde gitsinler yani mesala kill yaptılar gitsin öldürsün action bitince geri gelsinler)
+
+loopbring (buda loopfollow gibi ama bring için)
+
+killaura <distance> (bu distance girenlerlere mp5 ile tarasın yanına gidip değil wallbang + eğer bring gibi bi komutsadalar hiç haraket etmeden oldukları yerde tarasınlar)
+
+fling <user> (o kullanıcıya fling car yapacak sürekli taki .stop komutunu kullanana kadar)
+
+revenge <user> (eğer seçilen oyuncuyu öldürürseler kill komutu gibi seçilen oyuncuyu öldüren kullanıcıyı öldürsünler)
+
+revengev2 <user> (eğer seçilen oyuncuya biri ateş ederse (hasar verirse) veya öldürürse o oyuncuyu botlar öldürecek)
+
+orbit komutu için speed ekle orbit speed ayarlaylaım  
+
+gunkill <user> (target killer gibi silahla öldürsün mp5le öldürsün bide anti aimbot blink olmasın kapalı olsun)
+
+loopgunkill <user> (gunkillin loop hali)
+
+bringcar <user> (seçilen oyuncunun yanına araba götürüyo (araba oluştursun arabaya oturup seçilen oyuncunun yanına koysun arabayı sonra görevi bitsin)
