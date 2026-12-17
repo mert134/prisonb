@@ -20865,6 +20865,101 @@ botListenerToggle = Tabs.Target:Toggle({
     end,
 })
 
+local commandsVisible = false
+local commandsFrame = nil
+local COMMANDS_TEXT = table.concat({
+    ".give <user> perms       grant bot access (owner)",
+    ".remove <user> perms     revoke bot access",
+    ".bots <user1,user2>      register bot allies (.bots clear resets)",
+    ".check perms             show permitted players",
+    ".kill <user>             attack that player repeatedly",
+    ".loopkill <user>         keep attacking through respawns",
+    ".protect [<user>]        orbit and retaliate when players take damage",
+    ".orbit [<user>]          circle the controller or <user>",
+    ".follow [<user>]         follow the controller or <user>",
+    ".bring                   teleport bots to the controller",
+    ".stage                   teleport bots to the stage point",
+    ".dance                   dance",
+    ".form1                   two rows behind the target",
+    ".form2                   wide line at the target",
+    ".formc                   six-position U formation",
+    ".autoarrest              toggle Arrest Aura on all bots",
+    ".autoguns                toggle MP5 auto-get/equip",
+    ".stop                    stop all bot actions",
+}, "\n")
+local function toggleCommands()
+    local env = (typeof(getgenv) == "function" and getgenv()) or _G
+    local screen = env.VALKYRIEGUI
+    if not screen then return end
+    if commandsFrame and commandsFrame.Parent then
+        commandsVisible = not commandsVisible
+        commandsFrame.Visible = commandsVisible
+        return
+    end
+    commandsFrame = Instance.new("Frame")
+    commandsFrame.Name = "VALKYRIE_BotCommands"
+    commandsFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+    commandsFrame.Position = UDim2.fromScale(0.5, 0.5)
+    commandsFrame.Size = UDim2.fromOffset(560, 430)
+    commandsFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    commandsFrame.BorderSizePixel = 0
+    commandsFrame.ZIndex = 30
+    commandsFrame.Parent = screen
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = commandsFrame
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(200, 25, 35)
+    stroke.Thickness = 1
+    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    stroke.Parent = commandsFrame
+    local head = Instance.new("TextLabel")
+    head.BackgroundTransparency = 1
+    head.Position = UDim2.fromOffset(14, 8)
+    head.Size = UDim2.new(1, -60, 0, 26)
+    head.Font = Enum.Font.GothamBold
+    head.TextSize = 16
+    head.TextColor3 = Color3.fromRGB(255, 255, 255)
+    head.Text = "BOT COMMANDS (type in Roblox chat)"
+    head.TextXAlignment = Enum.TextXAlignment.Left
+    head.ZIndex = 31
+    head.Parent = commandsFrame
+    local close = Instance.new("TextButton")
+    close.AnchorPoint = Vector2.new(1, 0)
+    close.Position = UDim2.new(1, -8, 0, 6)
+    close.Size = UDim2.fromOffset(34, 30)
+    close.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+    close.BorderSizePixel = 0
+    close.Font = Enum.Font.GothamBold
+    close.TextSize = 20
+    close.TextColor3 = Color3.fromRGB(235, 225, 225)
+    close.Text = "×"
+    close.ZIndex = 32
+    close.Parent = commandsFrame
+    local ccorner = Instance.new("UICorner")
+    ccorner.CornerRadius = UDim.new(0, 5)
+    ccorner.Parent = close
+    close.Activated:Connect(function()
+        commandsVisible = false
+        commandsFrame.Visible = false
+    end)
+    local body = Instance.new("TextLabel")
+    body.BackgroundTransparency = 1
+    body.Position = UDim2.fromOffset(16, 42)
+    body.Size = UDim2.new(1, -32, 1, -54)
+    body.Font = Enum.Font.Code
+    body.TextSize = 13
+    body.TextColor3 = Color3.fromRGB(235, 225, 225)
+    body.Text = COMMANDS_TEXT
+    body.TextWrapped = true
+    body.TextXAlignment = Enum.TextXAlignment.Left
+    body.TextYAlignment = Enum.TextYAlignment.Top
+    body.ZIndex = 31
+    body.Parent = commandsFrame
+    commandsVisible = true
+end
+Tabs.Target:Button({ Title = "Bot Commands", Callback = toggleCommands })
+
 local _botRefreshScheduled = false
 local function scheduleBotDropdownRefresh()
     if _botRefreshScheduled then return end
