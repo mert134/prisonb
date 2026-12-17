@@ -18035,6 +18035,109 @@ do
             end
             return found
         end
+        local botExtras = {
+            killAuraRadius = 0,
+            botGunOnly = false,
+            loopHomeTarget = nil,
+            loopHomeMode = "follow",
+            orbitSpeed = 0.75,
+            revengeVictim = nil,
+            revengeOnDeath = false,
+            flingTargetName = nil,
+            revengeCharConn = nil,
+            revengeHealthConn = nil,
+        }
+        function botExtras.stopRevenge()
+            if botExtras.revengeCharConn then botExtras.revengeCharConn:Disconnect() end
+            if botExtras.revengeHealthConn then botExtras.revengeHealthConn:Disconnect() end
+            botExtras.revengeCharConn, botExtras.revengeHealthConn = nil, nil
+            botExtras.revengeVictim = nil
+            botExtras.revengeOnDeath = false
+        end
+        function botExtras.bindRevenge(victim, onDeath)
+            botExtras.stopRevenge()
+            if not victim or victim == player then return end
+            botExtras.revengeVictim = victim
+            botExtras.revengeOnDeath = onDeath == true
+            local function hook(character)
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                if not humanoid then return end
+                local previous = humanoid.Health
+                if botExtras.revengeHealthConn then botExtras.revengeHealthConn:Disconnect() end
+                botExtras.revengeHealthConn = humanoid.HealthChanged:Connect(function(newHealth)
+                    if botExtras.revengeVictim ~= victim then return end
+                    local died = newHealth <= 0
+                    if (died and botExtras.revengeOnDeath) or (newHealth < previous and not botExtras.revengeOnDeath) then
+                        local attacker = resolveProtectAttacker(victim, humanoid)
+                        if eligibleProtectAttacker(attacker) then
+                            botAttackTarget = attacker
+                        end
+                    end
+                    previous = newHealth
+                end)
+            end
+            hook(victim.Character)
+            botExtras.revengeCharConn = victim.CharacterAdded:Connect(function(character)
+                task.spawn(function()
+                    character:WaitForChild("Humanoid", 5)
+                    if botExtras.revengeVictim == victim then hook(character) end
+                end)
+            end)
+        end
+        function botExtras.bringCar(target)
+            task.spawn(function()
+                local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+                local remote = remotes and remotes:FindFirstChild("InteractWithItem")
+                local items = Workspace:FindFirstChild("Prison_ITEMS")
+                local buttons = items and items:FindFirstChild("buttons")
+                local spawner = nil
+                if buttons then
+                    for _, holder in ipairs(buttons:GetChildren()) do
+                        local b = holder:FindFirstChild("Car Spawner") or holder:FindFirstChild("Car Spawner", true)
+                        if b and b:IsA("BasePart") then
+                            spawner = b
+                            break
+                        end
+                    end
+                end
+                if not spawner or not remote then return end
+                local container = Workspace:FindFirstChild("CarContainer")
+                local seen = {}
+                if container then
+                    for _, c in ipairs(container:GetChildren()) do seen[c] = true end
+                end
+                pcall(function() remote:InvokeServer(spawner) end)
+                local car = nil
+                local deadline = os.clock() + 6
+                while os.clock() < deadline and not car do
+                    if container then
+                        for _, c in ipairs(container:GetChildren()) do
+                            if not seen[c] then
+                                car = c
+                                break
+                            end
+                        end
+                    end
+                    if not car then task.wait(0.15) end
+                end
+                if not car then return end
+                task.wait(0.35)
+                local char2 = player.Character
+                local hum = char2 and char2:FindFirstChildOfClass("Humanoid")
+                local root2 = char2 and char2:FindFirstChild("HumanoidRootPart")
+                local seat = car:FindFirstChildWhichIsA("VehicleSeat", true)
+                local tChar = target.Character
+                local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+                if not hum or not root2 or not seat or not tRoot then return end
+                root2.CFrame = seat.CFrame + Vector3.new(0, 2, 0)
+                pcall(function() seat:Sit(hum) end)
+                task.wait(0.5)
+                if car.Parent and tRoot.Parent then
+                    local parkPos = tRoot.Position + tRoot.CFrame.LookVector * 9
+                    pcall(function() car:PivotTo(CFrame.lookAt(parkPos, tRoot.Position)) end)
+                end
+            end)
+        end
         local function performBotCommand(command, argument, sender)
             local char = player.Character
             local humanoid = char and char:FindFirstChildOfClass("Humanoid")
@@ -18051,6 +18154,15 @@ do
                 botFollowState.autoGunsGeneration = botFollowState.autoGunsGeneration + 1
 
                 botArrestGeneration = botArrestGeneration + 1
+                botExtras.killAuraRadius = 0
+                botExtras.botGunOnly = false
+                botExtras.loopHomeTarget = nil
+                botExtras.flingTargetName = nil
+                botExtras.stopRevenge()
+                if VehicleFling then
+                    pcall(VehicleFling.Set, false)
+                    pcall(VehicleFling.SetTarget, nil)
+                end
                 orbitStart = 0
                 lastAura = os.clock()
                 if botDanceTrack then
@@ -18245,6 +18357,85 @@ do
 
                 formationIndex, formationSpacing = 7, 4
                 botOrbit = false
+            elseif command == "forcekick" then
+                local target = findCommandPlayer(argument)
+                if target and target ~= player then
+                    YDSelectedTargetName = target.Name
+                    PortFire("forcekick_selected")
+                end
+            elseif command == "loopfollow" then
+                local target = findCommandPlayer(argument)
+                if target and target ~= player then
+                    stopProtectMonitoring()
+                    botExtras.loopHomeTarget = target
+                    botExtras.loopHomeMode = "follow"
+                    protectedPlayer, botLeader, botFollowing = nil, target, true
+                    botAttackTarget, autoDefend, botOrbit = nil, false, false
+                    formationIndex, formationSpacing = 1, 4
+                end
+            elseif command == "loopbring" then
+                stopProtectMonitoring()
+                botExtras.loopHomeTarget = sender
+                botExtras.loopHomeMode = "bring"
+                protectedPlayer, botLeader, botFollowing = nil, sender, true
+                botAttackTarget, autoDefend, botOrbit = nil, false, false
+                formationIndex, formationSpacing = 1, 3
+                local root3 = char and char:FindFirstChild("HumanoidRootPart")
+                local leaderRoot3 = sender.Character and sender.Character:FindFirstChild("HumanoidRootPart")
+                if root3 and leaderRoot3 then root3.CFrame = leaderRoot3.CFrame * formationOffset(collisionFreeSlot(leaderRoot3)) end
+            elseif command == "killaura" then
+                local radius = tonumber(argument)
+                botExtras.killAuraRadius = (radius and radius > 0) and radius or 0
+                if botExtras.killAuraRadius > 0 and not botFollowState.autoGuns then
+                    performBotCommand("autoguns", "", sender)
+                end
+            elseif command == "fling" then
+                local target = findCommandPlayer(argument)
+                if target and target ~= player and VehicleFling then
+                    botExtras.flingTargetName = target.Name
+                    pcall(VehicleFling.SetTarget, target.Name)
+                    pcall(VehicleFling.Set, true)
+                end
+            elseif command == "revenge" then
+                local target = findCommandPlayer(argument)
+                if target and target ~= player then
+                    botExtras.bindRevenge(target, true)
+                end
+            elseif command == "revengev2" then
+                local target = findCommandPlayer(argument)
+                if target and target ~= player then
+                    botExtras.bindRevenge(target, false)
+                end
+            elseif command == "orbitspeed" then
+                local speed = tonumber(argument)
+                if speed and speed > 0 then botExtras.orbitSpeed = speed end
+            elseif command == "gunkill" then
+                local target = findCommandPlayer(argument)
+                if target and not isBotListener(target) and target ~= player and target ~= selectedController then
+                    stopProtectMonitoring()
+                    loopAttackTarget = nil
+                    protectedPlayer, botLeader, botFollowing = nil, nil, false
+                    botAttackTarget, autoDefend, botOrbit = target, false, false
+                    botExtras.botGunOnly = true
+                    Settings.TargetAntiAimbot = false
+                    if not botFollowState.autoGuns then performBotCommand("autoguns", "", sender) end
+                end
+            elseif command == "loopgunkill" then
+                local target = findCommandPlayer(argument)
+                if target and not isBotListener(target) and target ~= player and target ~= selectedController then
+                    stopProtectMonitoring()
+                    loopAttackTarget = target
+                    protectedPlayer, botLeader, botFollowing = nil, nil, false
+                    botAttackTarget, autoDefend, botOrbit = target, false, false
+                    botExtras.botGunOnly = true
+                    Settings.TargetAntiAimbot = false
+                    if not botFollowState.autoGuns then performBotCommand("autoguns", "", sender) end
+                end
+            elseif command == "bringcar" then
+                local target = findCommandPlayer(argument)
+                if target and target ~= player then
+                    botExtras.bringCar(target)
+                end
             elseif command == "dance" then
 
                 if humanoid then
@@ -18371,7 +18562,7 @@ do
 
                 return
             end
-            local command, argument = message.Text:match("^%.([%a%d]+)%s*([%w_@]*)%s*$")
+            local command, argument = message.Text:match("^%.([%a%d]+)%s*([%w_@%.]*)%s*$")
             if command then performBotCommand(command:lower(), argument or "", sender) end
         end)
         ydConnect(Players.PlayerRemoving, function(other)
@@ -18427,13 +18618,36 @@ do
             if not attackRoot then
                 VALKYRIEMenuv45:SetAttribute("BotAimTargetUserId", nil)
             end
+            if not attackRoot and not botFollowing and botExtras.loopHomeTarget and botExtras.loopHomeTarget.Parent == Players then
+                botLeader = botExtras.loopHomeTarget
+                botFollowing = true
+                botOrbit = false
+                if botExtras.loopHomeMode == "bring" then
+                    formationIndex, formationSpacing = 1, 3
+                else
+                    formationIndex, formationSpacing = 1, 4
+                end
+            end
+            if botExtras.killAuraRadius > 0 and not botFollowState.autoGunsBusy then
+                local best, bestDist = nil, botExtras.killAuraRadius
+                for _, other in ipairs(Players:GetPlayers()) do
+                    if other ~= player then
+                        local otherRoot = other.Character and other.Character:FindFirstChild("HumanoidRootPart")
+                        if otherRoot and validAuraTarget(other, root.Position, botExtras.killAuraRadius) then
+                            local dist = (otherRoot.Position - root.Position).Magnitude
+                            if dist < bestDist then best, bestDist = other, dist end
+                        end
+                    end
+                end
+                if best then shootBotTarget(best) end
+            end
             if attackRoot then
                 local angle = (activeSlot() - 1) * (math.pi / 3)
                 local offset = CFrame.new(math.sin(angle) * 2.8, 0, math.cos(angle) * 2.8)
                 root.CFrame = attackRoot.CFrame * offset
 
                 shootBotTarget(botAttackTarget)
-                if validAuraTarget(botAttackTarget, root.Position, AURA_RADIUS) then
+                if validAuraTarget(botAttackTarget, root.Position, AURA_RADIUS) and not botExtras.botGunOnly then
                     originalMeleeAuraAttack(botAttackTarget)
                 end
             elseif botFollowing and botLeader and botLeader.Parent == Players then
@@ -18443,7 +18657,7 @@ do
 
                         local synchronizedTime = workspace:GetServerTimeNow()
                         local slot = activeSlot()
-                        local angle = synchronizedTime * 0.75 + (slot - 1) * (2 * math.pi / 6)
+                        local angle = synchronizedTime * botExtras.orbitSpeed + (slot - 1) * (2 * math.pi / 6)
                         local center = leaderRoot.Position
                         local radius = protectedPlayer == botLeader and PROTECT_ORBIT_RADIUS or 12
                         local destination = center + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
@@ -20885,6 +21099,17 @@ local COMMANDS_TEXT = table.concat({
     ".formc                   six-position U formation",
     ".autoarrest              toggle Arrest Aura on all bots",
     ".autoguns                toggle MP5 auto-get/equip",
+    ".forcekick <user>        force kick that user",
+    ".loopfollow <user>       follow them, return after each action",
+    ".loopbring               stay at the controller, return after each action",
+    ".killaura <distance>     spray MP5 (wallbang) at anyone in range",
+    ".fling <user>            fling car that user until .stop",
+    ".revenge <user>          kill whoever kills that user",
+    ".revengev2 <user>        kill whoever damages or kills that user",
+    ".orbitspeed <n>          set orbit speed (default 0.75)",
+    ".gunkill <user>          hunt and kill with MP5 (no blink)",
+    ".loopgunkill <user>      gunkill through respawns",
+    ".bringcar <user>         spawn a car and park it next to that user",
     ".stop                    stop all bot actions",
 }, "\n")
 local function toggleCommands()
