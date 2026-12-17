@@ -1,23 +1,25 @@
-kk botslara bu komutları ekle:
+kk bunları ekle:
 
-forcekick <user> (ismi yazılan kullanıcıya force kick yapıyolar)
 
-loopfollow <user> (kullanıcıyı sürekli takip eder sadece komut girildiğinde gitsinler yani mesala kill yaptılar gitsin öldürsün action bitince geri gelsinler)
 
-loopbring (buda loopfollow gibi ama bring için)
+eğer birisi bota ateş ederse ateş eden kişiyi öldürsün bu komutun adı revengebot olsun ve revengebota bunları ekle:
 
-killaura <distance> (bu distance girenlerlere mp5 ile tarasın yanına gidip değil wallbang + eğer bring gibi bi komutsadalar hiç haraket etmeden oldukları yerde tarasınlar)
 
-fling <user> (o kullanıcıya fling car yapacak sürekli taki .stop komutunu kullanana kadar)
 
-revenge <user> (eğer seçilen oyuncuyu öldürürseler kill komutu gibi seçilen oyuncuyu öldüren kullanıcıyı öldürsünler)
+eğer ateş edilirse, öldürülürse, arrestlenirse, meele punch atılırsa onu yapan kişiyi öldürsün botlar
 
-revengev2 <user> (eğer seçilen oyuncuya biri ateş ederse (hasar verirse) veya öldürürse o oyuncuyu botlar öldürecek)
 
-orbit komutu için speed ekle orbit speed ayarlaylaım  
 
-gunkill <user> (target killer gibi silahla öldürsün mp5le öldürsün bide anti aimbot blink olmasın kapalı olsun)
+revengev2 kaldır revenge kalsın sadece revengedede bunlar olsun:
 
-loopgunkill <user> (gunkillin loop hali)
 
-bringcar <user> (seçilen oyuncunun yanına araba götürüyo (araba oluştursun arabaya oturup seçilen oyuncunun yanına koysun arabayı sonra görevi bitsin)
+
+ateş edilirse, öldürülürse, arrestlenirse, meele punchlanırsa bunu yapan kişiyi öldürsün botlar
+
+
+
+.type <text> ekle tüm botlar yazılan texti chate yazsınlar mesala .type hello yazdım tüm botlar hello yazsın
+
+
+
+birde forcekick olsun fling olsun ona tüm botlar yerine sadece bir bot gitsin botlar nası birbirini anlayacak bu scripti açan herkes birbirini görcek eğer bot control açıksa ve bot control kişisi aynıysa onunda bir bot olduğunu anlasın ve aralarından biri gitsin hepsi birden yapmaya çalışınca üst üste biniyo olmuyo
