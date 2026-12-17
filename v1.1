@@ -18050,15 +18050,27 @@ do
         function botExtras.stopRevenge()
             if botExtras.revengeCharConn then botExtras.revengeCharConn:Disconnect() end
             if botExtras.revengeHealthConn then botExtras.revengeHealthConn:Disconnect() end
+            if botExtras.revengeArrestConn then botExtras.revengeArrestConn:Disconnect() end
+            if botExtras.revengeArrestCharConn then botExtras.revengeArrestCharConn:Disconnect() end
             botExtras.revengeCharConn, botExtras.revengeHealthConn = nil, nil
+            botExtras.revengeArrestConn, botExtras.revengeArrestCharConn = nil, nil
             botExtras.revengeVictim = nil
             botExtras.revengeOnDeath = false
         end
-        function botExtras.bindRevenge(victim, onDeath)
+        function botExtras.bindRevenge(victim)
             botExtras.stopRevenge()
-            if not victim or victim == player then return end
+            if not victim then return end
             botExtras.revengeVictim = victim
-            botExtras.revengeOnDeath = onDeath == true
+            local function fireAtDoer(victimHumanoid)
+                local attacker = nil
+                if victimHumanoid then
+                    attacker = resolveProtectAttacker(victim, victimHumanoid)
+                end
+                if not attacker then attacker = nearestProtectAttacker(victim) end
+                if attacker and eligibleProtectAttacker(attacker) then
+                    botAttackTarget = attacker
+                end
+            end
             local function hook(character)
                 local humanoid = character and character:FindFirstChildOfClass("Humanoid")
                 if not humanoid then return end
@@ -18066,23 +18078,45 @@ do
                 if botExtras.revengeHealthConn then botExtras.revengeHealthConn:Disconnect() end
                 botExtras.revengeHealthConn = humanoid.HealthChanged:Connect(function(newHealth)
                     if botExtras.revengeVictim ~= victim then return end
-                    local died = newHealth <= 0
-                    if (died and botExtras.revengeOnDeath) or (newHealth < previous and not botExtras.revengeOnDeath) then
-                        local attacker = resolveProtectAttacker(victim, humanoid)
-                        if eligibleProtectAttacker(attacker) then
-                            botAttackTarget = attacker
-                        end
+                    if newHealth < previous then
+                        fireAtDoer(humanoid)
                     end
                     previous = newHealth
                 end)
+                if botExtras.revengeArrestConn then botExtras.revengeArrestConn:Disconnect() end
+                botExtras.revengeArrestConn = character:GetAttributeChangedSignal("Arrested"):Connect(function()
+                    if botExtras.revengeVictim ~= victim then return end
+                    if character:GetAttribute("Arrested") == true then
+                        fireAtDoer(humanoid)
+                    end
+                end)
             end
             hook(victim.Character)
+            if botExtras.revengeArrestCharConn then botExtras.revengeArrestCharConn:Disconnect() end
+            botExtras.revengeArrestCharConn = victim:GetAttributeChangedSignal("Arrested"):Connect(function()
+                if botExtras.revengeVictim == victim and victim:GetAttribute("Arrested") == true then
+                    local humanoid = victim.Character and victim.Character:FindFirstChildOfClass("Humanoid")
+                    fireAtDoer(humanoid)
+                end
+            end)
             botExtras.revengeCharConn = victim.CharacterAdded:Connect(function(character)
                 task.spawn(function()
                     character:WaitForChild("Humanoid", 5)
                     if botExtras.revengeVictim == victim then hook(character) end
                 end)
             end)
+        end
+        function botExtras.isElectedBot()
+            local members = {player}
+            if rosterConfigured then
+                for _, candidate in ipairs(Players:GetPlayers()) do
+                    if candidate ~= player and listenerRoster[candidate.UserId] then
+                        table.insert(members, candidate)
+                    end
+                end
+            end
+            table.sort(members, function(a, b) return a.UserId < b.UserId end)
+            return members[1] == player
         end
         function botExtras.bringCar(target)
             task.spawn(function()
@@ -18359,7 +18393,7 @@ do
                 botOrbit = false
             elseif command == "forcekick" then
                 local target = findCommandPlayer(argument)
-                if target and target ~= player then
+                if target and target ~= player and botExtras.isElectedBot() then
                     YDSelectedTargetName = target.Name
                     PortFire("forcekick_selected")
                 end
@@ -18391,21 +18425,18 @@ do
                 end
             elseif command == "fling" then
                 local target = findCommandPlayer(argument)
-                if target and target ~= player and VehicleFling then
+                if target and target ~= player and VehicleFling and botExtras.isElectedBot() then
                     botExtras.flingTargetName = target.Name
                     pcall(VehicleFling.SetTarget, target.Name)
                     pcall(VehicleFling.Set, true)
                 end
             elseif command == "revenge" then
                 local target = findCommandPlayer(argument)
-                if target and target ~= player then
-                    botExtras.bindRevenge(target, true)
+                if target then
+                    botExtras.bindRevenge(target)
                 end
-            elseif command == "revengev2" then
-                local target = findCommandPlayer(argument)
-                if target and target ~= player then
-                    botExtras.bindRevenge(target, false)
-                end
+            elseif command == "revengebot" then
+                botExtras.bindRevenge(player)
             elseif command == "orbitspeed" then
                 local speed = tonumber(argument)
                 if speed and speed > 0 then botExtras.orbitSpeed = speed end
@@ -18560,6 +18591,16 @@ do
             if not isOwner and not authorizedCommandUsers[sender.UserId] then return end
             if message.Text:lower():match("^%.check%s+perms%s*$") then
 
+                return
+            end
+            local typeText = message.Text:match("^%.type%s+(.+)$")
+            if typeText then
+                local channel = TextChatService:FindFirstChild("TextChannels") and TextChatService.TextChannels:FindFirstChild("RBXGeneral")
+                if channel then
+                    pcall(function() channel:SendAsync(typeText) end)
+                else
+                    pcall(function() game:GetService("Players"):Chat(typeText) end)
+                end
                 return
             end
             local command, argument = message.Text:match("^%.([%a%d]+)%s*([%w_@%.]*)%s*$")
@@ -21099,13 +21140,14 @@ local COMMANDS_TEXT = table.concat({
     ".formc                   six-position U formation",
     ".autoarrest              toggle Arrest Aura on all bots",
     ".autoguns                toggle MP5 auto-get/equip",
-    ".forcekick <user>        force kick that user",
+    ".forcekick <user>        one bot force kicks that user",
     ".loopfollow <user>       follow them, return after each action",
     ".loopbring               stay at the controller, return after each action",
     ".killaura <distance>     spray MP5 (wallbang) at anyone in range",
-    ".fling <user>            fling car that user until .stop",
-    ".revenge <user>          kill whoever kills that user",
-    ".revengev2 <user>        kill whoever damages or kills that user",
+    ".fling <user>            one bot fling cars that user until .stop",
+    ".revenge <user>          kill whoever shoots/kills/arrests/punches that user",
+    ".revengebot              revenge mode for the bot itself",
+    ".type <text>             all bots type that text in chat",
     ".orbitspeed <n>          set orbit speed (default 0.75)",
     ".gunkill <user>          hunt and kill with MP5 (no blink)",
     ".loopgunkill <user>      gunkill through respawns",
