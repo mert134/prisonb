@@ -21670,6 +21670,95 @@ end)()
 
 Tabs.Configs:Section({ Title = "VALKYRIE Control" })
 
+;(function()
+local perfActive = false
+local savedQuality = nil
+local perfHookConn = nil
+local function perfDestroy(obj)
+    pcall(function() obj:Destroy() end)
+end
+local function perfSweep(root)
+    pcall(function()
+        for _, obj in ipairs(root:GetDescendants()) do
+            if obj:IsA("ParticleEmitter") or obj:IsA("Beam") or obj:IsA("Trail") or obj:IsA("Fire")
+                or obj:IsA("Smoke") or obj:IsA("Sparkles") or obj:IsA("Explosion")
+                or obj:IsA("PointLight") or obj:IsA("SpotLight") or obj:IsA("SurfaceLight")
+                or obj:IsA("Sound") then
+                obj:Destroy()
+            end
+        end
+    end)
+end
+local function setPerfMode(on)
+    if on then
+        pcall(function() RunService:Set3dRenderingEnabled(false) end)
+        pcall(function()
+            if not savedQuality then savedQuality = settings().Rendering.QualityLevel end
+            settings().Rendering.QualityLevel = 1
+        end)
+        pcall(function()
+            local lighting = game:GetService("Lighting")
+            lighting.GlobalShadows = false
+            lighting.EnvironmentDiffuseScale = 0
+            lighting.EnvironmentSpecularScale = 0
+            lighting.ShadowSoftness = 0
+            for _, e in ipairs(lighting:GetChildren()) do
+                if e:IsA("PostEffect") or e:IsA("Atmosphere") or e:IsA("Sky") then
+                    e:Destroy()
+                end
+            end
+        end)
+        pcall(function()
+            local terrain = workspace.Terrain
+            terrain.WaterWaveSize = 0
+            terrain.WaterWaveSpeed = 0
+            terrain.WaterTransparency = 0
+            terrain.WaterReflectance = 0
+            terrain.Decoration = false
+        end)
+        perfSweep(workspace)
+        perfSweep(game:GetService("SoundService"))
+        if not perfHookConn then
+            local function hook(obj)
+                if obj:IsA("ParticleEmitter") or obj:IsA("Beam") or obj:IsA("Trail") or obj:IsA("Fire")
+                    or obj:IsA("Smoke") or obj:IsA("Sparkles") or obj:IsA("Explosion")
+                    or obj:IsA("PointLight") or obj:IsA("SpotLight") or obj:IsA("SurfaceLight")
+                    or obj:IsA("Sound") then
+                    task.defer(function() perfDestroy(obj) end)
+                end
+            end
+            perfHookConn = workspace.DescendantAdded:Connect(hook)
+            game:GetService("SoundService").DescendantAdded:Connect(hook)
+        end
+        pcall(function() if type(setfpscap) == "function" then setfpscap(15) end end)
+        perfActive = true
+    else
+        if perfHookConn then
+            pcall(function() perfHookConn:Disconnect() end)
+            perfHookConn = nil
+        end
+        pcall(function() RunService:Set3dRenderingEnabled(true) end)
+        pcall(function()
+            if savedQuality then settings().Rendering.QualityLevel = savedQuality end
+        end)
+        pcall(function()
+            local lighting = game:GetService("Lighting")
+            lighting.GlobalShadows = true
+            lighting.EnvironmentDiffuseScale = 1
+            lighting.EnvironmentSpecularScale = 1
+            lighting.ShadowSoftness = 1
+        end)
+        pcall(function() if type(setfpscap) == "function" then setfpscap(0) end end)
+        perfActive = false
+    end
+end
+Tabs.Configs:Toggle({
+    Title = "Delete All 3D Render (Bot FPS)",
+    Value = false,
+    Callback = function(State) setPerfMode(State) end,
+})
+end)()
+
 Tabs.Configs:Section({ Title = "Script Management", Collapsed = false })
 Tabs.Configs:Button({
     Title = "VALKYRIE Unload",
