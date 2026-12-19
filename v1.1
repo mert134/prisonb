@@ -17650,14 +17650,6 @@ do
         end)
         VALKYRIEMenuv45.Destroying:Connect(stopProtectMonitoring)
         local formationNames = {"Two Rows Behind", "Single File", "Line Behind", "Circle", "V Formation", "Box Guard"}
-        local formationLayouts = {
-            {{-1, 1}, {0, 1}, {1, 1}, {-1, 2}, {0, 2}, {1, 2}},
-            {{0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {0, 6}},
-            {{-2.5, 0}, {-1.5, 0}, {-0.5, 0}, {0.5, 0}, {1.5, 0}, {2.5, 0}},
-            {{0, -1}, {0.866, -0.5}, {0.866, 0.5}, {0, 1}, {-0.866, 0.5}, {-0.866, -0.5}},
-            {{-1, 1}, {1, 1}, {-2, 2}, {2, 2}, {-3, 3}, {3, 3}},
-            {{-1, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {1, 1}},
-        }
         local formationIndex, formationSpacing = 1, 4
 
         local function activeRank()
@@ -17681,16 +17673,36 @@ do
             for i, candidate in ipairs(members) do
                 if candidate == player then return i, #members end
             end
-            return ((player.UserId % 6) + 1), 6
+            local total = math.max(#members, 1)
+            return ((player.UserId % total) + 1), total
         end
-        local function chainSpreadXY(layout, rank, count)
-            if count <= 1 then return layout[1][1], layout[1][2] end
-            local t = (rank - 1) * 5 / (count - 1)
-            local lo = math.floor(t) + 1
-            local hi = math.min(lo + 1, 6)
-            local f = t - (lo - 1)
-            local a, b = layout[lo], layout[hi]
-            return a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f
+        local function chainSpreadXY(idx, rank, count)
+            local n = math.max(count or 1, 1)
+            local r = math.clamp(rank or 1, 1, n)
+            if idx == 2 then
+                return 0, r
+            elseif idx == 3 then
+                return r - (n + 1) / 2, 0
+            elseif idx == 4 then
+                local angle = (r - 1) * (2 * math.pi / n) - math.pi / 2
+                return math.cos(angle), math.sin(angle)
+            elseif idx == 5 then
+                local depth = math.ceil(r / 2)
+                local side = (r % 2 == 1) and -1 or 1
+                return side * depth, depth
+            elseif idx == 6 then
+                local side = (r % 2 == 1) and -1 or 1
+                return side, math.ceil(r / 2) - (math.ceil(n / 2) + 1) / 2
+            elseif idx == 8 then
+                local front = math.ceil(n / 2)
+                if r <= front then return (r - (front + 1) / 2) * 4, 0 end
+                local back = n - front
+                return (r - front - (back + 1) / 2) * 4, 4
+            end
+            local front = math.ceil(n / 2)
+            if r <= front then return r - (front + 1) / 2, 1 end
+            local back = n - front
+            return (r - front) - (back + 1) / 2, 2
         end
         local function formationOffset(rank, count)
             if formationIndex == 7 then
@@ -17698,8 +17710,7 @@ do
                 local radius = 6
                 return CFrame.new(math.cos(angle) * radius, 0, 1 + math.sin(angle) * radius)
             end
-            local layout = formationLayouts[formationIndex] or formationLayouts[1]
-            local x, z = chainSpreadXY(layout, rank, count)
+            local x, z = chainSpreadXY(formationIndex, rank, count)
             return CFrame.new(x * formationSpacing, 0, z * formationSpacing)
         end
         local function collisionFreeSlot(leaderRoot)
@@ -17853,7 +17864,7 @@ do
         botHelp.TextYAlignment = Enum.TextYAlignment.Top
         botHelp.TextXAlignment = Enum.TextXAlignment.Left
         botHelp.TextColor3 = Color3.fromRGB(170, 225, 230)
-        botHelp.Text = "BOT COMMANDS (type in Roblox chat):\n.give username perms  - owner grants access\n.remove username perms  - owner revokes access\n.bots username1,username2,...  - register bot accounts as allies (.bots clear resets)\n.autoarrest  - toggle original Arrest Aura on all bots\n.check perms  - show permitted players\n.protect / .protect username  - orbit and retaliate when nearby players take damage\n.kill username  - repeat attack\n.loopkill username  - keep attacking through respawns until .stop\n.orbit  - circle the controller\n.orbit username  - circle that player\n.bring  - teleport bots to controller\n.stage  - teleport bots to stage coordinates\n.follow  - follow controller\n.follow username  - follow that player\n.dance  - dance\n.form1  - two rows behind current target\n.form2  - wide line at current target\n.formc  - six-position U formation\n.stop  - stop all bot actions in place"
+        botHelp.Text = "BOT COMMANDS (type in Roblox chat):\n.give username perms  - owner grants access\n.remove username perms  - owner revokes access\n.bots username1,username2,...  - register bot accounts as allies (.bots clear resets)\n.autoarrest  - toggle original Arrest Aura on all bots\n.check perms  - show permitted players\n.protect / .protect username  - orbit and retaliate when nearby players take damage\n.kill username  - repeat attack\n.loopkill username  - keep attacking through respawns until .stop\n.orbit  - circle the controller\n.orbit username [speed]  - circle that player (speed default 0.75)\n.bring  - teleport bots to controller\n.stage  - teleport bots to stage coordinates\n.follow  - follow controller\n.follow username  - follow that player\n.dance  - dance\n.form1  - two rows behind current target\n.form2  - wide line at current target\n.formc  - six-position U formation\n.stop  - stop all bot actions in place"
         botHelp.ZIndex = 73
 
         local botLanguages = {"English", "Español", "Français", "日本語", "中文（简体）", "Deutsch"}
@@ -17887,7 +17898,7 @@ do
             {".kill username", "repeat attack", "repetir ataque", "attaquer à répétition", "繰り返し攻撃", "重复攻击", "Wiederholt angreifen"},
             {".loopkill username", "keep attacking through respawns until .stop", "atacar incluso tras reaparecer hasta .stop", "attaquer même après réapparition jusqu'à .stop", "復活後も.stopまで攻撃", "重生后继续攻击直到 .stop", "Auch nach Respawn bis .stop angreifen"},
             {".orbit", "circle the controller", "rodear al controlador", "tourner autour du contrôleur", "操作する人の周囲を回る", "围绕控制者旋转", "Steuernden umkreisen"},
-            {".orbit username", "circle that player", "rodear a ese jugador", "tourner autour du joueur", "そのプレイヤーの周囲を回る", "围绕该玩家旋转", "Spieler umkreisen"},
+            {".orbit username [speed]", "circle that player (optional speed)", "rodear a ese jugador (velocidad opcional)", "tourner autour du joueur (vitesse optionnelle)", "そのプレイヤーの周囲を回る（速度指定可）", "围绕该玩家旋转（可选速度）", "Spieler umkreisen (optionale Geschwindigkeit)"},
             {".bring", "teleport bots to controller", "teletransportar bots al controlador", "téléporter les bots au contrôleur", "ボットを操作する人へ転送", "将机器人传送至控制者", "Bots zum Steuernden teleportieren"},
             {".stage", "teleport bots to stage coordinates", "llevar bots a las coordenadas del escenario", "téléporter les bots aux coordonnées de scène", "ステージ座標へ転送", "传送机器人至舞台坐标", "Bots zu Bühnenkoordinaten teleportieren"},
             {".follow", "follow controller", "seguir al controlador", "suivre le contrôleur", "操作する人についていく", "跟随控制者", "Steuerndem folgen"},
@@ -18389,7 +18400,7 @@ do
                 if root then
 
                     local rank, count = activeRank()
-                    local x, z = chainSpreadXY({{-4, 0}, {0, 0}, {4, 0}, {-4, 4}, {0, 4}, {4, 4}}, rank, count)
+                    local x, z = chainSpreadXY(8, rank, count)
                     root.CFrame = CFrame.new(874.12 + x, 39.59, 2343.76 + z)
                     root.AssemblyLinearVelocity = Vector3.zero
                     root.AssemblyAngularVelocity = Vector3.zero
