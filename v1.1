@@ -17506,17 +17506,17 @@ do
         local protectHealthConnections = {}
         local protectCharacterConnections = {}
 
-        local function eligibleProtectAttacker(candidate)
+        local function eligibleProtectAttacker(candidate, ignoreTeam)
             return candidate and candidate.Parent == Players
                 and candidate ~= player
                 and candidate ~= selectedController
                 and candidate ~= protectedPlayer
                 and candidate ~= botLeader
                 and not isBotListener(candidate)
-                and not sameNonNeutralTeam(candidate, player)
+                and (ignoreTeam or not sameNonNeutralTeam(candidate, player))
         end
 
-        local function nearestProtectAttacker(victim)
+        local function nearestProtectAttacker(victim, ignoreTeam)
             local victimCharacter = victim and victim.Character
             local victimRoot = victimCharacter and (
                 victimCharacter:FindFirstChild("HumanoidRootPart")
@@ -17527,8 +17527,8 @@ do
 
             local nearest, nearestDistance = nil, PROTECT_FALLBACK_ATTACK_RADIUS
             for _, candidate in ipairs(Players:GetPlayers()) do
-                if candidate ~= victim and eligibleProtectAttacker(candidate)
-                    and not sameNonNeutralTeam(candidate, victim) then
+                if candidate ~= victim and eligibleProtectAttacker(candidate, ignoreTeam)
+                    and (ignoreTeam or not sameNonNeutralTeam(candidate, victim)) then
                     local character = candidate.Character
                     local targetHumanoid = character and character:FindFirstChildOfClass("Humanoid")
                     local targetRoot = character and character:FindFirstChild("HumanoidRootPart")
@@ -17543,7 +17543,7 @@ do
             return nearest
         end
 
-        local function resolveProtectAttacker(victim, victimHumanoid)
+        local function resolveProtectAttacker(victim, victimHumanoid, ignoreTeam)
 
             local tag = victimHumanoid:FindFirstChild("creator")
                 or victimHumanoid:FindFirstChild("Creator")
@@ -17551,10 +17551,10 @@ do
                 local value = tag.Value
                 local attacker = value and value:IsA("Player") and value
                     or (value and value:IsA("Model") and Players:GetPlayerFromCharacter(value))
-                if eligibleProtectAttacker(attacker) then return attacker end
+                if eligibleProtectAttacker(attacker, ignoreTeam) then return attacker end
             end
 
-            return nearestProtectAttacker(victim)
+            return nearestProtectAttacker(victim, ignoreTeam)
         end
 
         local function bindProtectHealth(victim)
@@ -17650,7 +17650,50 @@ do
         end)
         VALKYRIEMenuv45.Destroying:Connect(stopProtectMonitoring)
         local formationNames = {"Two Rows Behind", "Single File", "Line Behind", "Circle", "V Formation", "Box Guard"}
+        local formationLayouts = {
+            {{-1, 1}, {0, 1}, {1, 1}, {-1, 2}, {0, 2}, {1, 2}},
+            {{0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {0, 6}},
+            {{-2.5, 0}, {-1.5, 0}, {-0.5, 0}, {0.5, 0}, {1.5, 0}, {2.5, 0}},
+            {{0, -1}, {0.866, -0.5}, {0.866, 0.5}, {0, 1}, {-0.866, 0.5}, {-0.866, -0.5}},
+            {{-1, 1}, {1, 1}, {-2, 2}, {2, 2}, {-3, 3}, {3, 3}},
+            {{-1, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {1, 1}},
+        }
         local formationIndex, formationSpacing = 1, 4
+
+        local lastBotRegistry = 0
+        local function botRegistry(touch)
+            local mates = {}
+            pcall(function()
+                local ctrl = (selectedController and selectedController.UserId) or 0
+                local myId = player.UserId
+                if touch and os.clock() - lastBotRegistry >= 3 then
+                    lastBotRegistry = os.clock()
+                    local keep = {}
+                    if isfile("valkyrie_bots.txt") then
+                        for line in readfile("valkyrie_bots.txt"):gmatch("[^\n]+") do
+                            local uid, t = line:match("^(%-?%d+):%-?%d+:(%d+)$")
+                            if uid and os.time() - (tonumber(t) or 0) <= 12 then
+                                table.insert(keep, line)
+                            end
+                        end
+                    end
+                    local out = { myId .. ":" .. ctrl .. ":" .. os.time() }
+                    for _, line in ipairs(keep) do
+                        if not line:match("^" .. myId .. ":") then table.insert(out, line) end
+                    end
+                    writefile("valkyrie_bots.txt", table.concat(out, "\n"))
+                end
+                if not isfile("valkyrie_bots.txt") then return end
+                for line in readfile("valkyrie_bots.txt"):gmatch("[^\n]+") do
+                    local uid, c, t = line:match("^(%-?%d+):(%-?%d+):(%d+)$")
+                    if uid and tonumber(c) == ctrl and os.time() - (tonumber(t) or 0) <= 12 and tonumber(uid) ~= myId then
+                        local other = Players:GetPlayerByUserId(tonumber(uid))
+                        if other then table.insert(mates, other) end
+                    end
+                end
+            end)
+            return mates
+        end
 
         local function activeRank()
             if slotManuallySelected then return botSlot, 6 end
@@ -17663,9 +17706,15 @@ do
                     end
                 end
             else
-                for _, candidate in ipairs(Players:GetPlayers()) do
-                    if candidate ~= selectedController then
-                        table.insert(members, candidate)
+                local mates = botRegistry(false)
+                if #mates > 0 then
+                    table.insert(members, player)
+                    for _, candidate in ipairs(mates) do table.insert(members, candidate) end
+                else
+                    for _, candidate in ipairs(Players:GetPlayers()) do
+                        if candidate ~= selectedController then
+                            table.insert(members, candidate)
+                        end
                     end
                 end
             end
@@ -17676,33 +17725,14 @@ do
             local total = math.max(#members, 1)
             return ((player.UserId % total) + 1), total
         end
-        local function chainSpreadXY(idx, rank, count)
-            local n = math.max(count or 1, 1)
-            local r = math.clamp(rank or 1, 1, n)
-            if idx == 2 then
-                return 0, r
-            elseif idx == 3 then
-                return r - (n + 1) / 2, 0
-            elseif idx == 4 then
-                local angle = (r - 1) * (2 * math.pi / n) - math.pi / 2
-                return math.cos(angle), math.sin(angle)
-            elseif idx == 5 then
-                local depth = math.ceil(r / 2)
-                local side = (r % 2 == 1) and -1 or 1
-                return side * depth, depth
-            elseif idx == 6 then
-                local side = (r % 2 == 1) and -1 or 1
-                return side, math.ceil(r / 2) - (math.ceil(n / 2) + 1) / 2
-            elseif idx == 8 then
-                local front = math.ceil(n / 2)
-                if r <= front then return (r - (front + 1) / 2) * 4, 0 end
-                local back = n - front
-                return (r - front - (back + 1) / 2) * 4, 4
-            end
-            local front = math.ceil(n / 2)
-            if r <= front then return r - (front + 1) / 2, 1 end
-            local back = n - front
-            return (r - front) - (back + 1) / 2, 2
+        local function chainSpreadXY(layout, rank, count)
+            if count <= 1 then return layout[1][1], layout[1][2] end
+            local t = (rank - 1) * 5 / (count - 1)
+            local lo = math.floor(t) + 1
+            local hi = math.min(lo + 1, 6)
+            local f = t - (lo - 1)
+            local a, b = layout[lo], layout[hi]
+            return a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f
         end
         local function formationOffset(rank, count)
             if formationIndex == 7 then
@@ -17710,7 +17740,8 @@ do
                 local radius = 6
                 return CFrame.new(math.cos(angle) * radius, 0, 1 + math.sin(angle) * radius)
             end
-            local x, z = chainSpreadXY(formationIndex, rank, count)
+            local layout = formationLayouts[formationIndex] or formationLayouts[1]
+            local x, z = chainSpreadXY(layout, rank, count)
             return CFrame.new(x * formationSpacing, 0, z * formationSpacing)
         end
         local function collisionFreeSlot(leaderRoot)
@@ -17864,7 +17895,7 @@ do
         botHelp.TextYAlignment = Enum.TextYAlignment.Top
         botHelp.TextXAlignment = Enum.TextXAlignment.Left
         botHelp.TextColor3 = Color3.fromRGB(170, 225, 230)
-        botHelp.Text = "BOT COMMANDS (type in Roblox chat):\n.give username perms  - owner grants access\n.remove username perms  - owner revokes access\n.bots username1,username2,...  - register bot accounts as allies (.bots clear resets)\n.autoarrest  - toggle original Arrest Aura on all bots\n.check perms  - show permitted players\n.protect / .protect username  - orbit and retaliate when nearby players take damage\n.kill username  - repeat attack\n.loopkill username  - keep attacking through respawns until .stop\n.orbit  - circle the controller\n.orbit username [speed]  - circle that player (speed default 0.75)\n.bring  - teleport bots to controller\n.stage  - teleport bots to stage coordinates\n.follow  - follow controller\n.follow username  - follow that player\n.dance  - dance\n.form1  - two rows behind current target\n.form2  - wide line at current target\n.formc  - six-position U formation\n.stop  - stop all bot actions in place"
+        botHelp.Text = "BOT COMMANDS (type in Roblox chat):\n.give username  - owner grants access (perms optional)\n.remove username  - owner revokes access\n.bots username1,username2,...  - register bot accounts as allies (.bots clear resets)\n.autoarrest  - toggle original Arrest Aura on all bots\n.check perms  - show permitted players\n.protect / .protect username [speed]  - orbit and retaliate (optional orbit speed)\n.kill username  - repeat attack\n.loopkill username  - keep attacking through respawns until .stop\n.orbit  - circle the controller\n.orbit username [speed]  - circle that player (speed default 0.75)\n.bring  - teleport bots to controller\n.stage  - teleport bots to stage coordinates\n.follow  - follow controller\n.follow username  - follow that player\n.dance  - dance\n.meelekill username  - kill that player with fists\n.un<command>  - undo that command (unbring, unloopfollow, ...)\n.stop  - stop all bot actions in place"
         botHelp.ZIndex = 73
 
         local botLanguages = {"English", "Español", "Français", "日本語", "中文（简体）", "Deutsch"}
@@ -17888,13 +17919,13 @@ do
             helpTitle = {"BOT COMMANDS (type in Roblox chat):", "COMANDOS DE BOTS (escribe en el chat de Roblox):", "COMMANDES DES BOTS (dans le chat Roblox) :", "ボットコマンド (Robloxチャットに入力):", "机器人命令（在 Roblox 聊天中输入）：", "BOT-BEFEHLE (im Roblox-Chat eingeben):"},
         }
         local botCommandRows = {
-            {".give username perms", "owner grants access", "el dueño concede acceso", "le propriétaire autorise l'accès", "所有者が権限を付与", "所有者授予权限", "Besitzer gewährt Zugriff"},
+            {".give username", "owner grants access (perms optional)", "el dueño concede acceso", "le propriétaire autorise l'accès", "所有者が権限を付与", "所有者授予权限", "Besitzer gewährt Zugriff"},
             {".remove username perms", "owner revokes access", "el dueño quita el acceso", "le propriétaire retire l'accès", "所有者が権限を削除", "所有者撤销权限", "Besitzer entzieht Zugriff"},
             {".autoarrest", "toggle original Arrest Aura on all bots", "activar/desactivar Arrest Aura en todos los bots", "activer/désactiver Arrest Aura sur tous les bots", "全ボットのArrest Aura切替", "切换所有机器人的 Arrest Aura", "Arrest Aura für alle Bots umschalten"},
             {".autoguns", "toggle MP5 auto-get/equip; repeats after respawn", "activar MP5 automático; se repite al reaparecer", "activer le MP5 automatique; recommence après réapparition", "MP5自動取得/装備を切替・復活後も再取得", "切换 MP5 自动获取/装备；重生后重新获取", "MP5 automatisch holen/ausrüsten; nach Respawn erneut"},
             {".check perms", "show permitted players", "mostrar jugadores autorizados", "afficher les joueurs autorisés", "許可されたプレイヤーを表示", "显示已授权玩家", "Berechtigte Spieler anzeigen"},
             {".bots username1,username2,...", "register bot accounts as allies (.bots clear resets)", "registrar bots como aliados (.bots clear restablece)", "enregistrer les bots comme alliés (.bots clear réinitialise)", "ボットを味方として登録（.bots clearで解除）", "将机器人登记为队友（.bots clear 重置）", "Bot-Konten als Verbündete registrieren (.bots clear setzt zurück)"},
-            {".protect / .protect username", "orbit and retaliate when nearby players take damage", "proteger y contraatacar cuando reciben daño jugadores cercanos", "orbiter et riposter lorsque des joueurs proches subissent des dégâts", "周囲のプレイヤーがダメージを受けたら反撃", "附近玩家受到伤害时环绕并反击", "umkreisen und zurückschlagen, wenn Spieler in der Nähe Schaden erleiden"},
+            {".protect / .protect username [speed]", "orbit and retaliate (optional speed)", "proteger y contraatacar cuando reciben daño jugadores cercanos", "orbiter et riposter lorsque des joueurs proches subissent des dégâts", "周囲のプレイヤーがダメージを受けたら反撃", "附近玩家受到伤害时环绕并反击", "umkreisen und zurückschlagen, wenn Spieler in der Nähe Schaden erleiden"},
             {".kill username", "repeat attack", "repetir ataque", "attaquer à répétition", "繰り返し攻撃", "重复攻击", "Wiederholt angreifen"},
             {".loopkill username", "keep attacking through respawns until .stop", "atacar incluso tras reaparecer hasta .stop", "attaquer même après réapparition jusqu'à .stop", "復活後も.stopまで攻撃", "重生后继续攻击直到 .stop", "Auch nach Respawn bis .stop angreifen"},
             {".orbit", "circle the controller", "rodear al controlador", "tourner autour du contrôleur", "操作する人の周囲を回る", "围绕控制者旋转", "Steuernden umkreisen"},
@@ -17904,9 +17935,8 @@ do
             {".follow", "follow controller", "seguir al controlador", "suivre le contrôleur", "操作する人についていく", "跟随控制者", "Steuerndem folgen"},
             {".follow username", "follow that player", "seguir a ese jugador", "suivre ce joueur", "そのプレイヤーについていく", "跟随该玩家", "Diesem Spieler folgen"},
             {".dance", "dance", "bailar", "danser", "ダンス", "跳舞", "Tanzen"},
-            {".form1", "two rows behind current target", "dos filas detrás del objetivo", "deux rangées derrière la cible", "対象の後ろに2列", "在目标后方排两列", "Zwei Reihen hinter dem Ziel"},
-            {".form2", "wide line at current target", "fila ancha junto al objetivo", "ligne large près de la cible", "対象のそばに横一列", "在目标附近排宽横队", "Breite Reihe am Ziel"},
-            {".formc", "six-position U formation", "formación en U de seis posiciones", "formation en U à six positions", "6人のU字隊形", "六位置U形队列", "U-Formation mit sechs Positionen"},
+            {".meelekill username", "kill that player with fists", "matar a ese jugador a puñetazos", "tuer ce joueur à coups de poing", "そのプレイヤーを拳で倒す", "用拳头打死该玩家", "Diesen Spieler mit Fäusten töten"},
+            {".un<command>", "undo that command (unbring, unloopfollow, ...)", "deshacer ese comando (unbring, unloopfollow, ...)", "annuler cette commande (unbring, unloopfollow, ...)", "そのコマンドを解除 (unbring, unloopfollow, ...)", "撤销该命令 (unbring, unloopfollow, ...)", "diesen Befehl rückgängig machen (unbring, unloopfollow, ...)"},
             {".stop", "stop all bot actions in place", "detener todas las acciones", "arrêter toutes les actions sur place", "その場ですべて停止", "原地停止所有操作", "Alle Bot-Aktionen vor Ort stoppen"},
         }
         local botLanguageIndex = 1
@@ -18067,6 +18097,7 @@ do
         local botExtras = {
             killAuraRadius = 0,
             botGunOnly = false,
+            botMeleeOnly = false,
             loopHomeTarget = nil,
             loopHomeMode = "follow",
             orbitSpeed = 0.75,
@@ -18099,10 +18130,10 @@ do
             local function fireAtDoer(victimHumanoid)
                 local attacker = nil
                 if victimHumanoid then
-                    attacker = resolveProtectAttacker(victim, victimHumanoid)
+                    attacker = resolveProtectAttacker(victim, victimHumanoid, true)
                 end
-                if not attacker then attacker = nearestProtectAttacker(victim) end
-                if attacker and eligibleProtectAttacker(attacker) then
+                if not attacker then attacker = nearestProtectAttacker(victim, true) end
+                if attacker and eligibleProtectAttacker(attacker, true) then
                     botAttackTarget = attacker
                 end
             end
@@ -18149,6 +18180,10 @@ do
                         table.insert(members, candidate)
                     end
                 end
+            else
+                for _, candidate in ipairs(botRegistry(true)) do
+                    table.insert(members, candidate)
+                end
             end
             table.sort(members, function(a, b) return a.UserId < b.UserId end)
             return members[1] == player
@@ -18170,24 +18205,44 @@ do
                     end
                 end
                 if not spawner or not remote then return end
-                local container = Workspace:FindFirstChild("CarContainer")
+                local containerNames = { "CarContainer", "Cars", "Vehicles" }
                 local seen = {}
-                if container then
-                    for _, c in ipairs(container:GetChildren()) do seen[c] = true end
+                for _, name in ipairs(containerNames) do
+                    local container = Workspace:FindFirstChild(name)
+                    if container then
+                        for _, c in ipairs(container:GetChildren()) do seen[c] = true end
+                    end
                 end
-                pcall(function() remote:InvokeServer(spawner) end)
+                local char0 = player.Character
+                local root0 = char0 and char0:FindFirstChild("HumanoidRootPart")
+                local savedCFrame = root0 and root0.CFrame
+                if root0 then
+                    root0.CFrame = spawner.CFrame + Vector3.new(0, 3, 0)
+                    task.wait(0.2)
+                end
+                for _ = 1, 5 do
+                    pcall(function() remote:InvokeServer(spawner) end)
+                    task.wait()
+                end
                 local car = nil
                 local deadline = os.clock() + 6
                 while os.clock() < deadline and not car do
-                    if container then
-                        for _, c in ipairs(container:GetChildren()) do
-                            if not seen[c] then
-                                car = c
-                                break
+                    for _, name in ipairs(containerNames) do
+                        local container = Workspace:FindFirstChild(name)
+                        if container then
+                            for _, c in ipairs(container:GetChildren()) do
+                                if not seen[c] then
+                                    car = c
+                                    break
+                                end
                             end
                         end
+                        if car then break end
                     end
                     if not car then task.wait(0.15) end
+                end
+                if car and savedCFrame and root0 and root0.Parent then
+                    pcall(function() root0.CFrame = savedCFrame end)
                 end
                 if not car then return end
                 task.wait(0.35)
@@ -18210,6 +18265,49 @@ do
         local function performBotCommand(command, argument, sender, orbitSpeedOverride)
             local char = player.Character
             local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+            if command:sub(1, 2) == "un" then
+                local base = command:sub(3)
+                if base == "follow" or base == "bring" or base == "orbit" or base == "protect" then
+                    stopProtectMonitoring()
+                    protectedPlayer, botLeader, botFollowing = nil, nil, false
+                    botAttackTarget, autoDefend, botOrbit = nil, false, false
+                    orbitStart = 0
+                elseif base == "loopfollow" or base == "loopbring" then
+                    botExtras.loopHomeTarget = nil
+                    stopProtectMonitoring()
+                    protectedPlayer, botLeader, botFollowing = nil, nil, false
+                    botAttackTarget, autoDefend, botOrbit = nil, false, false
+                elseif base == "kill" or base == "loopkill" or base == "meelekill" or base == "meleekill" or base == "gunkill" or base == "loopgunkill" then
+                    loopAttackTarget = nil
+                    botAttackTarget = nil
+                    botExtras.botGunOnly = false
+                    botExtras.botMeleeOnly = false
+                    VALKYRIEMenuv45:SetAttribute("BotAimTargetUserId", nil)
+                elseif base == "killaura" then
+                    botExtras.killAuraRadius = 0
+                elseif base == "fling" then
+                    botExtras.flingTargetName = nil
+                    if VehicleFling then
+                        pcall(VehicleFling.Set, false)
+                        pcall(VehicleFling.SetTarget, nil)
+                    end
+                elseif base == "revenge" or base == "revengebot" then
+                    botExtras.stopRevenge()
+                elseif base == "autoarrest" then
+                    botAutoArrest = false
+                    botArrestGeneration = botArrestGeneration + 1
+                elseif base == "autoguns" then
+                    botFollowState.autoGuns = false
+                    botFollowState.autoGunsBusy = false
+                    botFollowState.autoGunsGeneration = botFollowState.autoGunsGeneration + 1
+                elseif base == "dance" then
+                    if botDanceTrack then
+                        pcall(function() botDanceTrack:Stop(0) end)
+                        botDanceTrack = nil
+                    end
+                end
+                return
+            end
             if command == "stop" then
 
                 protectedPlayer, botLeader, botFollowing = nil, nil, false
@@ -18225,6 +18323,7 @@ do
                 botArrestGeneration = botArrestGeneration + 1
                 botExtras.killAuraRadius = 0
                 botExtras.botGunOnly = false
+                botExtras.botMeleeOnly = false
                 botExtras.loopHomeTarget = nil
                 botExtras.flingTargetName = nil
                 botExtras.stopRevenge()
@@ -18345,9 +18444,11 @@ do
                     end)
                 end
             elseif command == "protect" then
-                local target = argument == "" and sender or findCommandPlayer(argument)
+                local speed = tonumber(argument)
+                local target = (argument == "" or speed) and sender or findCommandPlayer(argument)
                 if target and target ~= player then
                     stopProtectMonitoring()
+                    botExtras.orbitSpeed = orbitSpeedOverride or ((speed and speed > 0) and speed or 0.75)
                     protectedPlayer, botLeader, botFollowing = target, target, true
                     botAttackTarget, autoDefend, botOrbit = nil, true, true
                     protectRetaliateUntil = 0
@@ -18361,8 +18462,11 @@ do
                 local target = findCommandPlayer(argument)
                 if target and not isBotListener(target) and target ~= player and target ~= selectedController then
                     stopProtectMonitoring()
+                    loopAttackTarget = nil
                     protectedPlayer, botLeader, botFollowing = nil, nil, false
                     botAttackTarget, autoDefend, botOrbit = target, false, false
+                    botExtras.botGunOnly = false
+                    botExtras.botMeleeOnly = false
                 end
             elseif command == "loopkill" then
                 local target = findCommandPlayer(argument)
@@ -18372,6 +18476,18 @@ do
                     loopAttackTarget = target
                     protectedPlayer, botLeader, botFollowing = nil, nil, false
                     botAttackTarget, autoDefend, botOrbit = target, false, false
+                    botExtras.botGunOnly = false
+                    botExtras.botMeleeOnly = false
+                end
+            elseif command == "meelekill" or command == "meleekill" then
+                local target = findCommandPlayer(argument)
+                if target and not isBotListener(target) and target ~= player and target ~= selectedController then
+                    stopProtectMonitoring()
+                    loopAttackTarget = nil
+                    protectedPlayer, botLeader, botFollowing = nil, nil, false
+                    botAttackTarget, autoDefend, botOrbit = target, false, false
+                    botExtras.botGunOnly = false
+                    botExtras.botMeleeOnly = true
                 end
             elseif command == "orbit" then
                 stopProtectMonitoring()
@@ -18400,7 +18516,7 @@ do
                 if root then
 
                     local rank, count = activeRank()
-                    local x, z = chainSpreadXY(8, rank, count)
+                    local x, z = chainSpreadXY({{-4, 0}, {0, 0}, {4, 0}, {-4, 4}, {0, 4}, {4, 4}}, rank, count)
                     root.CFrame = CFrame.new(874.12 + x, 39.59, 2343.76 + z)
                     root.AssemblyLinearVelocity = Vector3.zero
                     root.AssemblyAngularVelocity = Vector3.zero
@@ -18414,18 +18530,6 @@ do
                     botAttackTarget, autoDefend, botOrbit = nil, false, false
                     formationIndex, formationSpacing = 1, 4
                 end
-            elseif command == "form1" then
-
-                formationIndex, formationSpacing = 1, 4
-                botOrbit = false
-            elseif command == "form2" then
-
-                formationIndex, formationSpacing = 3, 9
-                botOrbit = false
-            elseif command == "formc" then
-
-                formationIndex, formationSpacing = 7, 4
-                botOrbit = false
             elseif command == "forcekick" then
                 local target = findCommandPlayer(argument)
                 if target and target ~= player and botExtras.isElectedBot() then
@@ -18454,6 +18558,7 @@ do
                 if root3 and leaderRoot3 then root3.CFrame = leaderRoot3.CFrame * formationOffset(collisionFreeSlot(leaderRoot3)) end
             elseif command == "killaura" then
                 local radius = tonumber(argument)
+                if not radius and argument ~= "" then radius = 25 end
                 botExtras.killAuraRadius = (radius and radius > 0) and radius or 0
                 if botExtras.killAuraRadius > 0 and not botFollowState.autoGuns then
                     performBotCommand("autoguns", "", sender)
@@ -18480,6 +18585,7 @@ do
                     protectedPlayer, botLeader, botFollowing = nil, nil, false
                     botAttackTarget, autoDefend, botOrbit = target, false, false
                     botExtras.botGunOnly = true
+                    botExtras.botMeleeOnly = false
                     Settings.TargetAntiAimbot = false
                     if not botFollowState.autoGuns then performBotCommand("autoguns", "", sender) end
                 end
@@ -18491,6 +18597,7 @@ do
                     protectedPlayer, botLeader, botFollowing = nil, nil, false
                     botAttackTarget, autoDefend, botOrbit = target, false, false
                     botExtras.botGunOnly = true
+                    botExtras.botMeleeOnly = false
                     Settings.TargetAntiAimbot = false
                     if not botFollowState.autoGuns then performBotCommand("autoguns", "", sender) end
                 end
@@ -18612,6 +18719,12 @@ do
                 return
             end
             local action, username = text:match("^%.([%a]+)%s+@?([%w_]+)%s+[Pp][Ee][Rr][Mm][Ss]%s*$")
+            if not action then
+                local action2, username2 = text:match("^%.([%a]+)%s+@?([%w_]+)%s*$")
+                if action2 and (action2:lower() == "give" or action2:lower() == "remove") then
+                    action, username = action2, username2
+                end
+            end
             if action and isOwner then
                 action = action:lower()
                 if action == "give" or action == "remove" then
@@ -18641,6 +18754,12 @@ do
             if orbitName then
                 local orbitSpeedValue = tonumber(orbitSpeedText)
                 performBotCommand("orbit", orbitName, sender, (orbitSpeedValue and orbitSpeedValue > 0) and orbitSpeedValue or nil)
+                return
+            end
+            local protectName, protectSpeedText = text:match("^%.protect%s+([%w_@%.]+)%s+([%d%.]+)%s*$")
+            if protectName then
+                local protectSpeedValue = tonumber(protectSpeedText)
+                performBotCommand("protect", protectName, sender, (protectSpeedValue and protectSpeedValue > 0) and protectSpeedValue or nil)
                 return
             end
             local command, argument = text:match("^%.([%a%d]+)%s*([%w_@%.]*)%s*$")
@@ -18678,6 +18797,7 @@ do
 
         ydConnect(RunService.Heartbeat, function()
             if not botMode then return end
+            botRegistry(true)
             if os.clock() - botExtras.relayLastPoll >= 0.3 then
                 botExtras.relayLastPoll = os.clock()
                 pcall(function()
@@ -18741,17 +18861,19 @@ do
                 end
             end
             if botExtras.killAuraRadius > 0 and not botFollowState.autoGunsBusy then
-                local best, bestDist = nil, botExtras.killAuraRadius
+                local auraTargets = {}
                 for _, other in ipairs(Players:GetPlayers()) do
                     if other ~= player then
                         local otherRoot = other.Character and other.Character:FindFirstChild("HumanoidRootPart")
                         if otherRoot and validAuraTarget(other, root.Position, botExtras.killAuraRadius) then
-                            local dist = (otherRoot.Position - root.Position).Magnitude
-                            if dist < bestDist then best, bestDist = other, dist end
+                            table.insert(auraTargets, other)
                         end
                     end
                 end
-                if best then shootBotTarget(best) end
+                if #auraTargets > 0 then
+                    local pick = (math.floor(os.clock() / 0.12) % #auraTargets) + 1
+                    shootBotTarget(auraTargets[pick])
+                end
             end
             if attackRoot then
                 local rank, count = activeRank()
@@ -18759,9 +18881,15 @@ do
                 local offset = CFrame.new(math.sin(angle) * 2.8, 0, math.cos(angle) * 2.8)
                 root.CFrame = attackRoot.CFrame * offset
 
-                shootBotTarget(botAttackTarget)
-                if validAuraTarget(botAttackTarget, root.Position, AURA_RADIUS) and not botExtras.botGunOnly then
-                    originalMeleeAuraAttack(botAttackTarget)
+                if botExtras.botMeleeOnly then
+                    if validAuraTarget(botAttackTarget, root.Position, AURA_RADIUS) then
+                        originalMeleeAuraAttack(botAttackTarget)
+                    end
+                else
+                    shootBotTarget(botAttackTarget)
+                    if validAuraTarget(botAttackTarget, root.Position, AURA_RADIUS) and not botExtras.botGunOnly then
+                        originalMeleeAuraAttack(botAttackTarget)
+                    end
                 end
             elseif botFollowing and botLeader and botLeader.Parent == Players then
                 local leaderRoot = botLeader.Character and botLeader.Character:FindFirstChild("HumanoidRootPart")
@@ -22150,21 +22278,20 @@ Controls.BotRelayToggle = Tabs.Target:Toggle({
 local commandsVisible = false
 local commandsFrame = nil
 local COMMANDS_TEXT = table.concat({
-    ".give <user> perms       grant bot access (owner)",
+    ".give <user>             grant bot access (owner, perms optional)",
     ".remove <user> perms     revoke bot access",
     ".bots <user1,user2>      register bot allies (.bots clear resets)",
     ".check perms             show permitted players",
     ".kill <user>             attack that player repeatedly",
     ".loopkill <user>         keep attacking through respawns",
-    ".protect [<user>]        orbit and retaliate when players take damage",
+    ".protect [<user>] [speed] orbit and retaliate (optional orbit speed)",
     ".orbit [<user>] [speed]  circle the controller or <user> (speed default 0.75)",
     ".follow [<user>]         follow the controller or <user>",
     ".bring                   teleport bots to the controller",
     ".stage                   teleport bots to the stage point",
     ".dance                   dance",
-    ".form1                   two rows behind the target",
-    ".form2                   wide line at the target",
-    ".formc                   six-position U formation",
+    ".meelekill <user>        kill that player with fists",
+    ".un<command>             undo that command (unbring, unloopfollow, ...)",
     ".autoarrest              toggle Arrest Aura on all bots",
     ".autoguns                toggle MP5 auto-get/equip",
     ".forcekick <user>        one bot force kicks that user",
