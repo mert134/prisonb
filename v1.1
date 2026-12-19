@@ -17557,25 +17557,34 @@ do
         local function botEngageAction(target)
             local myTeam = player.Team and player.Team.Name or ""
             local tTeam = target.Team and target.Team.Name or ""
-            if myTeam == "Guards" then
-                if tTeam == "Guards" then return "none" end
-                if tTeam == "Criminals" then return "gun" end
-                if tTeam == "Inmates" then
-                    local class = botThreatClass(target.Character)
-                    if class == "kill" then return "gun" end
-                    if class == "arrest" then return "arrest" end
-                end
-                return "none"
-            elseif myTeam == "Inmates" then
-                if tTeam == "Inmates" then return "melee" end
-                if tTeam == "Criminals" then
+            local class = botThreatClass(target.Character)
+            if tTeam == "Criminals" then
+                if myTeam == "Criminals" then return "melee" end
+                if myTeam == "Guards" then return "gun" end
+                if myTeam == "Inmates" then
                     if botThreatClass(player.Character) == "masum" then return "melee" end
                     return "gun"
                 end
                 return "none"
+            end
+            if tTeam == "Guards" then
+                if myTeam == "Guards" then return "none" end
+                if myTeam == "Criminals" then return "gun" end
+                if myTeam == "Inmates" then
+                    if botThreatClass(player.Character) == "masum" then return "melee" end
+                    return "gun"
+                end
+                return "none"
+            end
+            if myTeam == "Guards" then
+                if class == "kill" then return "gun" end
+                if class == "arrest" then return "arrest" end
+                return "none"
+            elseif myTeam == "Inmates" then
+                if tTeam == "Inmates" then return "melee" end
+                return "none"
             elseif myTeam == "Criminals" then
-                if tTeam == "Criminals" then return "melee" end
-                if tTeam == "Inmates" then return "gun" end
+                if class == "kill" or class == "arrest" then return "gun" end
                 return "none"
             end
             return "none"
