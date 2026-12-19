@@ -685,6 +685,10 @@ local Settings = {
     AmmoHUD = true,
     ReloadHUD = true,
     RedBullets = false,
+    BulletTrail = false,
+    BulletTrailColorName = "Red",
+    BulletTrailMode = "Comet Tail",
+    BulletTrailStyle = "Classic Beam",
     InfJump = false,
     AutoSprint = false,
     Underground = false,
@@ -713,6 +717,9 @@ local Settings = {
     KillHitmarkerColor = "Red",
     KillEffect = false,
     KillEffectStyle = "Shatter",
+    KillScreenFx = false,
+    KillScreenMode = "Edge Glow",
+    KillScreenColorName = "Red",
     DeathEffect = false,
     DeathEffectStyle = "Shadow Dissolve",
     RespawnEffect = false,
@@ -7100,7 +7107,7 @@ local VisualExtras = (function()
                 chRight.Size, chRight.Position = UDim2.fromOffset(7, 2), UDim2.new(0.5, off, 0.5, 0)
             end
         end
-        local trackHits = Settings.Hitmarker or Settings.KillEffect
+        local trackHits = Settings.Hitmarker or Settings.KillEffect or Settings.KillScreenFx
         if trackHits then
             local tkActive = TargetKiller and TargetKiller.Get and TargetKiller.Get()
             local tkTarget = tkActive and TargetKiller.GetTarget and TargetKiller.GetTarget() or nil
@@ -7133,6 +7140,15 @@ local VisualExtras = (function()
                                     lastKillAt = now
                                     lastHitAt = now
                                     pcall(function() if VALKYRIEPlayKillSound then VALKYRIEPlayKillSound() end end)
+                                    if Settings.KillScreenFx and VK_KillGlow then
+                                        local svk = _VALKYRIE_ShotVictim
+                                        local ctag = hum:FindFirstChild("creator")
+                                        local tagged = ctag ~= nil and ctag.Value == LocalPlayer
+                                        local aimed = svk ~= nil and svk.player == p and svk.at ~= nil and (os.clock() - svk.at) < 3.0
+                                        local tkKill = tkActive and p == tkTarget
+                                        local hitIt = lastDamagedAt[hum] ~= nil and (now - lastDamagedAt[hum]) < 3.0
+                                        if tagged or tkKill or (aimed and hitIt) then pcall(VK_KillGlow) end
+                                    end
                                     if Settings.KillEffect then
                                         local ref = p.Character:FindFirstChild("HumanoidRootPart") or p.Character:FindFirstChild("Head")
                                         if ref then spawnKillEffect(ref.Position, p.Character) end
@@ -20236,6 +20252,160 @@ local _hitColors = { "White", "Red", "Green", "Blue", "Purple", "Yellow", "Cyan"
 Controls.HitmarkerColor = Tabs.Effects:Dropdown({ Title = "Hitmarker Color", Parent = "Hitmarker", Values = _hitColors, Value = "White", Callback = function(Value) Settings.HitmarkerColor = Value end })
 Controls.KillHitmarkerColor = Tabs.Effects:Dropdown({ Title = "Kill Hitmarker Color", Parent = "Hitmarker", Values = _hitColors, Value = "Red", Callback = function(Value) Settings.KillHitmarkerColor = Value end })
 
+Controls.KillScreenFx = Tabs.Effects:Toggle({ Title = "Kill Screen Glow", Icon = "sparkles", Value = Settings.KillScreenFx or false, Callback = function(State) Settings.KillScreenFx = State end })
+
+Controls.KillScreenMode = Tabs.Effects:Dropdown({
+    Title = "Kill Glow Mode",
+    Parent = "Kill Screen Glow",
+    Values = { "Edge Glow", "Full Flash" },
+    Value = Settings.KillScreenMode or "Edge Glow",
+    Callback = function(Value) Settings.KillScreenMode = Value or "Edge Glow" end,
+})
+
+Controls.KillScreenColorName = Tabs.Effects:Dropdown({
+    Title = "Kill Glow Color",
+    Parent = "Kill Screen Glow",
+    Values = { "Red", "Purple", "Blue", "Green", "White", "Yellow", "Cyan", "Pink", "Orange" },
+    Value = Settings.KillScreenColorName or "Red",
+    Callback = function(Value) Settings.KillScreenColorName = Value or "Red" end,
+})
+
+pcall(function()
+    local COLORS = {
+        Red = Color3.fromRGB(255, 40, 40),
+        Purple = Color3.fromRGB(170, 90, 255),
+        Blue = Color3.fromRGB(50, 140, 255),
+        Green = Color3.fromRGB(60, 255, 120),
+        White = Color3.fromRGB(240, 240, 255),
+        Yellow = Color3.fromRGB(255, 225, 60),
+        Cyan = Color3.fromRGB(60, 240, 240),
+        Pink = Color3.fromRGB(255, 90, 190),
+        Orange = Color3.fromRGB(255, 140, 40),
+    }
+    local old = LocalPlayer.PlayerGui:FindFirstChild("VALKYRIE_KillGlow")
+    if old then old:Destroy() end
+    local sg = Instance.new("ScreenGui")
+    sg.Name = "VALKYRIE_KillGlow"
+    sg.ResetOnSpawn = false
+    sg.IgnoreGuiInset = true
+    sg.DisplayOrder = 999998
+    sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    sg.Parent = LocalPlayer.PlayerGui
+
+    local EDGE_LAYERS = {
+        { depth = 0.36, power = 2.7, edgeT = 0.30, white = 0.00 },
+        { depth = 0.20, power = 2.2, edgeT = 0.10, white = 0.20 },
+        { depth = 0.08, power = 1.8, edgeT = 0.00, white = 0.55 },
+    }
+    local FULL_LAYERS = {
+        { depth = 0.52, power = 1.9, edgeT = 0.60, white = 0.00 },
+        { depth = 0.26, power = 2.3, edgeT = 0.28, white = 0.25 },
+    }
+    local SIDES = {
+        { anchor = Vector2.new(0.5, 0), pos = UDim2.new(0.5, 0, 0, 0), rot = 90, horiz = true },
+        { anchor = Vector2.new(0.5, 1), pos = UDim2.new(0.5, 0, 1, 0), rot = 270, horiz = true },
+        { anchor = Vector2.new(0, 0.5), pos = UDim2.new(0, 0, 0.5, 0), rot = 0, horiz = false },
+        { anchor = Vector2.new(1, 0.5), pos = UDim2.new(1, 0, 0.5, 0), rot = 180, horiz = false },
+    }
+    local ASPECT = 1.7
+    local conn, gen = nil, 0
+    local built = { key = nil, items = {} }
+    sg.Enabled = false
+
+    local function curve(power, edgeT)
+        local pts = {}
+        for i = 0, 12 do
+            local x = i / 12
+            pts[#pts + 1] = NumberSequenceKeypoint.new(x, i == 12 and 1 or (1 - (1 - edgeT) * (1 - x) ^ power))
+        end
+        return NumberSequence.new(pts)
+    end
+
+    local function smooth(x) x = math.clamp(x, 0, 1) return x * x * (3 - 2 * x) end
+
+    local function build(base, full)
+        for _, c in ipairs(sg:GetChildren()) do c:Destroy() end
+        local layers = full and FULL_LAYERS or EDGE_LAYERS
+        local items = {}
+        if full then
+            local tint = Instance.new("Frame")
+            tint.Size = UDim2.new(1, 0, 1, 0)
+            tint.BackgroundColor3 = base
+            tint.BackgroundTransparency = 1
+            tint.BorderSizePixel = 0
+            tint.Parent = sg
+            items[#items + 1] = { frame = tint, peak = 0.12, last = 1 }
+        end
+        for _, L in ipairs(layers) do
+            local col = base:Lerp(Color3.new(1, 1, 1), L.white)
+            local seq = curve(L.power, L.edgeT)
+            for _, S in ipairs(SIDES) do
+                local f = Instance.new("Frame")
+                f.AnchorPoint = S.anchor
+                f.Position = S.pos
+                f.Size = S.horiz and UDim2.new(1, 0, L.depth * ASPECT, 0) or UDim2.new(L.depth, 0, 1, 0)
+                f.BackgroundColor3 = col
+                f.BackgroundTransparency = 1
+                f.BorderSizePixel = 0
+                local g = Instance.new("UIGradient")
+                g.Rotation = S.rot
+                g.Transparency = seq
+                g.Parent = f
+                f.Parent = sg
+                items[#items + 1] = { frame = f, peak = 1, last = 1 }
+            end
+        end
+        built.items = items
+    end
+
+    function VK_KillGlow()
+        gen = gen + 1
+        local my = gen
+        if conn then conn:Disconnect(); conn = nil end
+        local colName = Settings.KillScreenColorName or "Red"
+        local full = (Settings.KillScreenMode or "Edge Glow") == "Full Flash"
+        local key = colName .. (full and "|F" or "|E")
+        if built.key ~= key or #sg:GetChildren() == 0 then
+            build(COLORS[colName] or COLORS.Red, full)
+            built.key = key
+        end
+        local items = built.items
+        sg.Enabled = true
+        local t0 = os.clock()
+        conn = RunService.RenderStepped:Connect(function()
+            if my ~= gen then return end
+            local t = os.clock() - t0
+            local env
+            if t < 0.09 then
+                local x = t / 0.09
+                env = 1 - (1 - x) ^ 3
+            elseif t < 0.24 then
+                env = 1 + 0.05 * math.sin((t - 0.09) * 22)
+            else
+                env = 1 - smooth((t - 0.24) / 0.95)
+            end
+            if t > 1.25 then
+                conn:Disconnect()
+                conn = nil
+                for _, it in ipairs(items) do
+                    it.frame.BackgroundTransparency = 1
+                    it.last = 1
+                end
+                sg.Enabled = false
+                return
+            end
+            local e = math.clamp(env, 0, 1)
+            for _, it in ipairs(items) do
+                local v = 1 - e * it.peak
+                if math.abs(v - it.last) > 0.004 then
+                    it.frame.BackgroundTransparency = v
+                    it.last = v
+                end
+            end
+        end)
+    end
+end)
+
 Tabs.Effects:Section({ Title = "Sound Packs / Hit & Kill Sounds" })
 
 Controls.WeaponSoundPack = Tabs.Effects:Dropdown({
@@ -20398,6 +20568,799 @@ Controls.SilentAimHitPart = Tabs.Combat:Dropdown({ Title = "Target Part", Parent
 Controls.SilentAimFOV = Tabs.Combat:Slider({ Title = "FOV Radius", Parent = "Silent Aim", Value = { Min = 30, Max = 600, Default = Settings.SilentAimFOV or 180 }, Callback = function(Value) Settings.SilentAimFOV = tonumber(Value) or 180 if SilentAim and SilentAim.SetRange then SilentAim.SetRange(500, Settings.SilentAimFOV) end updateSilentAimFOV() end })
 
 Controls.SilentAimHitChance = Tabs.Combat:Slider({ Title = "Hit Chance", Parent = "Silent Aim", Value = { Min = 1, Max = 100, Default = Settings.SilentAimHitChance or 100 }, Callback = function(Value) Settings.SilentAimHitChance = tonumber(Value) or 100 if SilentAim and SilentAim.SetHitChance then SilentAim.SetHitChance(Settings.SilentAimHitChance) end end })
+
+Tabs.Combat:Section({ Title = "Bullet Trail" })
+
+pcall(function()
+    local TRAIL_COLORS = {
+        Red = Color3.fromRGB(255, 60, 60),
+        Purple = Color3.fromRGB(170, 100, 255),
+        Blue = Color3.fromRGB(70, 150, 255),
+        Green = Color3.fromRGB(70, 255, 130),
+        White = Color3.fromRGB(240, 240, 255),
+        Yellow = Color3.fromRGB(255, 225, 70),
+        Cyan = Color3.fromRGB(70, 240, 240),
+        Pink = Color3.fromRGB(255, 110, 200),
+        Orange = Color3.fromRGB(255, 150, 50),
+    }
+    local HOLD_TIME, FADE_TIME = 0.12, 0.5
+    local trailFolder = Workspace:FindFirstChild("VALKYRIE_BulletTrails")
+    if trailFolder then trailFolder:Destroy() end
+    trailFolder = Instance.new("Folder")
+    trailFolder.Name = "VALKYRIE_BulletTrails"
+    trailFolder.Parent = Workspace
+
+    local function getMuzzle()
+        local char = LocalPlayer.Character
+        local tool = char and char:FindFirstChildOfClass("Tool")
+        if not tool then return nil end
+        local m = tool:FindFirstChild("Muzzle", true) or tool:FindFirstChild("MuzzleAttachment", true)
+            or tool:FindFirstChild("FirePoint", true) or tool:FindFirstChild("Barrel", true)
+        if m then
+            if m:IsA("Attachment") then return m.WorldPosition end
+            if m:IsA("BasePart") then return m.Position end
+        end
+        local handle = tool:FindFirstChild("Handle")
+        if handle and handle:IsA("BasePart") then return handle.Position end
+        local cam = Workspace.CurrentCamera
+        if cam then return cam.CFrame.Position end
+        return nil
+    end
+
+    local LAYERS = {
+        { thick = 0.05, transp = 0.00, white = 0.80, cap = true },
+        { thick = 0.11, transp = 0.35, white = 0.40, cap = true },
+        { thick = 0.19, transp = 0.60, white = 0.15, cap = true },
+        { thick = 0.30, transp = 0.78, white = 0.00, cap = true },
+        { thick = 0.46, transp = 0.88, white = 0.00, cap = false },
+        { thick = 0.68, transp = 0.94, white = 0.00, cap = false },
+        { thick = 0.95, transp = 0.97, white = 0.00, cap = false },
+    }
+    local ROT_X = CFrame.Angles(0, math.pi * 0.5, 0)
+    local GROW_TIME, FLARE_TIME, MAX_TRAILS = 0.08, 0.4, 30
+    local active = {}
+
+    local function newPart(shape, color, transp, size)
+        local p = Instance.new("Part")
+        p.Shape = shape
+        p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+        p.Material = Enum.Material.Neon
+        p.Color = color
+        p.Transparency = transp
+        p.Size = size
+        p.Parent = trailFolder
+        return p
+    end
+
+    local function destroyTrail(tr)
+        for _, e in ipairs(tr.layers) do
+            pcall(function() e.cyl:Destroy() end)
+            if e.tip then pcall(function() e.tip:Destroy() end) end
+            if e.tail then pcall(function() e.tail:Destroy() end) end
+        end
+        if tr.flare then pcall(function() tr.flare:Destroy() end) end
+        if tr.flareOuter then pcall(function() tr.flareOuter:Destroy() end) end
+        if tr.parts then
+            for _, part in ipairs(tr.parts) do pcall(function() part:Destroy() end) end
+        end
+    end
+
+    local helixRng = Random.new()
+    local WHITE = Color3.new(1, 1, 1)
+    local HELIX_MAX = 6
+
+    local function buildHelix(tr, base)
+        local cnt = 0
+        for _, x in ipairs(active) do
+            if x.helix then cnt = cnt + 1 end
+        end
+        local idx = 1
+        while cnt >= HELIX_MAX and idx <= #active do
+            if active[idx].helix then
+                destroyTrail(table.remove(active, idx))
+                cnt = cnt - 1
+            else
+                idx = idx + 1
+            end
+        end
+        tr.helix, tr.parts, tr.beads, tr.sparks = true, {}, {}, {}
+        local function add(part)
+            tr.parts[#tr.parts + 1] = part
+            return part
+        end
+        local up = math.abs(tr.dir.Y) > 0.95 and Vector3.new(1, 0, 0) or Vector3.new(0, 1, 0)
+        tr.u = tr.dir:Cross(up).Unit
+        tr.v = tr.dir:Cross(tr.u)
+        tr.core = add(newPart(Enum.PartType.Cylinder, base:Lerp(WHITE, 0.85), 1, Vector3.new(0.1, 0.07, 0.07)))
+        tr.glow = add(newPart(Enum.PartType.Cylinder, base, 1, Vector3.new(0.1, 0.26, 0.26)))
+        tr.head = add(newPart(Enum.PartType.Ball, base:Lerp(WHITE, 0.8), 1, Vector3.new(0.4, 0.4, 0.4)))
+        tr.halo = add(newPart(Enum.PartType.Ball, base, 1, Vector3.new(0.9, 0.9, 0.9)))
+        tr.ring = add(newPart(Enum.PartType.Cylinder, base:Lerp(WHITE, 0.5), 1, Vector3.new(0.05, 0.5, 0.5)))
+        tr.ring2 = add(newPart(Enum.PartType.Cylinder, base, 1, Vector3.new(0.05, 0.5, 0.5)))
+        tr.mring = add(newPart(Enum.PartType.Cylinder, base:Lerp(WHITE, 0.5), 1, Vector3.new(0.04, 0.3, 0.3)))
+        local n = math.clamp(math.floor(tr.total / 3), 8, 24)
+        for strand = 0, 1 do
+            local col = strand == 0 and base or base:Lerp(WHITE, 0.55)
+            for i = 1, n do
+                tr.beads[#tr.beads + 1] = {
+                    p = add(newPart(Enum.PartType.Ball, col, 1, Vector3.new(0.2, 0.2, 0.2))),
+                    s = (i - 1) / (n - 1),
+                    k = strand,
+                }
+            end
+        end
+        for i = 1, 10 do
+            local d = Vector3.new(helixRng:NextNumber(-1, 1), helixRng:NextNumber(-0.2, 1), helixRng:NextNumber(-1, 1))
+            if d.Magnitude < 0.1 then d = Vector3.new(0, 1, 0) end
+            tr.sparks[i] = {
+                p = add(newPart(Enum.PartType.Ball, i % 2 == 0 and base or base:Lerp(WHITE, 0.6), 1, Vector3.new(0.1, 0.1, 0.1))),
+                vel = (d.Unit - tr.dir * 0.6) * helixRng:NextNumber(9, 18),
+            }
+        end
+    end
+
+    local LT = { rng = Random.new(), MAX = 3, CYCLE = 0.09 }
+
+    function LT.add(tr, part)
+        tr.parts[#tr.parts + 1] = part
+        return part
+    end
+
+    function LT.offs(n)
+        local o = {}
+        for i = 1, n do
+            o[i] = { LT.rng:NextNumber(-1, 1), LT.rng:NextNumber(-1, 1) }
+        end
+        return o
+    end
+
+    function LT.perp(dir)
+        local u = dir:Cross(Vector3.new(0, 1, 0))
+        if u.Magnitude < 0.1 then u = Vector3.new(1, 0, 0) end
+        u = u.Unit
+        return u, dir:Cross(u)
+    end
+
+    function LT.poly(tr, base, n, mul)
+        local poly = { n = n, mul = mul, core = {}, glow = {}, jc = {}, jg = {}, pts = {}, A = LT.offs(n), B = LT.offs(n) }
+        local coreCol = base:Lerp(WHITE, 0.9)
+        for i = 1, n - 1 do
+            poly.glow[i] = LT.add(tr, newPart(Enum.PartType.Cylinder, base, 1, Vector3.new(0.1, 0.2, 0.2)))
+            poly.core[i] = LT.add(tr, newPart(Enum.PartType.Cylinder, coreCol, 1, Vector3.new(0.1, 0.07, 0.07)))
+        end
+        for i = 1, n do
+            poly.jg[i] = LT.add(tr, newPart(Enum.PartType.Ball, base, 1, Vector3.new(0.2, 0.2, 0.2)))
+            poly.jc[i] = LT.add(tr, newPart(Enum.PartType.Ball, coreCol, 1, Vector3.new(0.07, 0.07, 0.07)))
+        end
+        tr.polys[#tr.polys + 1] = poly
+        return poly
+    end
+
+    function LT.points(poly, p0, p1, u, v, amp, blend, age)
+        local n = poly.n
+        local pts = poly.pts
+        for i = 1, n do
+            local s = (i - 1) / (n - 1)
+            local env = math.sin(math.pi * s) ^ 0.7
+            local oa, ob = poly.A[i], poly.B[i]
+            local w = 0.12 * math.sin(age * 23 + i * 1.7)
+            local ox = oa[1] + (ob[1] - oa[1]) * blend + w
+            local oy = oa[2] + (ob[2] - oa[2]) * blend - w
+            pts[i] = p0:Lerp(p1, s) + (u * ox + v * oy) * (amp * env)
+        end
+    end
+
+    function LT.sample(poly, s)
+        local n = poly.n
+        local x = math.clamp(s, 0, 1) * (n - 1) + 1
+        local i0 = math.min(math.floor(x), n - 1)
+        return poly.pts[i0]:Lerp(poly.pts[i0 + 1], x - i0)
+    end
+
+    function LT.draw(poly, lo, hi, cth, gth, ct, gt)
+        local n = poly.n
+        local pts = poly.pts
+        if ct >= 1 or hi <= lo then
+            for i = 1, n - 1 do
+                poly.core[i].Transparency, poly.glow[i].Transparency = 1, 1
+            end
+            for i = 1, n do
+                poly.jc[i].Transparency, poly.jg[i].Transparency = 1, 1
+            end
+            return
+        end
+        cth, gth = cth * poly.mul, gth * poly.mul
+        for i = 1, n - 1 do
+            local s0, s1 = (i - 1) / (n - 1), i / (n - 1)
+            local a0, a1 = math.max(s0, lo), math.min(s1, hi)
+            local c, g = poly.core[i], poly.glow[i]
+            local p0 = pts[i]:Lerp(pts[i + 1], (a0 - s0) / (s1 - s0))
+            local p1 = pts[i]:Lerp(pts[i + 1], (a1 - s0) / (s1 - s0))
+            local len = (p1 - p0).Magnitude
+            if a1 <= a0 or len < 0.02 then
+                c.Transparency, g.Transparency = 1, 1
+            else
+                local cf = CFrame.lookAt((p0 + p1) * 0.5, p1) * ROT_X
+                c.Size, c.CFrame, c.Transparency = Vector3.new(len, cth, cth), cf, ct
+                g.Size, g.CFrame, g.Transparency = Vector3.new(len, gth, gth), cf, gt
+            end
+        end
+        for i = 1, n do
+            local s = (i - 1) / (n - 1)
+            local jc, jg = poly.jc[i], poly.jg[i]
+            if s >= lo and s <= hi then
+                jc.Position, jg.Position = pts[i], pts[i]
+                jc.Size, jg.Size = Vector3.new(cth, cth, cth), Vector3.new(gth, gth, gth)
+                jc.Transparency, jg.Transparency = ct, gt
+            else
+                jc.Transparency, jg.Transparency = 1, 1
+            end
+        end
+    end
+
+    function LT.build(tr, base)
+        local cnt = 0
+        for _, x in ipairs(active) do
+            if x.light then cnt = cnt + 1 end
+        end
+        local idx = 1
+        while cnt >= LT.MAX and idx <= #active do
+            if active[idx].light then
+                destroyTrail(table.remove(active, idx))
+                cnt = cnt - 1
+            else
+                idx = idx + 1
+            end
+        end
+        tr.light, tr.parts, tr.polys, tr.sparks, tr.cycleAt = true, {}, {}, {}, tr.t0
+        tr.u, tr.v = LT.perp(tr.dir)
+        local K = math.clamp(math.floor(tr.total / 3), 8, 20)
+        tr.K = K
+        tr.amp = math.clamp(tr.total * 0.035, 0.6, 3.0)
+        tr.main = LT.poly(tr, base, K + 1, 1)
+        tr.branches = {}
+        local nb = tr.total > 12 and 3 or 1
+        for i = 1, nb do
+            local ri = LT.rng:NextInteger(3, K - 1)
+            local th = LT.rng:NextNumber(0, math.pi * 2)
+            local bdir = (tr.dir * 0.75 + (tr.u * math.cos(th) + tr.v * math.sin(th)) * 0.65).Unit
+            local bu, bv = LT.perp(bdir)
+            tr.branches[i] = {
+                poly = LT.poly(tr, base, 5, 0.55), ri = ri, rs = (ri - 1) / K, dir = bdir, u = bu, v = bv,
+                len = math.clamp(tr.total * 0.14, 2, 9) * LT.rng:NextNumber(0.7, 1.15), seed = LT.rng:NextNumber(0, 6),
+            }
+        end
+        tr.arcs = {}
+        for i = 1, 4 do
+            local ph = (i - 1) / 4 * math.pi * 2 + LT.rng:NextNumber(0, 1.2)
+            local adir = ((tr.u * math.cos(ph) + tr.v * math.sin(ph)) * 0.95 - tr.dir * 0.35).Unit
+            local au, av = LT.perp(adir)
+            tr.arcs[i] = { poly = LT.poly(tr, base, 4, 0.5), dir = adir, u = au, v = av, len = LT.rng:NextNumber(2.2, 3.6) }
+        end
+        tr.aura = LT.add(tr, newPart(Enum.PartType.Cylinder, base, 1, Vector3.new(0.1, 0.9, 0.9)))
+        tr.head = LT.add(tr, newPart(Enum.PartType.Ball, base:Lerp(WHITE, 0.85), 1, Vector3.new(0.4, 0.4, 0.4)))
+        tr.flash = LT.add(tr, newPart(Enum.PartType.Ball, base:Lerp(WHITE, 0.85), 1, Vector3.new(0.4, 0.4, 0.4)))
+        tr.flash2 = LT.add(tr, newPart(Enum.PartType.Ball, base, 1, Vector3.new(1, 1, 1)))
+        tr.mflash = LT.add(tr, newPart(Enum.PartType.Ball, base:Lerp(WHITE, 0.7), 1, Vector3.new(0.3, 0.3, 0.3)))
+        tr.ring = LT.add(tr, newPart(Enum.PartType.Cylinder, base:Lerp(WHITE, 0.5), 1, Vector3.new(0.05, 0.5, 0.5)))
+        for i = 1, 8 do
+            local d = Vector3.new(LT.rng:NextNumber(-1, 1), LT.rng:NextNumber(-0.2, 1), LT.rng:NextNumber(-1, 1))
+            if d.Magnitude < 0.1 then d = Vector3.new(0, 1, 0) end
+            tr.sparks[i] = {
+                p = LT.add(tr, newPart(Enum.PartType.Ball, i % 2 == 0 and base or base:Lerp(WHITE, 0.7), 1, Vector3.new(0.1, 0.1, 0.1))),
+                vel = (d.Unit - tr.dir * 0.6) * LT.rng:NextNumber(9, 18),
+            }
+        end
+    end
+
+    local function spawnTrail(a, b)
+        local total = (b - a).Magnitude
+        if total < 1 then return end
+        while #active >= MAX_TRAILS do
+            destroyTrail(table.remove(active, 1))
+        end
+        local base = TRAIL_COLORS[Settings.BulletTrailColorName or "Red"] or TRAIL_COLORS.Red
+        local tr = { a = a, b = b, dir = (b - a).Unit, total = total, t0 = os.clock(), layers = {}, mode = Settings.BulletTrailMode or "Comet Tail" }
+        if (Settings.BulletTrailStyle or "Classic Beam") == "Plasma Helix" then
+            buildHelix(tr, base)
+            active[#active + 1] = tr
+            return
+        end
+        if (Settings.BulletTrailStyle or "Classic Beam") == "Thunder Strike" then
+            LT.build(tr, base)
+            active[#active + 1] = tr
+            return
+        end
+        for _, L in ipairs(LAYERS) do
+            local col = base:Lerp(Color3.new(1, 1, 1), L.white)
+            local e = { L = L, cyl = newPart(Enum.PartType.Cylinder, col, 1, Vector3.new(0.1, L.thick, L.thick)) }
+            if L.cap then
+                e.tip = newPart(Enum.PartType.Ball, col, 1, Vector3.new(L.thick, L.thick, L.thick))
+                e.tail = newPart(Enum.PartType.Ball, col, 1, Vector3.new(L.thick, L.thick, L.thick))
+            end
+            tr.layers[#tr.layers + 1] = e
+        end
+        tr.flare = newPart(Enum.PartType.Ball, base:Lerp(Color3.new(1, 1, 1), 0.6), 1, Vector3.new(0.1, 0.1, 0.1))
+        tr.flareOuter = newPart(Enum.PartType.Ball, base, 1, Vector3.new(0.1, 0.1, 0.1))
+        active[#active + 1] = tr
+    end
+
+    local function smooth(x) x = math.clamp(x, 0, 1) return x * x * (3 - 2 * x) end
+
+    local function stepHelix(tr, now)
+        local age = now - tr.t0
+        local g = math.clamp(age / GROW_TIME, 0, 1)
+        local eg = 1 - (1 - g) ^ 3
+        local f = (age - HOLD_TIME) / FADE_TIME
+        if f >= 1 then
+            destroyTrail(tr)
+            return true
+        end
+        local ef = smooth(f)
+        local tipPos = tr.a + tr.dir * (tr.total * eg)
+        local tailPos = tr.mode == "Fade Out" and tr.a or (tr.a + tr.dir * (tr.total * ef))
+        local span = tipPos - tailPos
+        local len = span.Magnitude
+        if len < 0.05 then
+            destroyTrail(tr)
+            return true
+        end
+        local cf = CFrame.lookAt((tipPos + tailPos) * 0.5, tipPos) * ROT_X
+        local appear = math.clamp(age / 0.05, 0, 1)
+        local scale = 1 - ef * ef
+        local fade = (1 - ef) * appear
+        local th = math.max(0.01, 0.07 * scale)
+        tr.core.Size, tr.core.CFrame, tr.core.Transparency = Vector3.new(len, th, th), cf, 1 - 0.95 * fade
+        local gth = math.max(0.01, 0.26 * scale * (1 + 0.12 * math.sin(age * 7)))
+        tr.glow.Size, tr.glow.CFrame, tr.glow.Transparency = Vector3.new(len, gth, gth), cf, 1 - 0.3 * fade
+        local spin = age * 13
+        local turns = len / 5
+        for _, b in ipairs(tr.beads) do
+            local s = b.s
+            local env = math.sin(math.pi * s) ^ 0.6
+            local ang = s * turns * 6.2832 - spin + b.k * math.pi
+            local rad = (0.5 + 0.12 * math.sin(age * 3 + s * 6)) * env * (1 - ef * 0.5)
+            b.p.Position = tailPos + span * s + (tr.u * math.cos(ang) + tr.v * math.sin(ang)) * rad
+            local sz = math.max(0.01, (0.1 + 0.14 * env) * scale * (0.7 + 0.3 * s))
+            b.p.Size = Vector3.new(sz, sz, sz)
+            b.p.Transparency = 1 - (0.95 - 0.5 * (1 - s)) * fade
+        end
+        local hs = math.max(0.01, (0.4 + 0.08 * math.sin(age * 18)) * scale)
+        tr.head.Position, tr.head.Size, tr.head.Transparency = tipPos, Vector3.new(hs, hs, hs), 1 - 0.9 * fade
+        local ho = math.max(0.01, (0.95 + 0.15 * math.sin(age * 11)) * scale)
+        tr.halo.Position, tr.halo.Size, tr.halo.Transparency = tipPos, Vector3.new(ho, ho, ho), 1 - 0.25 * fade
+        if age < 0.3 then
+            local em = math.clamp(age / 0.3, 0, 1)
+            local rm = (0.15 + 1.1 * (1 - (1 - em) ^ 3)) * 2
+            tr.mring.Size = Vector3.new(0.04, rm, rm)
+            tr.mring.CFrame = CFrame.lookAt(tr.a, tr.a + tr.dir) * ROT_X
+            tr.mring.Transparency = 0.2 + 0.8 * em
+        else
+            tr.mring.Transparency = 1
+        end
+        local ia = age - GROW_TIME
+        if ia >= 0 and ia < 0.8 then
+            local rcf = CFrame.lookAt(tr.b, tr.b + tr.dir) * ROT_X
+            local e1 = math.clamp(ia / 0.5, 0, 1)
+            local r1 = (0.3 + 3.4 * (1 - (1 - e1) ^ 3)) * 2
+            tr.ring.Size, tr.ring.CFrame, tr.ring.Transparency = Vector3.new(0.05, r1, r1), rcf, 0.15 + 0.85 * e1
+            local e2 = math.clamp((ia - 0.1) / 0.5, 0, 1)
+            if ia >= 0.1 then
+                local r2 = (0.2 + 2.0 * (1 - (1 - e2) ^ 3)) * 2
+                tr.ring2.Size, tr.ring2.CFrame, tr.ring2.Transparency = Vector3.new(0.05, r2, r2), rcf, 0.25 + 0.75 * e2
+            else
+                tr.ring2.Transparency = 1
+            end
+            local life = math.clamp(ia / 0.75, 0, 1)
+            local ssz = math.max(0.01, 0.16 * (1 - life))
+            for _, sp in ipairs(tr.sparks) do
+                sp.p.Position = tr.b + sp.vel * ia + Vector3.new(0, -22 * ia * ia, 0)
+                sp.p.Size = Vector3.new(ssz, ssz, ssz)
+                sp.p.Transparency = 0.05 + 0.95 * life
+            end
+        else
+            tr.ring.Transparency, tr.ring2.Transparency = 1, 1
+            for _, sp in ipairs(tr.sparks) do sp.p.Transparency = 1 end
+        end
+        return false
+    end
+
+    function LT.step(tr, now)
+        local age = now - tr.t0
+        local g = math.clamp(age / GROW_TIME, 0, 1)
+        local eg = 1 - (1 - g) ^ 3
+        local f = (age - HOLD_TIME) / FADE_TIME
+        if f >= 1 then
+            destroyTrail(tr)
+            return true
+        end
+        local ef = smooth(f)
+        local lo = tr.mode == "Fade Out" and 0 or ef
+        local hi = eg
+        if hi - lo < 0.003 then
+            destroyTrail(tr)
+            return true
+        end
+        if now - tr.cycleAt >= LT.CYCLE then
+            tr.cycleAt = now
+            for _, poly in ipairs(tr.polys) do
+                poly.A = poly.B
+                poly.B = LT.offs(poly.n)
+            end
+        end
+        local blend = smooth((now - tr.cycleAt) / LT.CYCLE)
+        local appear = math.clamp(age / 0.04, 0, 1)
+        local fade = (1 - ef) * appear
+        local scale = 1 - ef * ef
+        local pulse = 0.85 + 0.15 * math.sin(age * 37)
+        local boost = 1 + 1.8 * math.max(0, 1 - age / 0.15) ^ 2
+        local cth = 0.07 * scale * boost
+        local gth = 0.24 * scale * boost * (0.92 + 0.08 * math.sin(age * 21))
+        local ct = 1 - 0.97 * fade * pulse
+        local gt = 1 - 0.6 * fade * (0.8 + 0.2 * math.sin(age * 21))
+        LT.points(tr.main, tr.a, tr.b, tr.u, tr.v, tr.amp, blend, age)
+        LT.draw(tr.main, lo, hi, cth, gth, ct, gt)
+        for _, br in ipairs(tr.branches) do
+            local root = tr.main.pts[br.ri]
+            local endP = root + br.dir * (br.len * (0.85 + 0.15 * math.sin(age * 9 + br.seed)))
+            LT.points(br.poly, root, endP, br.u, br.v, tr.amp * 0.5, blend, age)
+            local bhi = math.clamp((hi - br.rs) / 0.1, 0, 1)
+            local ba = (1 - math.clamp((lo - br.rs) / 0.08, 0, 1)) * (0.6 + 0.4 * math.sin(age * 17 + br.seed))
+            if ba < 0.02 then ba = 0 end
+            LT.draw(br.poly, 0, bhi, cth, gth * 0.9, 1 - 0.95 * fade * pulse * ba, 1 - 0.55 * fade * ba)
+        end
+        local tipPos = LT.sample(tr.main, hi)
+        local hs = math.max(0.01, (0.45 + 0.1 * math.sin(age * 19)) * scale * boost * 0.7)
+        tr.head.Position, tr.head.Size, tr.head.Transparency = tipPos, Vector3.new(hs, hs, hs), 1 - 0.9 * fade
+        local aLo, aHi = tr.a:Lerp(tr.b, lo), tr.a:Lerp(tr.b, hi)
+        local alen = (aHi - aLo).Magnitude
+        if alen > 0.05 then
+            local ath = math.max(0.01, 0.9 * scale * (1 + (boost - 1) * 0.5))
+            tr.aura.Size = Vector3.new(alen, ath, ath)
+            tr.aura.CFrame = CFrame.lookAt((aLo + aHi) * 0.5, aHi) * ROT_X
+            tr.aura.Transparency = 1 - 0.1 * fade * pulse
+        else
+            tr.aura.Transparency = 1
+        end
+        if age < 0.14 then
+            local e = age / 0.14
+            local ms = 0.3 + 1.0 * e
+            tr.mflash.Position, tr.mflash.Size, tr.mflash.Transparency = tr.a, Vector3.new(ms, ms, ms), 0.1 + 0.9 * e
+        else
+            tr.mflash.Transparency = 1
+        end
+        local ia = age - GROW_TIME
+        if ia >= 0 and ia < 0.55 then
+            local life = ia / 0.55
+            local e4 = math.clamp(ia / 0.4, 0, 1)
+            local ez = 1 - (1 - e4) ^ 3
+            local s1 = 0.4 + 2.4 * ez
+            tr.flash.Position, tr.flash.Size, tr.flash.Transparency = tr.b, Vector3.new(s1, s1, s1), 0.05 + 0.95 * e4
+            local s2 = 1 + 5 * ez
+            tr.flash2.Position, tr.flash2.Size, tr.flash2.Transparency = tr.b, Vector3.new(s2, s2, s2), 0.6 + 0.4 * e4
+            local r1 = (0.3 + 3.2 * ez) * 2
+            tr.ring.Size = Vector3.new(0.05, r1, r1)
+            tr.ring.CFrame = CFrame.lookAt(tr.b, tr.b + tr.dir) * ROT_X
+            tr.ring.Transparency = 0.15 + 0.85 * e4
+            local ssz = math.max(0.01, 0.16 * (1 - life))
+            for _, sp in ipairs(tr.sparks) do
+                sp.p.Position = tr.b + sp.vel * ia + Vector3.new(0, -22 * ia * ia, 0)
+                sp.p.Size = Vector3.new(ssz, ssz, ssz)
+                sp.p.Transparency = 0.05 + 0.95 * life
+            end
+            local ahi = math.clamp(ia / 0.06, 0, 1)
+            for _, arc in ipairs(tr.arcs) do
+                LT.points(arc.poly, tr.b, tr.b + arc.dir * arc.len, arc.u, arc.v, 0.5, blend, age)
+                LT.draw(arc.poly, 0, ahi, cth * 0.9, gth * 0.8, 1 - 0.95 * (1 - life), 1 - 0.6 * (1 - life))
+            end
+        else
+            tr.flash.Transparency, tr.flash2.Transparency, tr.ring.Transparency = 1, 1, 1
+            for _, sp in ipairs(tr.sparks) do sp.p.Transparency = 1 end
+            for _, arc in ipairs(tr.arcs) do LT.draw(arc.poly, 0, 0, 0, 0, 1, 1) end
+        end
+        return false
+    end
+
+    local function stepTrails()
+        local now = os.clock()
+        for i = #active, 1, -1 do
+            local tr = active[i]
+            if tr.helix then
+                if stepHelix(tr, now) then table.remove(active, i) end
+                continue
+            end
+            if tr.light then
+                if LT.step(tr, now) then table.remove(active, i) end
+                continue
+            end
+            local age = now - tr.t0
+            local g = math.clamp(age / GROW_TIME, 0, 1)
+            local eg = 1 - (1 - g) ^ 3
+            local f = (age - HOLD_TIME) / FADE_TIME
+            if f >= 1 then
+                destroyTrail(tr)
+                table.remove(active, i)
+            else
+                local ef = smooth(f)
+                local tipPos = tr.a + tr.dir * (tr.total * eg)
+                local tailPos = tr.mode == "Fade Out" and tr.a or (tr.a + tr.dir * (tr.total * ef))
+                local len = (tipPos - tailPos).Magnitude
+                if len < 0.05 then
+                    destroyTrail(tr)
+                    table.remove(active, i)
+                else
+                    local mid = (tipPos + tailPos) * 0.5
+                    local cf = CFrame.lookAt(mid, tipPos) * ROT_X
+                    local pulse = 1 + 0.1 * math.sin(age * 5)
+                    local scale = (1 - ef * ef) * pulse
+                    local appear = math.clamp(age / 0.05, 0, 1)
+                    for _, e in ipairs(tr.layers) do
+                        local th = math.max(0.01, e.L.thick * scale)
+                        local tp = 1 - (1 - e.L.transp) * (1 - ef) * appear
+                        e.cyl.Size = Vector3.new(len, th, th)
+                        e.cyl.CFrame = cf
+                        e.cyl.Transparency = tp
+                        if e.tip then
+                            e.tip.Size = Vector3.new(th, th, th)
+                            e.tip.Position = tipPos
+                            e.tip.Transparency = tp
+                            e.tail.Size = Vector3.new(th, th, th)
+                            e.tail.Position = tailPos
+                            e.tail.Transparency = tp
+                        end
+                    end
+                    local s = (age - GROW_TIME) / FLARE_TIME
+                    if s >= 0 and s < 1 then
+                        local es = 1 - (1 - s) ^ 3
+                        local sz = 0.25 + 0.9 * es
+                        tr.flare.Position, tr.flare.Size, tr.flare.Transparency = tr.b, Vector3.new(sz, sz, sz), 0.3 + 0.7 * s
+                        local so = 0.5 + 1.6 * es
+                        tr.flareOuter.Position, tr.flareOuter.Size, tr.flareOuter.Transparency = tr.b, Vector3.new(so, so, so), 0.7 + 0.3 * s
+                    else
+                        tr.flare.Transparency, tr.flareOuter.Transparency = 1, 1
+                    end
+                end
+            end
+        end
+    end
+    trackConn(RunService.RenderStepped:Connect(stepTrails))
+
+    local function fireTrail()
+        local origin = getMuzzle()
+        if not origin then return end
+        local cam = Workspace.CurrentCamera
+        if not cam then return end
+        local endPos
+        if Settings.SilentAim and SilentAim and SilentAim.GetTarget then
+            local ok, who, part = pcall(SilentAim.GetTarget)
+            if ok and typeof(who) == "Instance" and who:IsA("Player") and typeof(part) == "Instance" and part:IsA("BasePart") then
+                endPos = part.Position
+            end
+        end
+        if not endPos then
+            local mp = UserInputService:GetMouseLocation()
+            local ray = cam:ViewportPointToRay(mp.X, mp.Y)
+            local params = RaycastParams.new()
+            params.FilterType = Enum.RaycastFilterType.Exclude
+            params.FilterDescendantsInstances = { LocalPlayer.Character, trailFolder }
+            local hit = Workspace:Raycast(ray.Origin, ray.Direction.Unit * 1000, params)
+            endPos = hit and hit.Position or (ray.Origin + ray.Direction.Unit * 600)
+        end
+        spawnTrail(origin, endPos)
+    end
+
+    local pressed, lastShot = false, 0
+    local clickEdge, holdDrops = false, 0
+    local reloadKeyAt = 0
+    local wasReloading = setmetatable({}, { __mode = "k" })
+    trackConn(UserInputService.InputBegan:Connect(function(input, gpe)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            pressed = not gpe
+            if not gpe then clickEdge, holdDrops = true, 0 end
+        elseif input.KeyCode == Enum.KeyCode.R then
+            reloadKeyAt = os.clock()
+        end
+    end))
+    trackConn(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then pressed = false end
+    end))
+    local AMMO_NAMES = { "CurrentAmmo", "Ammo", "Clip", "Mag", "CurrentClip" }
+    local lastAmmo = setmetatable({}, { __mode = "k" })
+    local function readAmmo(tool)
+        local localAmmo = tonumber(tool:GetAttribute("Local_CurrentAmmo"))
+        if localAmmo then
+            if (tonumber(tool:GetAttribute("Local_ReloadSession")) or 0) > 0 then return 0, true end
+            return localAmmo
+        end
+        if WeaponHUD and WeaponHUD.ReadAmmo then
+            local ok, v = pcall(WeaponHUD.ReadAmmo, tool)
+            if ok and tonumber(v) then return tonumber(v) end
+        end
+        for _, n in ipairs(AMMO_NAMES) do
+            local v = tonumber(tool:GetAttribute(n))
+            if v then return v end
+            local o = tool:FindFirstChild(n)
+            if o and o:IsA("ValueBase") then
+                v = tonumber(o.Value)
+                if v then return v end
+            end
+        end
+        return nil
+    end
+    local predicted = {}
+    local fireInterval, lastDrop = 0.12, 0
+    local autoGun = setmetatable({}, { __mode = "k" })
+    trackConn(RunService.RenderStepped:Connect(function()
+        if not Settings.BulletTrail then
+            if #predicted > 0 then predicted = {} end
+            clickEdge = false
+            return
+        end
+        local char = LocalPlayer.Character
+        local tool = char and char:FindFirstChildOfClass("Tool")
+        if not tool then clickEdge = false return end
+        local now = os.clock()
+        while predicted[1] and now - predicted[1] > 0.8 do table.remove(predicted, 1) end
+        local cur, reloading = readAmmo(tool)
+        local edge = clickEdge
+        clickEdge = false
+        if cur ~= nil then
+            local prev = lastAmmo[tool]
+            lastAmmo[tool] = cur
+            local reloadWindow = reloading or wasReloading[tool] or (now - reloadKeyAt) < 0.8
+            wasReloading[tool] = reloading == true
+            if reloadWindow then
+                if #predicted > 0 then predicted = {} end
+                prev = nil
+            end
+            if prev and cur < prev then
+                if pressed then
+                    holdDrops = holdDrops + 1
+                    if holdDrops >= 2 then autoGun[tool] = true end
+                end
+                if autoGun[tool] then
+                    local gap = now - lastDrop
+                    if gap > 0.03 and gap < 0.8 then fireInterval = math.clamp(gap * 0.9, 0.04, 0.6) end
+                end
+                lastDrop = now
+                if #predicted > 0 then
+                    table.remove(predicted, 1)
+                elseif now - lastShot >= 0.03 then
+                    lastShot = now
+                    pcall(fireTrail)
+                end
+            end
+            local wantsShot = edge or (pressed and autoGun[tool])
+            if wantsShot and cur > 0 and not reloading and now - lastShot >= fireInterval * 0.9 then
+                lastShot = now
+                predicted[#predicted + 1] = now
+                pcall(fireTrail)
+            end
+        elseif edge and now - lastShot >= 0.1 then
+            lastShot = now
+            pcall(fireTrail)
+        end
+    end))
+
+    local hiding = {}
+    local function nearUs(pos)
+        local char = LocalPlayer.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if root and (pos - root.Position).Magnitude < 16 then return true end
+        local cam = Workspace.CurrentCamera
+        return cam ~= nil and (pos - cam.CFrame.Position).Magnitude < 16
+    end
+    local function inCharacter(d)
+        for _, pl in ipairs(Players:GetPlayers()) do
+            if pl.Character and d:IsDescendantOf(pl.Character) then return true end
+        end
+        return false
+    end
+    local function inViewmodel(d)
+        local cam = Workspace.CurrentCamera
+        if not cam or not d:IsDescendantOf(cam) then return false end
+        local vm = cam:FindFirstChildOfClass("Model")
+        return vm ~= nil and d:IsDescendantOf(vm)
+    end
+    local function hideObj(d)
+        if not d or not d.Parent then return end
+        pcall(function()
+            if d:IsA("BasePart") then
+                d.Transparency = 1
+                for _, c in ipairs(d:GetChildren()) do
+                    if c:IsA("Beam") or c:IsA("Trail") or c:IsA("ParticleEmitter") then c.Enabled = false end
+                end
+            elseif d:IsA("Beam") or d:IsA("Trail") or d:IsA("ParticleEmitter") then
+                d.Enabled = false
+            end
+        end)
+    end
+    local function partEndsNearUs(part)
+        local cf, s = part.CFrame, part.Size
+        local axis, half = cf.LookVector, s.Z * 0.5
+        if s.X >= s.Y and s.X >= s.Z then axis, half = cf.RightVector, s.X * 0.5
+        elseif s.Y >= s.X and s.Y >= s.Z then axis, half = cf.UpVector, s.Y * 0.5 end
+        return nearUs(cf.Position) or nearUs(cf.Position + axis * half) or nearUs(cf.Position - axis * half)
+    end
+    local function isGameTracer(d)
+        if d:IsDescendantOf(trailFolder) or inCharacter(d) or inViewmodel(d) then return false end
+        if d:IsA("Beam") then
+            local a0, a1 = d.Attachment0, d.Attachment1
+            return (a0 ~= nil and nearUs(a0.WorldPosition)) or (a1 ~= nil and nearUs(a1.WorldPosition))
+                or (d.Parent ~= nil and d.Parent:IsA("BasePart") and nearUs(d.Parent.Position))
+        elseif d:IsA("Trail") or d:IsA("ParticleEmitter") then
+            local ln = d.Name:lower()
+            if ln:find("flash") or ln:find("muzzle") or ln:find("smoke") or ln:find("shell") then return false end
+            return d.Parent ~= nil and d.Parent:IsA("BasePart") and nearUs(d.Parent.Position)
+        elseif d:IsA("BasePart") then
+            local ln = d.Name:lower()
+            if ln:find("flash") or ln:find("muzzle") or ln:find("shell") then return false end
+            local named = ln:find("bullet") or ln:find("tracer") or ln:find("ray") or ln:find("laser")
+                or ln:find("projectile") or ln:find("pellet") or ln:find("shot")
+            local minD = math.min(d.Size.X, d.Size.Y, d.Size.Z)
+            local looks = named or d:FindFirstChildOfClass("Beam") ~= nil or d:FindFirstChildOfClass("Trail") ~= nil
+                or (d.Material == Enum.Material.Neon and minD <= 1 and not d.CanCollide)
+                or (not d.CanCollide and not d.CanTouch and minD <= 0.6)
+            return looks and partEndsNearUs(d)
+        end
+        return false
+    end
+    local function onNewObj(d)
+        if not Settings.BulletTrail then return end
+        if not (pressed or os.clock() - lastShot < 0.5) then return end
+        if not (d:IsA("BasePart") or d:IsA("Beam") or d:IsA("Trail") or d:IsA("ParticleEmitter")) then return end
+        local function attempt()
+            if d.Parent and not hiding[d] and isGameTracer(d) then
+                hiding[d] = os.clock()
+                hideObj(d)
+            end
+        end
+        attempt()
+        task.defer(attempt)
+        task.delay(0.03, attempt)
+    end
+    trackConn(Workspace.DescendantAdded:Connect(onNewObj))
+    local camConn
+    local function bindCam(cam)
+        if camConn then camConn:Disconnect(); camConn = nil end
+        if cam then camConn = trackConn(cam.DescendantAdded:Connect(onNewObj)) end
+    end
+    bindCam(Workspace.CurrentCamera)
+    trackConn(Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function() bindCam(Workspace.CurrentCamera) end))
+    trackConn(RunService.RenderStepped:Connect(function()
+        if not next(hiding) then return end
+        local now = os.clock()
+        for d, born in pairs(hiding) do
+            if not d.Parent or now - born > 1.2 then hiding[d] = nil else hideObj(d) end
+        end
+    end))
+end)
+
+Controls.BulletTrail = Tabs.Combat:Toggle({ Title = "Bullet Trail", Value = Settings.BulletTrail or false, Callback = function(State) Settings.BulletTrail = State end })
+
+Controls.BulletTrailColorName = Tabs.Combat:Dropdown({
+    Title = "Trail Color",
+    Parent = "Bullet Trail",
+    Values = { "Red", "Purple", "Blue", "Green", "White", "Yellow", "Cyan", "Pink", "Orange" },
+    Value = Settings.BulletTrailColorName or "Red",
+    Callback = function(Value) Settings.BulletTrailColorName = Value or "Red" end,
+})
+
+Controls.BulletTrailStyle = Tabs.Combat:Dropdown({
+    Title = "Trail Style",
+    Parent = "Bullet Trail",
+    Values = { "Classic Beam", "Plasma Helix", "Thunder Strike" },
+    Value = Settings.BulletTrailStyle or "Classic Beam",
+    Callback = function(Value) Settings.BulletTrailStyle = Value or "Classic Beam" end,
+})
+
+Controls.BulletTrailMode = Tabs.Combat:Dropdown({
+    Title = "Trail Mode",
+    Parent = "Bullet Trail",
+    Values = { "Comet Tail", "Fade Out" },
+    Value = Settings.BulletTrailMode or "Comet Tail",
+    Callback = function(Value) Settings.BulletTrailMode = Value or "Comet Tail" end,
+})
 
 Tabs.Combat:Section({ Title = "Wallbang & Melee" })
 
@@ -20996,6 +21959,8 @@ Controls.YDVehicleSpeed = Tabs.Vehicles:Toggle({ Title = "Vehicle Speed", Value 
         VehicleAppearance = false, VehicleAppearanceStyle = "Cyber Cyan", VehicleRimColor = false,
         VehicleRimColorName = "Cyan", VehicleUnderglow = false, VehicleUnderglowColor = "Cyan",
         VehicleSoundEnabled = false, VehicleSoundPreset = "Engine Loop 1", FlingCar = false, FlingCarTarget = "",
+        BulletTrail = false, BulletTrailColorName = "Red", BulletTrailMode = "Comet Tail", BulletTrailStyle = "Classic Beam",
+        KillScreenFx = false, KillScreenMode = "Edge Glow", KillScreenColorName = "Red",
     }
     for _, preset in pairs(PRESETS) do
         for key, value in pairs(FEATURE_DEFAULTS) do
@@ -21009,7 +21974,7 @@ Controls.YDVehicleSpeed = Tabs.Vehicles:Toggle({ Title = "Vehicle Speed", Value 
         "Noclip", "Invisible", "QuickRespawn", "ReturnOnDeath", "AutoCriminal", "AntiAFK",
         "CarFlySpeed", "CarFly", "CarThrowForce", "CarTelekinesis", "CarHighlightMode", "CarHighlight", "CarTornadoRadius", "CarTornadoSpeed", "CarTornado",
         "VehicleAppearanceStyle", "VehicleAppearance", "VehicleRimColorName", "VehicleRimColor", "VehicleUnderglowColor", "VehicleUnderglow", "VehicleSoundPreset", "VehicleSoundEnabled", "FlingCarTarget", "FlingCar",
-        "SilentAimFOVColorName", "SilentAimFOVThickness", "SilentAimFOVFilled", "SilentAimFOVFillTransparency", "SilentAimFOVRainbow", "SilentAimFOVRainbowSpeed", "SilentAimFOVCenterDot", "SilentAimHitPart", "SilentAimFOV", "SilentAimHitChance", "SilentAimWall", "SilentAimTeam", "SilentAimFov", "SilentAim",
+        "KillScreenMode", "KillScreenColorName", "KillScreenFx", "BulletTrailMode", "BulletTrailStyle", "BulletTrailColorName", "BulletTrail", "SilentAimFOVColorName", "SilentAimFOVThickness", "SilentAimFOVFilled", "SilentAimFOVFillTransparency", "SilentAimFOVRainbow", "SilentAimFOVRainbowSpeed", "SilentAimFOVCenterDot", "SilentAimHitPart", "SilentAimFOV", "SilentAimHitChance", "SilentAimWall", "SilentAimTeam", "SilentAimFov", "SilentAim",
         "TargetKillerWeapon", "TargetAntiAimbot", "Wallbang", "WallbangV2", "RiotShieldWallbang", "VehicleWallbang", "MeleeAura", "CustomWeaponAppearance",
         "SpinSpeed", "SpinMode", "Spinbot",
         "AntiFling", "AntiArrest", "AntiVoid", "AntiSitBring", "AntiElectricFence", "AntiSkyBarrier", "AntiRagdoll", "AntiKick", "AntiInvis", "TaseBypass", "ArrestAura",
