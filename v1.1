@@ -17706,6 +17706,104 @@ do
             return holder or nearest
         end
 
+        local creatorMarks = {}
+        local shotMarks = {}
+        local function isShotTracerPart(part)
+            if not part:IsA("BasePart") then return false end
+            local ln = part.Name:lower()
+            if ln:find("flash") or ln:find("muzzle") or ln:find("shell") or ln:find("smoke") then return false end
+            if ln:find("bullet") or ln:find("tracer") or ln:find("ray") or ln:find("laser")
+                or ln:find("projectile") or ln:find("pellet") or ln:find("shot") then return true end
+            local minD = math.min(part.Size.X, part.Size.Y, part.Size.Z)
+            return part.Material == Enum.Material.Neon and minD <= 1 and not part.CanCollide
+        end
+        local function markShot(part)
+            local okA = pcall(function() return part.Position end)
+            if not okA then return end
+            local entry = { a = part.Position, b = part.Position, t = os.clock() }
+            table.insert(shotMarks, entry)
+            if #shotMarks > 24 then table.remove(shotMarks, 1) end
+            task.delay(0.05, function()
+                if part.Parent then pcall(function() entry.b = part.Position end) end
+            end)
+            task.delay(2, function()
+                local idx = table.find(shotMarks, entry)
+                if idx then table.remove(shotMarks, idx) end
+            end)
+        end
+        local function resolveRevengeAttacker(victim, victimHumanoid)
+            local mark = creatorMarks[victim]
+            if mark and os.clock() - mark.t <= 4 and eligibleProtectAttacker(mark.attacker, true) then
+                return mark.attacker
+            end
+            local sources = {}
+            if victimHumanoid then table.insert(sources, victimHumanoid) end
+            if victim and victim.Character then table.insert(sources, victim.Character) end
+            for _, source in ipairs(sources) do
+                local tag = source:FindFirstChild("creator") or source:FindFirstChild("Creator")
+                if tag and tag:IsA("ObjectValue") then
+                    local value = tag.Value
+                    local attacker = value and value:IsA("Player") and value
+                        or (value and value:IsA("Model") and Players:GetPlayerFromCharacter(value))
+                    if eligibleProtectAttacker(attacker, true) then return attacker end
+                end
+            end
+            local victimRoot = victim and victim.Character and (
+                victim.Character:FindFirstChild("HumanoidRootPart")
+                or victim.Character:FindFirstChild("Torso")
+                or victim.Character:FindFirstChild("UpperTorso")
+            )
+            if victimRoot then
+                for i = #shotMarks, 1, -1 do
+                    local m = shotMarks[i]
+                    if os.clock() - m.t > 2 then break end
+                    local dA = (m.a - victimRoot.Position).Magnitude
+                    local dB = (m.b - victimRoot.Position).Magnitude
+                    if dA <= 15 or dB <= 15 then
+                        local fromPos = dA <= 15 and m.b or m.a
+                        local best, bestDist = nil, 30
+                        for _, candidate in ipairs(Players:GetPlayers()) do
+                            if candidate ~= victim and eligibleProtectAttacker(candidate, true) then
+                                local cRoot = candidate.Character and candidate.Character:FindFirstChild("HumanoidRootPart")
+                                if cRoot then
+                                    local distance = (cRoot.Position - fromPos).Magnitude
+                                    if distance < bestDist then
+                                        best, bestDist = candidate, distance
+                                    end
+                                end
+                            end
+                        end
+                        if best then return best end
+                    end
+                end
+                local gunner, gunnerDist = nil, 120
+                for _, candidate in ipairs(Players:GetPlayers()) do
+                    if candidate ~= victim and eligibleProtectAttacker(candidate, true) then
+                        local character = candidate.Character
+                        local targetHumanoid = character and character:FindFirstChildOfClass("Humanoid")
+                        local targetRoot = character and character:FindFirstChild("HumanoidRootPart")
+                        if targetHumanoid and targetHumanoid.Health > 0 and targetRoot then
+                            local heldGun = false
+                            for _, tool in ipairs(character:GetChildren()) do
+                                if tool:IsA("Tool") and isGun(tool) then
+                                    heldGun = true
+                                    break
+                                end
+                            end
+                            if heldGun then
+                                local distance = (targetRoot.Position - victimRoot.Position).Magnitude
+                                if distance < gunnerDist then
+                                    gunner, gunnerDist = candidate, distance
+                                end
+                            end
+                        end
+                    end
+                end
+                if gunner then return gunner end
+            end
+            return nearestProtectAttacker(victim, true, 15)
+        end
+
         local function bindProtectHealth(victim)
             local character = victim and victim.Character
             local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -18278,10 +18376,9 @@ do
                 elseif isTase then
                     attacker = findTaserAttacker(victim)
                 end
-                if not attacker and victimHumanoid then
-                    attacker = resolveProtectAttacker(victim, victimHumanoid, true, 150)
+                if not attacker then
+                    attacker = resolveRevengeAttacker(victim, victimHumanoid)
                 end
-                if not attacker then attacker = nearestProtectAttacker(victim, true, 150) end
                 if attacker and eligibleProtectAttacker(attacker, true) then
                     botAttackTarget = attacker
                     return
@@ -18336,7 +18433,26 @@ do
                 end
                 table.insert(botExtras.revengeConns, humanoid:GetPropertyChangedSignal("WalkSpeed"):Connect(detectTaseStun))
                 table.insert(botExtras.revengeConns, humanoid:GetPropertyChangedSignal("JumpHeight"):Connect(detectTaseStun))
+                local function noteCreatorMark(child)
+                    if botExtras.revengeToken ~= token then return end
+                    if child:IsA("ObjectValue") and (child.Name == "creator" or child.Name == "Creator") then
+                        local value = child.Value
+                        local attacker = value and value:IsA("Player") and value
+                            or (value and value:IsA("Model") and Players:GetPlayerFromCharacter(value))
+                        if attacker and attacker ~= victim then
+                            creatorMarks[victim] = { attacker = attacker, t = os.clock() }
+                        end
+                    end
+                end
+                table.insert(botExtras.revengeConns, humanoid.ChildAdded:Connect(noteCreatorMark))
+                table.insert(botExtras.revengeConns, character.ChildAdded:Connect(noteCreatorMark))
+                for _, child in ipairs(humanoid:GetChildren()) do noteCreatorMark(child) end
             end
+            pcall(function()
+                table.insert(botExtras.revengeConns, workspace.DescendantAdded:Connect(function(d)
+                    if isShotTracerPart(d) then markShot(d) end
+                end))
+            end)
             for _, victim in ipairs(list) do
                 hook(victim, victim.Character)
                 table.insert(botExtras.revengeConns, victim.CharacterAdded:Connect(function(character)
