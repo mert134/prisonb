@@ -17351,8 +17351,54 @@ do
 
         local listenerRoster = {}
         local rosterConfigured = false
+        local botRegState = { last = 0, cache = {}, at = -99 }
+        local function botRegistry(force)
+            local now = os.clock()
+            if not force and now - botRegState.at < 2 then return botRegState.cache end
+            local mates = {}
+            pcall(function()
+                local ctrl = (selectedController and selectedController.UserId) or 0
+                local myId = player.UserId
+                if now - botRegState.last >= 3 then
+                    botRegState.last = now
+                    local keep = {}
+                    if isfile("valkyrie_bots.txt") then
+                        for line in readfile("valkyrie_bots.txt"):gmatch("[^\n]+") do
+                            local uid, t = line:match("^(%-?%d+):%-?%d+:(%d+)$")
+                            if uid and os.time() - (tonumber(t) or 0) <= 12 then
+                                table.insert(keep, line)
+                            end
+                        end
+                    end
+                    local out = { myId .. ":" .. ctrl .. ":" .. os.time() }
+                    for _, line in ipairs(keep) do
+                        if not line:match("^" .. myId .. ":") then table.insert(out, line) end
+                    end
+                    writefile("valkyrie_bots.txt", table.concat(out, "\n"))
+                end
+                if not isfile("valkyrie_bots.txt") then return end
+                for line in readfile("valkyrie_bots.txt"):gmatch("[^\n]+") do
+                    local uid, c, t = line:match("^(%-?%d+):(%-?%d+):(%d+)$")
+                    if uid and tonumber(c) == ctrl and os.time() - (tonumber(t) or 0) <= 12 and tonumber(uid) ~= myId then
+                        local other = Players:GetPlayerByUserId(tonumber(uid))
+                        if other then table.insert(mates, other) end
+                    end
+                end
+            end)
+            botRegState.cache = mates
+            botRegState.at = now
+            return mates
+        end
+
         local function isBotListener(other)
-            return other and ((other == player and botMode) or listenerRoster[other.UserId] == true)
+            if not other then return false end
+            if other == player and botMode then return true end
+            if listenerRoster[other.UserId] == true then return true end
+            local mates = botRegistry(false)
+            for i = 1, #mates do
+                if mates[i] == other then return true end
+            end
+            return false
         end
 
         local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17372,7 +17418,7 @@ do
         end
 
         local function shootBotTarget(target)
-            if not target or target == player or target.Parent ~= Players then return end
+            if not target or target == player or target.Parent ~= Players or isBotListener(target) then return end
             if os.clock() - botFollowState.lastTargetShot < 0.12 then return end
 
             local character = target.Character
@@ -17659,41 +17705,6 @@ do
             {{-1, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {1, 1}},
         }
         local formationIndex, formationSpacing = 1, 4
-
-        local lastBotRegistry = 0
-        local function botRegistry(touch)
-            local mates = {}
-            pcall(function()
-                local ctrl = (selectedController and selectedController.UserId) or 0
-                local myId = player.UserId
-                if touch and os.clock() - lastBotRegistry >= 3 then
-                    lastBotRegistry = os.clock()
-                    local keep = {}
-                    if isfile("valkyrie_bots.txt") then
-                        for line in readfile("valkyrie_bots.txt"):gmatch("[^\n]+") do
-                            local uid, t = line:match("^(%-?%d+):%-?%d+:(%d+)$")
-                            if uid and os.time() - (tonumber(t) or 0) <= 12 then
-                                table.insert(keep, line)
-                            end
-                        end
-                    end
-                    local out = { myId .. ":" .. ctrl .. ":" .. os.time() }
-                    for _, line in ipairs(keep) do
-                        if not line:match("^" .. myId .. ":") then table.insert(out, line) end
-                    end
-                    writefile("valkyrie_bots.txt", table.concat(out, "\n"))
-                end
-                if not isfile("valkyrie_bots.txt") then return end
-                for line in readfile("valkyrie_bots.txt"):gmatch("[^\n]+") do
-                    local uid, c, t = line:match("^(%-?%d+):(%-?%d+):(%d+)$")
-                    if uid and tonumber(c) == ctrl and os.time() - (tonumber(t) or 0) <= 12 and tonumber(uid) ~= myId then
-                        local other = Players:GetPlayerByUserId(tonumber(uid))
-                        if other then table.insert(mates, other) end
-                    end
-                end
-            end)
-            return mates
-        end
 
         local function activeRank()
             if slotManuallySelected then return botSlot, 6 end
@@ -18797,7 +18808,7 @@ do
 
         ydConnect(RunService.Heartbeat, function()
             if not botMode then return end
-            botRegistry(true)
+            botRegistry(false)
             if os.clock() - botExtras.relayLastPoll >= 0.3 then
                 botExtras.relayLastPoll = os.clock()
                 pcall(function()
