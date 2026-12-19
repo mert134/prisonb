@@ -17996,6 +17996,11 @@ do
                 end
             end,
             GetTarget = function() return botAttackTarget end,
+            SetRelay = function(on)
+                BotMenuAPI.relayNoChat = (on == true)
+                return BotMenuAPI.relayNoChat
+            end,
+            GetRelay = function() return BotMenuAPI.relayNoChat == true end,
         }
         local function findCommandPlayer(username)
             if type(username) ~= "string" or username == "" then return nil end
@@ -18038,12 +18043,18 @@ do
             loopHomeTarget = nil,
             loopHomeMode = "follow",
             orbitSpeed = 0.75,
+            relayLastRecord = nil,
+            relayLastPoll = 0,
+            recentCmds = {},
             revengeVictim = nil,
             revengeOnDeath = false,
             flingTargetName = nil,
             revengeCharConn = nil,
             revengeHealthConn = nil,
         }
+        pcall(function()
+            if isfile("valkyrie_relay.txt") then botExtras.relayLastRecord = readfile("valkyrie_relay.txt") end
+        end)
         function botExtras.stopRevenge()
             if botExtras.revengeCharConn then botExtras.revengeCharConn:Disconnect() end
             if botExtras.revengeHealthConn then botExtras.revengeHealthConn:Disconnect() end
@@ -18551,13 +18562,15 @@ do
                 permissionOwnerId = ownerId
             end
         end
-        ydConnect(TextChatService.MessageReceived, function(message)
-            if not message.TextSource or not botMode then return end
-            syncPermissionOwner()
-            local sender = Players:GetPlayerByUserId(message.TextSource.UserId)
-            if not sender or sender == player then return end
+        botExtras.processCommand = function(text, sender, source)
+            source = source or "chat"
+            local key = tostring(sender.UserId) .. "\31" .. text
+            local now = os.clock()
+            local entry = botExtras.recentCmds[key]
+            if entry and entry.source ~= source and now - entry.t < 2 then return end
+            botExtras.recentCmds[key] = { t = now, source = source }
             local isOwner = selectedController ~= nil and sender.UserId == selectedController.UserId
-            local rosterText = message.Text:match("^%.bots%s+(.+)$")
+            local rosterText = text:match("^%.bots%s+(.+)$")
             if isOwner and rosterText then
                 table.clear(listenerRoster)
                 if rosterText:lower() ~= "clear" then
@@ -18571,7 +18584,7 @@ do
                 rosterConfigured = true
                 return
             end
-            local action, username = message.Text:match("^%.([%a]+)%s+@?([%w_]+)%s+[Pp][Ee][Rr][Mm][Ss]%s*$")
+            local action, username = text:match("^%.([%a]+)%s+@?([%w_]+)%s+[Pp][Ee][Rr][Mm][Ss]%s*$")
             if action and isOwner then
                 action = action:lower()
                 if action == "give" or action == "remove" then
@@ -18583,11 +18596,11 @@ do
                 return
             end
             if not isOwner and not authorizedCommandUsers[sender.UserId] then return end
-            if message.Text:lower():match("^%.check%s+perms%s*$") then
+            if text:lower():match("^%.check%s+perms%s*$") then
 
                 return
             end
-            local typeText = message.Text:match("^%.type%s+(.+)$")
+            local typeText = text:match("^%.type%s+(.+)$")
             if typeText then
                 local channel = TextChatService:FindFirstChild("TextChannels") and TextChatService.TextChannels:FindFirstChild("RBXGeneral")
                 if channel then
@@ -18597,14 +18610,29 @@ do
                 end
                 return
             end
-            local orbitName, orbitSpeedText = message.Text:match("^%.orbit%s+([%w_@%.]+)%s+([%d%.]+)%s*$")
+            local orbitName, orbitSpeedText = text:match("^%.orbit%s+([%w_@%.]+)%s+([%d%.]+)%s*$")
             if orbitName then
                 local orbitSpeedValue = tonumber(orbitSpeedText)
                 performBotCommand("orbit", orbitName, sender, (orbitSpeedValue and orbitSpeedValue > 0) and orbitSpeedValue or nil)
                 return
             end
-            local command, argument = message.Text:match("^%.([%a%d]+)%s*([%w_@%.]*)%s*$")
+            local command, argument = text:match("^%.([%a%d]+)%s*([%w_@%.]*)%s*$")
             if command then performBotCommand(command:lower(), argument or "", sender) end
+        end
+        ydConnect(TextChatService.MessageReceived, function(message)
+            if not message.TextSource then return end
+            syncPermissionOwner()
+            local sender = Players:GetPlayerByUserId(message.TextSource.UserId)
+            if not sender then return end
+            if botMode then
+                if sender == player then return end
+                botExtras.processCommand(message.Text, sender, "chat")
+                return
+            end
+            if BotMenuAPI and BotMenuAPI.relayNoChat and message.Text:match("^%.") then
+                local payload = tostring(math.random(1, 1000000000)) .. "-" .. tostring(os.time()) .. "\n" .. tostring(game.JobId) .. "\n" .. tostring(sender.UserId) .. "\n" .. message.Text
+                pcall(function() writefile("valkyrie_relay.txt", payload) end)
+            end
         end)
         ydConnect(Players.PlayerRemoving, function(other)
             listenerRoster[other.UserId] = nil
@@ -18623,6 +18651,22 @@ do
 
         ydConnect(RunService.Heartbeat, function()
             if not botMode then return end
+            if os.clock() - botExtras.relayLastPoll >= 0.3 then
+                botExtras.relayLastPoll = os.clock()
+                pcall(function()
+                    if not isfile("valkyrie_relay.txt") then return end
+                    local payload = readfile("valkyrie_relay.txt")
+                    if type(payload) ~= "string" or payload == botExtras.relayLastRecord then return end
+                    botExtras.relayLastRecord = payload
+                    local _, jobId, uid, body = payload:match("^([^\n]*)\n([^\n]*)\n([^\n]*)\n(.*)$")
+                    if not body or jobId ~= tostring(game.JobId) then return end
+                    local relaySender = Players:GetPlayerByUserId(tonumber(uid) or 0)
+                    if relaySender and relaySender ~= player then
+                        syncPermissionOwner()
+                        botExtras.processCommand(body, relaySender, "relay")
+                    end
+                end)
+            end
 
             if botFollowState.autoGunsBusy then return end
             local char = player.Character
@@ -21118,6 +21162,14 @@ botListenerToggle = Tabs.Target:Toggle({
                 UI:Notify({ Title = "Bots", Content = "Select a controller player first", Duration = 3, Type = "warn" })
             end
         end
+    end,
+})
+
+Controls.BotRelayToggle = Tabs.Target:Toggle({
+    Title = "Enable If Bots Have No Chat (Relay)",
+    Value = false,
+    Callback = function(State)
+        if BotMenuAPI and BotMenuAPI.SetRelay then BotMenuAPI.SetRelay(State) end
     end,
 })
 
