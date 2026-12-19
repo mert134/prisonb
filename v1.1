@@ -18118,27 +18118,38 @@ do
             revengeVictim = nil,
             revengeOnDeath = false,
             flingTargetName = nil,
-            revengeCharConn = nil,
-            revengeHealthConn = nil,
+            revengeConns = {},
+            revengeToken = nil,
         }
         pcall(function()
             if isfile("valkyrie_relay.txt") then botExtras.relayLastRecord = readfile("valkyrie_relay.txt") end
         end)
         function botExtras.stopRevenge()
-            if botExtras.revengeCharConn then botExtras.revengeCharConn:Disconnect() end
-            if botExtras.revengeHealthConn then botExtras.revengeHealthConn:Disconnect() end
-            if botExtras.revengeArrestConn then botExtras.revengeArrestConn:Disconnect() end
-            if botExtras.revengeArrestCharConn then botExtras.revengeArrestCharConn:Disconnect() end
-            botExtras.revengeCharConn, botExtras.revengeHealthConn = nil, nil
-            botExtras.revengeArrestConn, botExtras.revengeArrestCharConn = nil, nil
+            if botExtras.revengeConns then
+                for _, conn in ipairs(botExtras.revengeConns) do
+                    pcall(function() conn:Disconnect() end)
+                end
+            end
+            botExtras.revengeConns = {}
+            botExtras.revengeToken = nil
             botExtras.revengeVictim = nil
             botExtras.revengeOnDeath = false
         end
-        function botExtras.bindRevenge(victim)
+        function botExtras.bindRevenge(victims)
             botExtras.stopRevenge()
-            if not victim then return end
-            botExtras.revengeVictim = victim
-            local function fireAtDoer(victimHumanoid)
+            if type(victims) ~= "table" then victims = { victims } end
+            local seen, list = {}, {}
+            for _, v in ipairs(victims) do
+                if v and v.Parent == Players and not seen[v.UserId] then
+                    seen[v.UserId] = true
+                    table.insert(list, v)
+                end
+            end
+            if #list == 0 then return end
+            local token = {}
+            botExtras.revengeToken = token
+            botExtras.revengeVictim = list[1]
+            local function fireAtDoer(victimHumanoid, victim)
                 local attacker = nil
                 if victimHumanoid then
                     attacker = resolveProtectAttacker(victim, victimHumanoid, true)
@@ -18148,40 +18159,39 @@ do
                     botAttackTarget = attacker
                 end
             end
-            local function hook(character)
+            local function hook(victim, character)
                 local humanoid = character and character:FindFirstChildOfClass("Humanoid")
                 if not humanoid then return end
                 local previous = humanoid.Health
-                if botExtras.revengeHealthConn then botExtras.revengeHealthConn:Disconnect() end
-                botExtras.revengeHealthConn = humanoid.HealthChanged:Connect(function(newHealth)
-                    if botExtras.revengeVictim ~= victim then return end
+                table.insert(botExtras.revengeConns, humanoid.HealthChanged:Connect(function(newHealth)
+                    if botExtras.revengeToken ~= token then return end
                     if newHealth < previous then
-                        fireAtDoer(humanoid)
+                        fireAtDoer(humanoid, victim)
                     end
                     previous = newHealth
-                end)
-                if botExtras.revengeArrestConn then botExtras.revengeArrestConn:Disconnect() end
-                botExtras.revengeArrestConn = character:GetAttributeChangedSignal("Arrested"):Connect(function()
-                    if botExtras.revengeVictim ~= victim then return end
+                end))
+                table.insert(botExtras.revengeConns, character:GetAttributeChangedSignal("Arrested"):Connect(function()
+                    if botExtras.revengeToken ~= token then return end
                     if character:GetAttribute("Arrested") == true then
-                        fireAtDoer(humanoid)
+                        fireAtDoer(humanoid, victim)
                     end
-                end)
+                end))
             end
-            hook(victim.Character)
-            if botExtras.revengeArrestCharConn then botExtras.revengeArrestCharConn:Disconnect() end
-            botExtras.revengeArrestCharConn = victim:GetAttributeChangedSignal("Arrested"):Connect(function()
-                if botExtras.revengeVictim == victim and victim:GetAttribute("Arrested") == true then
-                    local humanoid = victim.Character and victim.Character:FindFirstChildOfClass("Humanoid")
-                    fireAtDoer(humanoid)
-                end
-            end)
-            botExtras.revengeCharConn = victim.CharacterAdded:Connect(function(character)
-                task.spawn(function()
-                    character:WaitForChild("Humanoid", 5)
-                    if botExtras.revengeVictim == victim then hook(character) end
-                end)
-            end)
+            for _, victim in ipairs(list) do
+                hook(victim, victim.Character)
+                table.insert(botExtras.revengeConns, victim.CharacterAdded:Connect(function(character)
+                    task.spawn(function()
+                        character:WaitForChild("Humanoid", 5)
+                        if botExtras.revengeToken == token then hook(victim, character) end
+                    end)
+                end))
+                table.insert(botExtras.revengeConns, victim:GetAttributeChangedSignal("Arrested"):Connect(function()
+                    if botExtras.revengeToken == token and victim:GetAttribute("Arrested") == true then
+                        local humanoid = victim.Character and victim.Character:FindFirstChildOfClass("Humanoid")
+                        fireAtDoer(humanoid, victim)
+                    end
+                end))
+            end
         end
         function botExtras.isElectedBot()
             local members = {player}
@@ -18587,7 +18597,18 @@ do
                     botExtras.bindRevenge(target)
                 end
             elseif command == "revengebot" then
-                botExtras.bindRevenge(player)
+                local victims = { player }
+                for _, mate in ipairs(botRegistry(true)) do
+                    table.insert(victims, mate)
+                end
+                if rosterConfigured then
+                    for _, candidate in ipairs(Players:GetPlayers()) do
+                        if candidate ~= player and listenerRoster[candidate.UserId] then
+                            table.insert(victims, candidate)
+                        end
+                    end
+                end
+                botExtras.bindRevenge(victims)
             elseif command == "gunkill" then
                 local target = findCommandPlayer(argument)
                 if target and not isBotListener(target) and target ~= player and target ~= selectedController then
@@ -18833,7 +18854,7 @@ do
             if not root or not humanoid or humanoid.Health <= 0 then return end
             if autoDefend and protectedPlayer and protectedPlayer.Parent == Players then
 
-                if protectRetaliateUntil <= os.clock() then
+                if protectRetaliateUntil <= os.clock() and not botExtras.revengeToken then
                     botAttackTarget = nil
                 end
             end
