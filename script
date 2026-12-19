@@ -21198,7 +21198,7 @@ pcall(function()
         end
         local char = LocalPlayer.Character
         local tool = char and char:FindFirstChildOfClass("Tool")
-        if not tool then clickEdge = false return end
+        if not tool or not isGun(tool) then clickEdge = false return end
         local now = os.clock()
         while predicted[1] and now - predicted[1] > 0.8 do table.remove(predicted, 1) end
         local cur, reloading = readAmmo(tool)
