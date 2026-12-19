@@ -10,3 +10,8 @@ guard -> guard = hiçbişi yapma
 criminal -> inmates = silahla öldür
 guard -> criminal = silahla öldür
 guard -> suçlu inmates = silahla öldür
+
+priority esp varya ordaki öldürülmesi gerekenlerde 💢 emjoisi oluyo ya heh onlar öldürme izni olan inmates yani suçlu inmates tutuklama inmates ise ⛓️‍💥 emojili inmatesler masum inmatesler ise bu 2 si bulunmayanlar
+
+guard -> tutuklanmalı inmates = tutukla
+guard -> masum inmates hiçbişi yapma
