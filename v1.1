@@ -8589,6 +8589,170 @@ local AimAssist = (function()
     }
 end)()
 
+Settings.AutoHvH = (function()
+    local Enabled = false
+    local Generation = 0
+    local TargetName = ""
+
+    local function resolveTarget()
+        if TargetName == "" then return nil end
+        return game.Players:FindFirstChild(TargetName)
+    end
+
+    local function doTp()
+        local c = LocalPlayer.Character
+        local hp = c and c:FindFirstChild("HumanoidRootPart")
+        if hp then
+            hp.CFrame = CFrame.new(math.random(-388, 85), 148, math.random(1312, 2091))
+        end
+    end
+
+    local function arrestOnce(player)
+        local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        local tRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        if not myRoot or not tRoot then return end
+        local og = myRoot.CFrame
+        pcall(function()
+            myRoot.CFrame = tRoot.CFrame
+            local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+            local arrestRemote = remotes and (remotes:FindFirstChild("ArrestPlayer") or remotes:FindFirstChild("Arrest"))
+            if arrestRemote then
+                if arrestRemote:IsA("RemoteFunction") then
+                    pcall(function() arrestRemote:InvokeServer(player, 1) end)
+                else
+                    pcall(function() arrestRemote:FireServer(player) end)
+                end
+            end
+        end)
+        task.wait(0.2)
+        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            LocalPlayer.Character.HumanoidRootPart.CFrame = og
+        end
+    end
+
+    local function ckillRound(player)
+        local meleeEvent = ReplicatedStorage:FindFirstChild("meleeEvent")
+        if not meleeEvent then return end
+        local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if not myRoot then return end
+        local untilT = os.clock() + 1.2
+        while Enabled and os.clock() < untilT and player.Parent and player.Character do
+            local pch = player.Character
+            local ph = pch and pch:FindFirstChildOfClass("Humanoid")
+            local proot = pch and pch:FindFirstChild("HumanoidRootPart")
+            if not ph or ph.Health <= 0 or not proot then break end
+            if pch:FindFirstChild("ForceField") or pch:FindFirstChildOfClass("ForceField") then break end
+            pcall(function()
+                myRoot.CFrame = proot.CFrame
+                meleeEvent:FireServer(player, 1, 1)
+            end)
+            task.wait(0.05)
+        end
+    end
+
+    local function setEnabled(value)
+        value = value == true
+        if value == Enabled then return Enabled end
+        Enabled = value
+        Generation += 1
+        if not Enabled then return false end
+        local token = Generation
+        task.spawn(function()
+            while Enabled and token == Generation do
+                doTp()
+                local player = resolveTarget()
+                local ch = player and player.Character
+                local thum = ch and ch:FindFirstChildOfClass("Humanoid")
+                local ff = ch and (ch:FindFirstChild("ForceField") or ch:FindFirstChildOfClass("ForceField"))
+                if not ch or not thum or thum.Health <= 0 or ff then
+                    task.wait(0.5)
+                else
+                    local myTeam = LocalPlayer.Team and LocalPlayer.Team.Name or ""
+                    if myTeam == "Guards" then
+                        local pTeam = player.Team and player.Team.Name or ""
+                        if (pTeam == "Inmates" or pTeam == "Criminals") and ch:GetAttribute("Hostile") == true then
+                            arrestOnce(player)
+                            task.wait(0.45)
+                        else
+                            task.wait(0.5)
+                        end
+                    else
+                        ckillRound(player)
+                    end
+                end
+            end
+        end)
+        return true
+    end
+
+    return {
+        Set = setEnabled,
+        SetTargetName = function(name) TargetName = name or "" end,
+        Get = function() return Enabled end,
+        Unload = function() setEnabled(false) end,
+    }
+end)()
+
+Settings.StrongPunch = (function()
+    local Enabled = false
+    local lastSwing = 0
+
+    local function onSwing()
+        if not Enabled then return end
+        if os.clock() - lastSwing < 0.5 then return end
+        local char = LocalPlayer.Character
+        local myRoot = char and char:FindFirstChild("HumanoidRootPart")
+        local tool = char and char:FindFirstChildOfClass("Tool")
+        if tool and isGun(tool) then return end
+        local hit = nil
+        pcall(function() hit = LocalPlayer:GetMouse().Target end)
+        if not hit then return end
+        local model = hit:FindFirstAncestorOfClass("Model")
+        local target = model and game.Players:GetPlayerFromCharacter(model)
+        if not target or target == LocalPlayer then return end
+        local tRoot = model:FindFirstChild("HumanoidRootPart")
+        local tHum = model:FindFirstChildOfClass("Humanoid")
+        if not tRoot or not myRoot or not tHum or tHum.Health <= 0 then return end
+        if (tRoot.Position - myRoot.Position).Magnitude > 25 then return end
+        lastSwing = os.clock()
+        local meleeEvent = ReplicatedStorage:FindFirstChild("meleeEvent")
+        if not meleeEvent then return end
+        task.spawn(function()
+            for _ = 1, 12 do
+                if not Enabled then break end
+                pcall(function() meleeEvent:FireServer(target, 1, 1) end)
+                task.wait(0.02)
+            end
+        end)
+    end
+
+    local inputConn = nil
+    local function setEnabled(value)
+        value = value == true
+        if value == Enabled then return Enabled end
+        Enabled = value
+        if inputConn then inputConn:Disconnect() inputConn = nil end
+        if Enabled then
+            local ok, uis = pcall(function() return game:GetService("UserInputService") end)
+            if ok and uis then
+                inputConn = uis.InputBegan:Connect(function(input, processed)
+                    if processed then return end
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                        task.spawn(onSwing)
+                    end
+                end)
+            end
+        end
+        return true
+    end
+
+    return {
+        Set = setEnabled,
+        Get = function() return Enabled end,
+        Unload = function() setEnabled(false) end,
+    }
+end)()
+
 local MeleeAura = (function()
     local Enabled = false
     local Generation = 0
@@ -17348,6 +17512,38 @@ do
         local orbitStart = 0
         local PROTECT_ORBIT_RADIUS = 3.5
         local botDanceTrack = nil
+        local botEmoteTrack = nil
+        local function stopBotEmote()
+            if botDanceTrack then
+                pcall(function() botDanceTrack:Stop(0) end)
+                botDanceTrack = nil
+            end
+            if botEmoteTrack then
+                pcall(function() botEmoteTrack:Stop(0) end)
+                botEmoteTrack = nil
+            end
+        end
+        local function playBotEmote(name, fallbackId)
+            stopBotEmote()
+            local char = player.Character
+            local emoteHumanoid = char and char:FindFirstChildOfClass("Humanoid")
+            if not emoteHumanoid then return end
+            local ok, played = pcall(function() return emoteHumanoid:PlayEmote(name) end)
+            if (not ok or played == false) and fallbackId then
+                local animator = emoteHumanoid:FindFirstChildOfClass("Animator")
+                if animator then
+                    local anim = Instance.new("Animation")
+                    anim.AnimationId = fallbackId
+                    local loaded, track = pcall(function() return animator:LoadAnimation(anim) end)
+                    if loaded and track then
+                        botEmoteTrack = track
+                        track.Looped = true
+                        track:Play()
+                    end
+                    anim:Destroy()
+                end
+            end
+        end
 
         local listenerRoster = {}
         local rosterConfigured = false
@@ -18107,7 +18303,7 @@ do
         botHelp.TextYAlignment = Enum.TextYAlignment.Top
         botHelp.TextXAlignment = Enum.TextXAlignment.Left
         botHelp.TextColor3 = Color3.fromRGB(170, 225, 230)
-        botHelp.Text = "BOT COMMANDS (type in Roblox chat):\n.give username  - owner grants access (perms optional)\n.remove username  - owner revokes access\n.bots username1,username2,...  - register bot accounts as allies (.bots clear resets)\n.autoarrest  - toggle original Arrest Aura on all bots\n.check perms  - show permitted players\n.protect / .protect username [speed]  - orbit and retaliate (optional orbit speed)\n.kill username  - repeat attack\n.loopkill username  - keep attacking through respawns until .stop\n.orbit  - circle the controller\n.orbit username [speed]  - circle that player (speed default 0.75)\n.bring  - teleport bots to controller\n.stage  - teleport bots to stage coordinates\n.follow  - follow controller\n.follow username  - follow that player\n.dance  - dance\n.meelekill username  - kill that player with fists\n.un<command>  - undo that command (unbring, unloopfollow, ...)\n.stop  - stop all bot actions in place"
+        botHelp.Text = "BOT COMMANDS (type in Roblox chat):\n.give username  - owner grants access (perms optional)\n.remove username  - owner revokes access\n.bots username1,username2,...  - register bot accounts as allies (.bots clear resets)\n.autoarrest  - toggle original Arrest Aura on all bots\n.check perms  - show permitted players\n.protect / .protect username [speed]  - orbit and retaliate (optional orbit speed)\n.kill username  - repeat attack\n.loopkill username  - keep attacking through respawns until .stop\n.orbit  - circle the controller\n.orbit username [speed]  - circle that player (speed default 0.75)\n.bring  - teleport bots to controller\n.stage  - teleport bots to stage coordinates\n.follow  - follow controller\n.follow username  - follow that player\n.dance  - dance\n.dance2 / .dance3 / .wave / .point / .cheer / .laugh  - emotes\n.autohvh username  - hunt that player hit-and-run style\n.spin / .shake / .jump / .sit / .flip  - bot effects (un- stops)\n.circle / .line / .wall / .stack / .scatter  - formations around a player\n.meelekill username  - kill that player with fists\n.un<command>  - undo that command (unbring, unloopfollow, ...)\n.stop  - stop all bot actions in place"
         botHelp.ZIndex = 73
 
         local botLanguages = {"English", "Español", "Français", "日本語", "中文（简体）", "Deutsch"}
@@ -18321,6 +18517,14 @@ do
             flingTargetName = nil,
             revengeConns = {},
             revengeToken = nil,
+            autoHvhTarget = nil,
+            autoHvhLastHop = 0,
+            formationMode = nil,
+            formationAnchor = nil,
+            formationLastMove = 0,
+            spinMode = false,
+            shakeMode = false,
+            jumpMode = false,
         }
         pcall(function()
             if isfile("valkyrie_relay.txt") then botExtras.relayLastRecord = readfile("valkyrie_relay.txt") end
@@ -18600,11 +18804,25 @@ do
                     botFollowState.autoGuns = false
                     botFollowState.autoGunsBusy = false
                     botFollowState.autoGunsGeneration = botFollowState.autoGunsGeneration + 1
-                elseif base == "dance" then
-                    if botDanceTrack then
-                        pcall(function() botDanceTrack:Stop(0) end)
-                        botDanceTrack = nil
-                    end
+                elseif base == "dance" or base == "dance2" or base == "dance3" or base == "wave"
+                    or base == "point" or base == "cheer" or base == "laugh" then
+                    stopBotEmote()
+                elseif base == "autohvh" then
+                    botExtras.autoHvhTarget = nil
+                    loopAttackTarget = nil
+                    botAttackTarget = nil
+                    botExtras.botMeleeOnly = false
+                elseif base == "spin" then
+                    botExtras.spinMode = false
+                elseif base == "shake" then
+                    botExtras.shakeMode = false
+                elseif base == "jump" then
+                    botExtras.jumpMode = false
+                elseif base == "sit" then
+                    if humanoid then humanoid.Sit = false end
+                elseif base == "circle" or base == "line" or base == "wall" or base == "stack" or base == "scatter" then
+                    botExtras.formationMode = nil
+                    botExtras.formationAnchor = nil
                 end
                 return
             end
@@ -18627,16 +18845,19 @@ do
                 botExtras.loopHomeTarget = nil
                 botExtras.flingTargetName = nil
                 botExtras.stopRevenge()
+                botExtras.autoHvhTarget = nil
+                botExtras.spinMode = false
+                botExtras.shakeMode = false
+                botExtras.jumpMode = false
+                botExtras.formationMode = nil
+                botExtras.formationAnchor = nil
                 if VehicleFling then
                     pcall(VehicleFling.Set, false)
                     pcall(VehicleFling.SetTarget, nil)
                 end
                 orbitStart = 0
                 lastAura = os.clock()
-                if botDanceTrack then
-                    pcall(function() botDanceTrack:Stop(0) end)
-                    botDanceTrack = nil
-                end
+                stopBotEmote()
                 if humanoid then
                     for _, track in ipairs(humanoid:GetPlayingAnimationTracks()) do
                         if track.Animation and track.Animation.AnimationId == "rbxassetid://507771019" then
@@ -18762,6 +18983,51 @@ do
                 Settings.Wallbang = true
                 Settings.WallbangV2 = false
                 pcall(function() SilentAim.SetWallbang(true) end)
+            elseif command == "autohvh" then
+                local target = findCommandPlayer(argument)
+                if target and not isBotListener(target) and target ~= player and target ~= selectedController then
+                    botExtras.autoHvhTarget = target
+                    stopProtectMonitoring()
+                    loopAttackTarget = target
+                    protectedPlayer, botLeader, botFollowing = nil, nil, false
+                    botAttackTarget, autoDefend, botOrbit = target, false, false
+                    botExtras.botGunOnly = false
+                    botExtras.botMeleeOnly = true
+                end
+            elseif command == "dance2" or command == "dance3" or command == "wave" or command == "point" or command == "cheer" or command == "laugh" then
+                local fallback = (command == "dance2" and "rbxassetid://182436842")
+                    or (command == "dance3" and "rbxassetid://182435777")
+                    or (command == "wave" and "rbxassetid://128777973")
+                    or nil
+                playBotEmote(command, fallback)
+            elseif command == "spin" then
+                botExtras.spinMode = true
+                botExtras.shakeMode = false
+            elseif command == "shake" then
+                botExtras.shakeMode = true
+                botExtras.spinMode = false
+            elseif command == "jump" then
+                botExtras.jumpMode = true
+            elseif command == "sit" then
+                if humanoid then humanoid.Sit = true end
+            elseif command == "flip" then
+                task.spawn(function()
+                    for _ = 1, 36 do
+                        local r = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+                        if not r then return end
+                        r.CFrame = r.CFrame * CFrame.Angles(math.rad(10), 0, 0)
+                        task.wait(0.02)
+                    end
+                end)
+            elseif command == "circle" or command == "line" or command == "wall" or command == "stack" or command == "scatter" then
+                local target = (argument == "") and sender or findCommandPlayer(argument)
+                if target then
+                    stopProtectMonitoring()
+                    protectedPlayer, botLeader, botFollowing = nil, nil, false
+                    botAttackTarget, autoDefend, botOrbit = nil, false, false
+                    botExtras.formationMode = command
+                    botExtras.formationAnchor = target
+                end
             elseif command == "kill" then
                 local target = findCommandPlayer(argument)
                 if target and not isBotListener(target) and target ~= player and target ~= selectedController then
@@ -19135,6 +19401,22 @@ do
             local root = char and char:FindFirstChild("HumanoidRootPart")
             local humanoid = char and char:FindFirstChildOfClass("Humanoid")
             if not root or not humanoid or humanoid.Health <= 0 then return end
+            if botExtras.autoHvhTarget then
+                if botExtras.autoHvhTarget.Parent ~= Players then
+                    botExtras.autoHvhTarget = nil
+                else
+                    local tChar = botExtras.autoHvhTarget.Character
+                    local tHum = tChar and tChar:FindFirstChildOfClass("Humanoid")
+                    local tFF = tChar and (tChar:FindFirstChild("ForceField") or tChar:FindFirstChildOfClass("ForceField"))
+                    if not tChar or not tHum or tHum.Health <= 0 or tFF then
+                        if os.clock() - (botExtras.autoHvhLastHop or 0) >= 1.2 then
+                            botExtras.autoHvhLastHop = os.clock()
+                            root.CFrame = CFrame.new(math.random(-388, 85), 148, math.random(1312, 2091))
+                        end
+                        return
+                    end
+                end
+            end
             if autoDefend and protectedPlayer and protectedPlayer.Parent == Players then
 
                 if protectRetaliateUntil <= os.clock() and not botExtras.revengeToken then
@@ -19210,6 +19492,17 @@ do
                     end
                 end
             end
+            if botExtras.spinMode then
+                root.CFrame = root.CFrame * CFrame.Angles(0, 0.22, 0)
+                return
+            end
+            if botExtras.shakeMode then
+                root.CFrame = root.CFrame * CFrame.Angles(0, math.sin(os.clock() * 18) * 0.28, 0)
+                return
+            end
+            if botExtras.jumpMode then
+                humanoid.Jump = true
+            end
             if attackRoot then
                 local rank, count = activeRank()
                 local angle = (rank - 1) * (2 * math.pi / count)
@@ -19224,6 +19517,29 @@ do
                     shootBotTarget(botAttackTarget)
                     if validAuraTarget(botAttackTarget, root.Position, AURA_RADIUS) and not botExtras.botGunOnly then
                         originalMeleeAuraAttack(botAttackTarget)
+                    end
+                end
+            elseif botExtras.formationMode and botExtras.formationAnchor and botExtras.formationAnchor.Parent == Players then
+                local aRoot = botExtras.formationAnchor.Character and botExtras.formationAnchor.Character:FindFirstChild("HumanoidRootPart")
+                if aRoot then
+                    local rank, count = activeRank()
+                    if botExtras.formationMode == "circle" then
+                        local angle = (rank - 1) * (2 * math.pi / math.max(count, 1))
+                        local pos = aRoot.Position + Vector3.new(math.cos(angle) * 10, 0, math.sin(angle) * 10)
+                        root.CFrame = CFrame.lookAt(pos, Vector3.new(aRoot.Position.X, pos.Y, aRoot.Position.Z))
+                    elseif botExtras.formationMode == "line" then
+                        local pos = aRoot.Position - aRoot.CFrame.LookVector * 7 + aRoot.CFrame.RightVector * ((rank - (count + 1) / 2) * 4)
+                        root.CFrame = CFrame.lookAt(pos, Vector3.new(aRoot.Position.X, pos.Y, aRoot.Position.Z))
+                    elseif botExtras.formationMode == "wall" then
+                        local pos = aRoot.Position + aRoot.CFrame.LookVector * 7 + aRoot.CFrame.RightVector * ((rank - (count + 1) / 2) * 4)
+                        root.CFrame = CFrame.lookAt(pos, aRoot.Position)
+                    elseif botExtras.formationMode == "stack" then
+                        root.CFrame = CFrame.new(aRoot.Position + Vector3.new(0, 4 + (rank - 1) * 5, 0)) * (aRoot.CFrame - aRoot.CFrame.Position)
+                    elseif botExtras.formationMode == "scatter" then
+                        if os.clock() - (botExtras.formationLastMove or 0) >= 2 then
+                            botExtras.formationLastMove = os.clock()
+                            root.CFrame = CFrame.new(aRoot.Position + Vector3.new(math.random(-25, 25), 0, math.random(-25, 25)))
+                        end
                     end
                 end
             elseif botFollowing and botLeader and botLeader.Parent == Players then
@@ -20670,6 +20986,9 @@ Controls.AlwaysSprint = Tabs.Player:Toggle({
         if AlwaysSprint and AlwaysSprint.Set then AlwaysSprint.Set(State) end
     end,
 })
+
+Tabs.Player:Section({ Title = "Strong Punch" })
+Controls.StrongPunch = Tabs.Player:Toggle({ Title = "Strong Punch (burst hits on punch)", Value = false, Callback = function(State) Settings.StrongPunch.Set(State) end })
 
 Tabs.Player:Section({ Title = "Noclip & Stealth" })
 
@@ -22371,6 +22690,76 @@ end)
 game.Players.PlayerRemoving:Connect(function(p)
     if p ~= LocalPlayer then scheduleDropdownRefresh() end
 end)
+
+;(function()
+Tabs.Target:Section({ Title = "AutoHvH" })
+
+local hvhSelectedName = ""
+local hvhDisplayToName = {}
+local function hvhDisplayFor(p)
+    if p.DisplayName == p.Name then return p.Name end
+    return p.DisplayName .. " (" .. p.Name .. ")"
+end
+local function getHvhValues()
+    local values, plist = {}, {}
+    hvhDisplayToName = {}
+    for _, p in ipairs(game.Players:GetPlayers()) do
+        if p ~= LocalPlayer then table.insert(plist, p) end
+    end
+    table.sort(plist, function(a, b) return hvhDisplayFor(a) < hvhDisplayFor(b) end)
+    for _, p in ipairs(plist) do
+        local disp = hvhDisplayFor(p)
+        hvhDisplayToName[disp] = p.Name
+        table.insert(values, disp)
+    end
+    return values
+end
+
+local hvhDropdown = Tabs.Target:Dropdown({
+    Title = "HvH Player",
+    Values = getHvhValues(),
+    Value = nil,
+    Callback = function(Value)
+        local name = hvhDisplayToName[Value]
+        if name then
+            hvhSelectedName = name
+            Settings.AutoHvH.SetTargetName(name)
+        end
+    end,
+})
+
+local hvhToggle
+hvhToggle = Tabs.Target:Toggle({
+    Title = "AutoHvH",
+    Value = false,
+    Callback = function(State)
+        if State and hvhSelectedName == "" then
+            UI:Notify({ Title = "Error", Content = "First, choose a player", Duration = 3 })
+            task.spawn(function()
+                if hvhToggle and hvhToggle.Set then hvhToggle:Set(false) end
+            end)
+            return
+        end
+        Settings.AutoHvH.Set(State)
+    end,
+})
+
+local _hvhRefreshScheduled = false
+local function scheduleHvhRefresh()
+    if _hvhRefreshScheduled then return end
+    _hvhRefreshScheduled = true
+    task.delay(0.3, function()
+        _hvhRefreshScheduled = false
+        pcall(function() hvhDropdown:Refresh(getHvhValues()) end)
+    end)
+end
+game.Players.PlayerAdded:Connect(function(p)
+    if p ~= LocalPlayer then scheduleHvhRefresh() end
+end)
+game.Players.PlayerRemoving:Connect(function(p)
+    if p ~= LocalPlayer then scheduleHvhRefresh() end
+end)
+end)()
 
 Tabs.Target:Section({ Title = "Force Kick" })
 Controls.YDForceKick = Tabs.Target:Button({ Title = "Force Kick", Callback = function()
