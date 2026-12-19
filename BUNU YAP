@@ -1,25 +1,7 @@
-kk bunları ekle:
+kk bunu yapma bunu kaldır bu çok bozuyo eskisi gibi yap ve bunlarıda yap:
 
 
 
-eğer birisi bota ateş ederse ateş eden kişiyi öldürsün bu komutun adı revengebot olsun ve revengebota bunları ekle:
+herşeyin un olsun mesala .unbring
 
-
-
-eğer ateş edilirse, öldürülürse, arrestlenirse, meele punch atılırsa onu yapan kişiyi öldürsün botlar
-
-
-
-revengev2 kaldır revenge kalsın sadece revengedede bunlar olsun:
-
-
-
-ateş edilirse, öldürülürse, arrestlenirse, meele punchlanırsa bunu yapan kişiyi öldürsün botlar
-
-
-
-.type <text> ekle tüm botlar yazılan texti chate yazsınlar mesala .type hello yazdım tüm botlar hello yazsın
-
-
-
-birde forcekick olsun fling olsun ona tüm botlar yerine sadece bir bot gitsin botlar nası birbirini anlayacak bu scripti açan herkes birbirini görcek eğer bot control açıksa ve bot control kişisi aynıysa onunda bir bot olduğunu anlasın ve aralarından biri gitsin hepsi birden yapmaya çalışınca üst üste biniyo olmuyo
+.unloopfollow falan bide protectde speed ekleme olsun protect <user> <speed> gibi form ları kaldır form1 formc falan revengelerde çalışmıyo eskiden çalışıyodu ama şuan niyeyse çalışmıyo kill aura çalışıyo ama bi sorun var mesala .killaura ali yapıyorum ali yi düşman olarak algılayıp aliye sıkıyolar diğerlerine sıkmıyolar bunu düzelt mesala .fling ve .forcekick komutları için tüm botlar gidiyo sadece 1 bot gitsin aralarından biri gitsin bringcar çalışmıyo .kill dursun ama .meelekill ekle yumruklarla öldürsün .give çalışmıyo give perm çalışmıyo botlarımın chati olmadığındanda olabilir .give ali yapıyorum ali .kill ahmet yapıyo ahmeti öldürmeye gitmiyo
