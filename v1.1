@@ -17422,6 +17422,7 @@ do
             if os.clock() - botFollowState.lastTargetShot < 0.12 then return end
 
             local character = target.Character
+            if character and hasShield(character, false) then return end
             local humanoid = character and character:FindFirstChildOfClass("Humanoid")
             local hitPart = character and (
                 character:FindFirstChild("Head")
@@ -17542,7 +17543,7 @@ do
             if target.Parent ~= Players or not target.Character then return false end
             local targetHum = target.Character:FindFirstChildOfClass("Humanoid")
             local targetRoot = target.Character:FindFirstChild("HumanoidRootPart")
-            return targetHum and targetHum.Health > 0 and targetRoot and (targetRoot.Position - origin).Magnitude <= radius
+            return targetHum and targetHum.Health > 0 and targetRoot and not hasShield(target.Character, false) and (targetRoot.Position - origin).Magnitude <= radius
         end
 
         local PROTECT_DAMAGE_RADIUS = 24
@@ -17562,7 +17563,7 @@ do
                 and (ignoreTeam or not sameNonNeutralTeam(candidate, player))
         end
 
-        local function nearestProtectAttacker(victim, ignoreTeam)
+        local function nearestProtectAttacker(victim, ignoreTeam, radius)
             local victimCharacter = victim and victim.Character
             local victimRoot = victimCharacter and (
                 victimCharacter:FindFirstChild("HumanoidRootPart")
@@ -17571,7 +17572,7 @@ do
             )
             if not victimRoot then return nil end
 
-            local nearest, nearestDistance = nil, PROTECT_FALLBACK_ATTACK_RADIUS
+            local nearest, nearestDistance = nil, radius or PROTECT_FALLBACK_ATTACK_RADIUS
             for _, candidate in ipairs(Players:GetPlayers()) do
                 if candidate ~= victim and eligibleProtectAttacker(candidate, ignoreTeam)
                     and (ignoreTeam or not sameNonNeutralTeam(candidate, victim)) then
@@ -17589,18 +17590,76 @@ do
             return nearest
         end
 
-        local function resolveProtectAttacker(victim, victimHumanoid, ignoreTeam)
-
-            local tag = victimHumanoid:FindFirstChild("creator")
-                or victimHumanoid:FindFirstChild("Creator")
-            if tag and tag:IsA("ObjectValue") then
-                local value = tag.Value
-                local attacker = value and value:IsA("Player") and value
-                    or (value and value:IsA("Model") and Players:GetPlayerFromCharacter(value))
-                if eligibleProtectAttacker(attacker, ignoreTeam) then return attacker end
+        local function resolveProtectAttacker(victim, victimHumanoid, ignoreTeam, fallbackRadius)
+            local tagSources = {}
+            if victimHumanoid then table.insert(tagSources, victimHumanoid) end
+            if victim and victim.Character then table.insert(tagSources, victim.Character) end
+            for _, source in ipairs(tagSources) do
+                local tag = source:FindFirstChild("creator") or source:FindFirstChild("Creator")
+                if tag and tag:IsA("ObjectValue") then
+                    local value = tag.Value
+                    local attacker = value and value:IsA("Player") and value
+                        or (value and value:IsA("Model") and Players:GetPlayerFromCharacter(value))
+                    if eligibleProtectAttacker(attacker, ignoreTeam) then return attacker end
+                end
             end
 
-            return nearestProtectAttacker(victim, ignoreTeam)
+            return nearestProtectAttacker(victim, ignoreTeam, fallbackRadius)
+        end
+
+        local function findTaserAttacker(victim)
+            local victimCharacter = victim and victim.Character
+            local victimRoot = victimCharacter and (
+                victimCharacter:FindFirstChild("HumanoidRootPart")
+                or victimCharacter:FindFirstChild("Torso")
+                or victimCharacter:FindFirstChild("UpperTorso")
+            )
+            if not victimRoot then return nil end
+            local holder, holderDistance = nil, 120
+            local nearest, nearestDistance = nil, 60
+            for _, candidate in ipairs(Players:GetPlayers()) do
+                if candidate ~= victim and eligibleProtectAttacker(candidate, true) then
+                    local character = candidate.Character
+                    local targetHumanoid = character and character:FindFirstChildOfClass("Humanoid")
+                    local targetRoot = character and (
+                        character:FindFirstChild("HumanoidRootPart")
+                        or character:FindFirstChild("Torso")
+                        or character:FindFirstChild("UpperTorso")
+                    )
+                    if targetHumanoid and targetHumanoid.Health > 0 and targetRoot then
+                        local distance = (targetRoot.Position - victimRoot.Position).Magnitude
+                        if distance < nearestDistance then
+                            nearest, nearestDistance = candidate, distance
+                        end
+                        if distance < holderDistance then
+                            local holdsTaser = false
+                            if character then
+                                for _, tool in ipairs(character:GetChildren()) do
+                                    if tool:IsA("Tool") and tool.Name:lower():find("tase", 1, true) then
+                                        holdsTaser = true
+                                        break
+                                    end
+                                end
+                            end
+                            if not holdsTaser then
+                                local backpack = candidate:FindFirstChildOfClass("Backpack")
+                                if backpack then
+                                    for _, tool in ipairs(backpack:GetChildren()) do
+                                        if tool:IsA("Tool") and tool.Name:lower():find("tase", 1, true) then
+                                            holdsTaser = true
+                                            break
+                                        end
+                                    end
+                                end
+                            end
+                            if holdsTaser then
+                                holder, holderDistance = candidate, distance
+                            end
+                        end
+                    end
+                end
+            end
+            return holder or nearest
         end
 
         local function bindProtectHealth(victim)
@@ -18149,15 +18208,56 @@ do
             local token = {}
             botExtras.revengeToken = token
             botExtras.revengeVictim = list[1]
-            local function fireAtDoer(victimHumanoid, victim)
-                local attacker = nil
-                if victimHumanoid then
-                    attacker = resolveProtectAttacker(victim, victimHumanoid, true)
+            pcall(function()
+                local gunRemotes = ReplicatedStorage:FindFirstChild("GunRemotes")
+                local playerTased = gunRemotes and gunRemotes:FindFirstChild("PlayerTased")
+                if playerTased and playerTased:IsA("RemoteEvent") then
+                    table.insert(botExtras.revengeConns, playerTased.OnClientEvent:Connect(function(...)
+                        if botExtras.revengeToken ~= token then return end
+                        local by = nil
+                        for i = 1, select("#", ...) do
+                            local arg = select(i, ...)
+                            if typeof(arg) == "Instance" and arg:IsA("Player") then
+                                by = arg
+                                break
+                            end
+                        end
+                        local myHumanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+                        fireAtDoer(myHumanoid, player, by, true)
+                    end))
                 end
-                if not attacker then attacker = nearestProtectAttacker(victim, true) end
+            end)
+            local function fireAtDoer(victimHumanoid, victim, extraAttacker, isTase)
+                local attacker = nil
+                if extraAttacker and eligibleProtectAttacker(extraAttacker, true) then
+                    attacker = extraAttacker
+                elseif isTase then
+                    attacker = findTaserAttacker(victim)
+                end
+                if not attacker and victimHumanoid then
+                    attacker = resolveProtectAttacker(victim, victimHumanoid, true, 150)
+                end
+                if not attacker then attacker = nearestProtectAttacker(victim, true, 150) end
                 if attacker and eligibleProtectAttacker(attacker, true) then
                     botAttackTarget = attacker
+                    return
                 end
+                task.defer(function()
+                    if botExtras.revengeToken ~= token then return end
+                    local late = nil
+                    if victimHumanoid then
+                        local tag = victimHumanoid:FindFirstChild("creator") or victimHumanoid:FindFirstChild("Creator")
+                        if not tag and victim and victim.Character then
+                            tag = victim.Character:FindFirstChild("creator") or victim.Character:FindFirstChild("Creator")
+                        end
+                        local value = tag and tag:IsA("ObjectValue") and tag.Value
+                        late = value and value:IsA("Player") and value
+                            or (value and value:IsA("Model") and Players:GetPlayerFromCharacter(value))
+                    end
+                    if late and eligibleProtectAttacker(late, true) then
+                        botAttackTarget = late
+                    end
+                end)
             end
             local function hook(victim, character)
                 local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -18176,6 +18276,22 @@ do
                         fireAtDoer(humanoid, victim)
                     end
                 end))
+                table.insert(botExtras.revengeConns, humanoid.AnimationPlayed:Connect(function(track)
+                    if botExtras.revengeToken ~= token then return end
+                    local anim = track and track.Animation
+                    local animId = anim and anim.AnimationId or ""
+                    if animId ~= "" and (animId:find("279227693", 1, true) or animId:find("279229192", 1, true)) then
+                        fireAtDoer(humanoid, victim, nil, true)
+                    end
+                end))
+                local function detectTaseStun()
+                    if botExtras.revengeToken ~= token then return end
+                    if humanoid.Health > 0 and humanoid.WalkSpeed == 0 and humanoid.JumpHeight == 0 then
+                        fireAtDoer(humanoid, victim, nil, true)
+                    end
+                end
+                table.insert(botExtras.revengeConns, humanoid:GetPropertyChangedSignal("WalkSpeed"):Connect(detectTaseStun))
+                table.insert(botExtras.revengeConns, humanoid:GetPropertyChangedSignal("JumpHeight"):Connect(detectTaseStun))
             end
             for _, victim in ipairs(list) do
                 hook(victim, victim.Character)
@@ -18877,6 +18993,9 @@ do
             if botAttackTarget and (not attackRoot or not attackHum or attackHum.Health <= 0 or botAttackTarget.Parent ~= Players) then
 
                 botAttackTarget = nil
+                attackRoot = nil
+            end
+            if botAttackTarget and attackRoot and hasShield(botAttackTarget.Character, false) then
                 attackRoot = nil
             end
             if not attackRoot then
