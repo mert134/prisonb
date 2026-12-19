@@ -8628,6 +8628,170 @@ local AimAssist = (function()
     }
 end)()
 
+Settings.AutoHvH = (function()
+    local Enabled = false
+    local Generation = 0
+    local TargetName = ""
+
+    local function resolveTarget()
+        if TargetName == "" then return nil end
+        return game.Players:FindFirstChild(TargetName)
+    end
+
+    local function doTp()
+        local c = LocalPlayer.Character
+        local hp = c and c:FindFirstChild("HumanoidRootPart")
+        if hp then
+            hp.CFrame = CFrame.new(math.random(-388, 85), 148, math.random(1312, 2091))
+        end
+    end
+
+    local function arrestOnce(player)
+        local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        local tRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+        if not myRoot or not tRoot then return end
+        local og = myRoot.CFrame
+        pcall(function()
+            myRoot.CFrame = tRoot.CFrame
+            local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+            local arrestRemote = remotes and (remotes:FindFirstChild("ArrestPlayer") or remotes:FindFirstChild("Arrest"))
+            if arrestRemote then
+                if arrestRemote:IsA("RemoteFunction") then
+                    pcall(function() arrestRemote:InvokeServer(player, 1) end)
+                else
+                    pcall(function() arrestRemote:FireServer(player) end)
+                end
+            end
+        end)
+        task.wait(0.2)
+        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            LocalPlayer.Character.HumanoidRootPart.CFrame = og
+        end
+    end
+
+    local function ckillRound(player)
+        local meleeEvent = ReplicatedStorage:FindFirstChild("meleeEvent")
+        if not meleeEvent then return end
+        local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if not myRoot then return end
+        local untilT = os.clock() + 1.2
+        while Enabled and os.clock() < untilT and player.Parent and player.Character do
+            local pch = player.Character
+            local ph = pch and pch:FindFirstChildOfClass("Humanoid")
+            local proot = pch and pch:FindFirstChild("HumanoidRootPart")
+            if not ph or ph.Health <= 0 or not proot then break end
+            if pch:FindFirstChild("ForceField") or pch:FindFirstChildOfClass("ForceField") then break end
+            pcall(function()
+                myRoot.CFrame = proot.CFrame
+                meleeEvent:FireServer(player, 1, 1)
+            end)
+            task.wait(0.05)
+        end
+    end
+
+    local function setEnabled(value)
+        value = value == true
+        if value == Enabled then return Enabled end
+        Enabled = value
+        Generation += 1
+        if not Enabled then return false end
+        local token = Generation
+        task.spawn(function()
+            while Enabled and token == Generation do
+                doTp()
+                local player = resolveTarget()
+                local ch = player and player.Character
+                local thum = ch and ch:FindFirstChildOfClass("Humanoid")
+                local ff = ch and (ch:FindFirstChild("ForceField") or ch:FindFirstChildOfClass("ForceField"))
+                if not ch or not thum or thum.Health <= 0 or ff then
+                    task.wait(0.5)
+                else
+                    local myTeam = LocalPlayer.Team and LocalPlayer.Team.Name or ""
+                    if myTeam == "Guards" then
+                        local pTeam = player.Team and player.Team.Name or ""
+                        if (pTeam == "Inmates" or pTeam == "Criminals") and ch:GetAttribute("Hostile") == true then
+                            arrestOnce(player)
+                            task.wait(0.45)
+                        else
+                            task.wait(0.5)
+                        end
+                    else
+                        ckillRound(player)
+                    end
+                end
+            end
+        end)
+        return true
+    end
+
+    return {
+        Set = setEnabled,
+        SetTargetName = function(name) TargetName = name or "" end,
+        Get = function() return Enabled end,
+        Unload = function() setEnabled(false) end,
+    }
+end)()
+
+Settings.StrongPunch = (function()
+    local Enabled = false
+    local lastSwing = 0
+
+    local function onSwing()
+        if not Enabled then return end
+        if os.clock() - lastSwing < 0.5 then return end
+        local char = LocalPlayer.Character
+        local myRoot = char and char:FindFirstChild("HumanoidRootPart")
+        local tool = char and char:FindFirstChildOfClass("Tool")
+        if tool and isGun(tool) then return end
+        local hit = nil
+        pcall(function() hit = LocalPlayer:GetMouse().Target end)
+        if not hit then return end
+        local model = hit:FindFirstAncestorOfClass("Model")
+        local target = model and game.Players:GetPlayerFromCharacter(model)
+        if not target or target == LocalPlayer then return end
+        local tRoot = model:FindFirstChild("HumanoidRootPart")
+        local tHum = model:FindFirstChildOfClass("Humanoid")
+        if not tRoot or not myRoot or not tHum or tHum.Health <= 0 then return end
+        if (tRoot.Position - myRoot.Position).Magnitude > 25 then return end
+        lastSwing = os.clock()
+        local meleeEvent = ReplicatedStorage:FindFirstChild("meleeEvent")
+        if not meleeEvent then return end
+        task.spawn(function()
+            for _ = 1, 12 do
+                if not Enabled then break end
+                pcall(function() meleeEvent:FireServer(target, 1, 1) end)
+                task.wait(0.02)
+            end
+        end)
+    end
+
+    local inputConn = nil
+    local function setEnabled(value)
+        value = value == true
+        if value == Enabled then return Enabled end
+        Enabled = value
+        if inputConn then inputConn:Disconnect() inputConn = nil end
+        if Enabled then
+            local ok, uis = pcall(function() return game:GetService("UserInputService") end)
+            if ok and uis then
+                inputConn = uis.InputBegan:Connect(function(input, processed)
+                    if processed then return end
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                        task.spawn(onSwing)
+                    end
+                end)
+            end
+        end
+        return true
+    end
+
+    return {
+        Set = setEnabled,
+        Get = function() return Enabled end,
+        Unload = function() setEnabled(false) end,
+    }
+end)()
+
 local MeleeAura = (function()
     local Enabled = false
     local Generation = 0
@@ -19891,6 +20055,9 @@ Controls.AlwaysSprint = Tabs.Player:Toggle({
     end,
 })
 
+Tabs.Player:Section({ Title = "Strong Punch" })
+Controls.StrongPunch = Tabs.Player:Toggle({ Title = "Strong Punch (burst hits on punch)", Value = false, Callback = function(State) Settings.StrongPunch.Set(State) end })
+
 Tabs.Player:Section({ Title = "Noclip & Stealth" })
 
 Controls.Noclip = Tabs.Player:Toggle({ Title = "Noclip", Value = false, Callback = function(State) Settings.Noclip = State updateNoclip() end })
@@ -21591,6 +21758,76 @@ end)
 game.Players.PlayerRemoving:Connect(function(p)
     if p ~= LocalPlayer then scheduleDropdownRefresh() end
 end)
+
+;(function()
+Tabs.Target:Section({ Title = "AutoHvH" })
+
+local hvhSelectedName = ""
+local hvhDisplayToName = {}
+local function hvhDisplayFor(p)
+    if p.DisplayName == p.Name then return p.Name end
+    return p.DisplayName .. " (" .. p.Name .. ")"
+end
+local function getHvhValues()
+    local values, plist = {}, {}
+    hvhDisplayToName = {}
+    for _, p in ipairs(game.Players:GetPlayers()) do
+        if p ~= LocalPlayer then table.insert(plist, p) end
+    end
+    table.sort(plist, function(a, b) return hvhDisplayFor(a) < hvhDisplayFor(b) end)
+    for _, p in ipairs(plist) do
+        local disp = hvhDisplayFor(p)
+        hvhDisplayToName[disp] = p.Name
+        table.insert(values, disp)
+    end
+    return values
+end
+
+local hvhDropdown = Tabs.Target:Dropdown({
+    Title = "HvH Player",
+    Values = getHvhValues(),
+    Value = nil,
+    Callback = function(Value)
+        local name = hvhDisplayToName[Value]
+        if name then
+            hvhSelectedName = name
+            Settings.AutoHvH.SetTargetName(name)
+        end
+    end,
+})
+
+local hvhToggle
+hvhToggle = Tabs.Target:Toggle({
+    Title = "AutoHvH",
+    Value = false,
+    Callback = function(State)
+        if State and hvhSelectedName == "" then
+            UI:Notify({ Title = "Error", Content = "First, choose a player", Duration = 3 })
+            task.spawn(function()
+                if hvhToggle and hvhToggle.Set then hvhToggle:Set(false) end
+            end)
+            return
+        end
+        Settings.AutoHvH.Set(State)
+    end,
+})
+
+local _hvhRefreshScheduled = false
+local function scheduleHvhRefresh()
+    if _hvhRefreshScheduled then return end
+    _hvhRefreshScheduled = true
+    task.delay(0.3, function()
+        _hvhRefreshScheduled = false
+        pcall(function() hvhDropdown:Refresh(getHvhValues()) end)
+    end)
+end
+game.Players.PlayerAdded:Connect(function(p)
+    if p ~= LocalPlayer then scheduleHvhRefresh() end
+end)
+game.Players.PlayerRemoving:Connect(function(p)
+    if p ~= LocalPlayer then scheduleHvhRefresh() end
+end)
+end)()
 
 Tabs.Target:Section({ Title = "Force Kick" })
 Controls.YDForceKick = Tabs.Target:Button({ Title = "Force Kick", Callback = function()
