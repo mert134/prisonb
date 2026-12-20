@@ -19227,13 +19227,19 @@ do
                 botExtras.fxFlags[command] = true
                 ensureBotFx()
             elseif command == "ripple" or command == "pulse" or command == "sine" or command == "stadium" or command == "tornado" or command == "zigzag" or command == "float" or command == "pendulum" or command == "bounce" then
+                local target = (argument == "") and sender or findCommandPlayer(argument)
+                botExtras.formationAnchor = target or botExtras.formationAnchor or sender
                 botExtras.waveMode = command
                 botExtras.reactMode = nil
             elseif command == "bow" or command == "domino" then
+                local target = (argument == "") and sender or findCommandPlayer(argument)
+                botExtras.formationAnchor = target or botExtras.formationAnchor or sender
                 botExtras.reactMode = command
                 botExtras.reactStart = os.clock()
                 botExtras.reactUntil = os.clock() + 2.6
             elseif command == "sleep" or command == "march" or command == "applause" or command == "crawl" then
+                local target = (argument == "") and sender or findCommandPlayer(argument)
+                botExtras.formationAnchor = target or botExtras.formationAnchor or sender
                 botExtras.reactMode = command
                 botExtras.reactStart = os.clock()
                 botExtras.reactUntil = 1e12
@@ -19607,9 +19613,12 @@ do
             if not mode then return false end
             local anchor = botExtras.formationAnchor
             if not anchor or anchor.Parent ~= Players then
-                anchor = player
-                botExtras.formationAnchor = anchor
+                anchor = selectedController
             end
+            if not anchor or anchor.Parent ~= Players then
+                return false
+            end
+            botExtras.formationAnchor = anchor
             local aRoot = anchor.Character and anchor.Character:FindFirstChild("HumanoidRootPart")
             local rank, count = activeRank()
             local ap = aRoot and aRoot.Position or root.Position
@@ -19620,10 +19629,10 @@ do
                 if botExtras.reactUntil and now > botExtras.reactUntil then
                     botExtras.reactMode = nil
                 elseif botExtras.reactMode == "bow" then
-                    root.CFrame = CFrame.lookAt(ap - aLook * 5 + aRight * gap * 2.4, ap) * CFrame.Angles(math.rad(-72), 0, 0)
+                    root.CFrame = CFrame.lookAt(ap - aLook * 5 + aRight * gap * 2, ap) * CFrame.Angles(math.rad(-72), 0, 0)
                     return true
                 elseif botExtras.reactMode == "sleep" then
-                    local pos = ap - aLook * 6 + aRight * gap * 3
+                    local pos = ap - aLook * 6 + aRight * gap * 2.4
                     root.CFrame = CFrame.lookAt(pos, pos + aLook) * CFrame.Angles(math.rad(-80), 0, 0)
                     return true
                 elseif botExtras.reactMode == "domino" then
@@ -19632,23 +19641,23 @@ do
                     if phase > 0 and phase < 1.2 then
                         tilt = math.rad(80) * math.min(phase * 4, 1) * math.min((1.2 - phase) * 3, 1)
                     end
-                    local pos = ap - aLook * 7 + aRight * gap * 2.6
+                    local pos = ap - aLook * 6 + aRight * gap * 2.2
                     root.CFrame = CFrame.lookAt(pos, ap) * CFrame.Angles(0, 0, tilt)
                     return true
                 elseif botExtras.reactMode == "crawl" then
                     local ang = now * 0.9 + rank * 0.85
-                    local pos = ap + Vector3.new(math.cos(ang) * 8, 0.7, math.sin(ang) * 8)
+                    local pos = ap + Vector3.new(math.cos(ang) * 6, 0.7, math.sin(ang) * 6)
                     root.CFrame = CFrame.lookAt(pos, ap) * CFrame.Angles(math.rad(62), 0, 0)
                     return true
                 elseif botExtras.reactMode == "applause" then
                     if math.sin(now * 11 + rank) > 0.2 then humanoid.Jump = true end
-                    local pos = ap - aLook * 5 + aRight * gap * 2.2
+                    local pos = ap - aLook * 5 + aRight * gap * 1.9
                     root.CFrame = CFrame.lookAt(pos, ap) * CFrame.Angles(0, math.sin(now * 11) * 0.22, 0)
                     return true
                 elseif botExtras.reactMode == "march" then
                     local ang = now * 0.35 + rank * 0.55
                     local bob = math.abs(math.sin(now * 5 + rank * 0.7)) * 1.4
-                    local pos = ap + Vector3.new(math.cos(ang) * 9, bob, math.sin(ang) * 9)
+                    local pos = ap + Vector3.new(math.cos(ang) * 7, bob, math.sin(ang) * 7)
                     root.CFrame = CFrame.lookAt(pos, ap)
                     return true
                 end
@@ -19656,44 +19665,44 @@ do
             if botExtras.waveMode then
                 local wm = botExtras.waveMode
                 if wm == "ripple" then
-                    local r = 7 + ((now * 11 + rank * 4.5) % 26)
+                    local r = 5 + ((now * 6 + rank * 3) % 8)
                     local ang = rank * 2.399 + now * 0.25
                     root.CFrame = CFrame.lookAt(ap + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r), ap)
                 elseif wm == "pulse" then
-                    local r = 13 + math.sin(now * 2.2 + rank * 0.55) * 8
+                    local r = 8 + math.sin(now * 2.2 + rank * 0.55) * 4
                     local ang = rank * 2.399
                     root.CFrame = CFrame.lookAt(ap + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r), ap)
                 elseif wm == "sine" then
                     local ang = (rank / math.max(count, 1)) * math.pi * 2 + now * 0.5
-                    local r = 14 + math.sin(now * 2.4 + rank * 1.1) * 6
+                    local r = 9 + math.sin(now * 2.4 + rank * 1.1) * 3.5
                     root.CFrame = CFrame.lookAt(ap + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r), ap)
                 elseif wm == "stadium" then
                     local ang = (rank / math.max(count, 1)) * math.pi * 2
-                    local pos = ap + Vector3.new(math.cos(ang) * 12, 0, math.sin(ang) * 12)
+                    local pos = ap + Vector3.new(math.cos(ang) * 8, 0, math.sin(ang) * 8)
                     if math.sin(now * 2.6 - rank * 0.85) > 0.55 then humanoid.Jump = true end
                     root.CFrame = CFrame.lookAt(pos, ap)
                 elseif wm == "tornado" then
                     local ang = now * 2.2 + rank * 0.85
-                    local y = 2 + ((now * 3.4 + rank * 2.6) % 20)
-                    local pos = ap + Vector3.new(math.cos(ang) * 6.5, y, math.sin(ang) * 6.5)
+                    local y = 1 + ((now * 2 + rank * 1.8) % 9)
+                    local pos = ap + Vector3.new(math.cos(ang) * 4.5, y, math.sin(ang) * 4.5)
                     root.CFrame = CFrame.lookAt(pos, ap)
                 elseif wm == "zigzag" then
                     local t = (now * 2.6 + rank * 0.9) % 2
                     local zz = (t < 1 and t or (2 - t)) * 2 - 1
-                    local pos = ap - aLook * (6 + rank * 1.2) + aRight * (zz * 12)
+                    local pos = ap - aLook * (4 + rank * 0.8) + aRight * (zz * 6)
                     root.CFrame = CFrame.lookAt(pos, ap)
                 elseif wm == "float" then
                     local ang = rank * 2.399 + now * 0.22
-                    local pos = ap + Vector3.new(math.cos(ang) * 10, 1.2 + math.sin(now * 1.4 + rank) * 1.6, math.sin(ang) * 10)
+                    local pos = ap + Vector3.new(math.cos(ang) * 7, 1.2 + math.sin(now * 1.4 + rank) * 1.6, math.sin(ang) * 7)
                     root.CFrame = CFrame.lookAt(pos, ap)
                 elseif wm == "pendulum" then
                     local ang = math.sin(now * 1.7 + rank * 0.35) * 1.05
-                    local pos = ap + (aRight * math.sin(ang) - aLook * math.cos(ang)) * 11
+                    local pos = ap + (aRight * math.sin(ang) - aLook * math.cos(ang)) * 8
                     root.CFrame = CFrame.lookAt(pos, ap)
                 elseif wm == "bounce" then
                     humanoid.Jump = true
                     local ang = rank * 2.399 + now * 0.4
-                    local pos = ap + Vector3.new(math.cos(ang) * 11, 0, math.sin(ang) * 11)
+                    local pos = ap + Vector3.new(math.cos(ang) * 7, 0, math.sin(ang) * 7)
                     root.CFrame = CFrame.lookAt(pos, ap)
                 end
                 return true
