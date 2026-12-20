@@ -21425,6 +21425,10 @@ Settings.ForceKick = {
     end,
     StartFling = function(target)
         if not target or target.Parent ~= players or target == localp then return false end
+        if is_blacklisted(target) then
+            notify("ForceKick", "Fling blocked: " .. target.Name .. " is blacklisted (ID: " .. target.UserId .. ")", 4)
+            return false
+        end
         Settings.ForceKick._flingTarget = target
         task.spawn(function()
             while Settings.ForceKick._flingTarget == target and target.Parent == players do
@@ -21464,11 +21468,23 @@ local function kick(arg)
 end
 
 local function forcekick(arg)
-    kick(arg)
+    local target, err = findpl(arg)
+    if not target then
+        notify("ForceKick", err or "Player not found", 5)
+        return
+    end
+    if target == localp then
+        notify("ForceKick", "Can't fling yourself", 4)
+        return
+    end
+    stopkick = false
+    if Settings.ForceKick.StartFling(target) then
+        notify("ForceKick", "Flinging " .. target.Name, 4)
+    end
 end
 
 local function unkick()
-    kick_stop()
+    Settings.ForceKick.Stop()
 end
 
     local function launchOriginalForceKick()
@@ -21784,32 +21800,38 @@ end
 makeBtn("ForceKick", Color3.fromRGB(48, 31, 57), function()
     local name = box.Text:match("^%s*(.-)%s*$")
     if name == "" then
-        setKickStatus("Failed to kick - enter a player name", Color3.fromRGB(255, 70, 70))
+        setKickStatus("Failed to fling - enter a player name", Color3.fromRGB(255, 70, 70))
         notify("ForceKick", "Enter a player name", 3)
         return
     end
 
     local target, err = findpl(name)
     if not target or target == localp then
-        setKickStatus("Failed to kick - " .. tostring(err or "player not found"), Color3.fromRGB(255, 70, 70))
+        setKickStatus("Failed to fling - " .. tostring(err or "player not found"), Color3.fromRGB(255, 70, 70))
         return
     end
 
     local targetName = target.Name
-    setKickStatus("Kicking " .. targetName .. "...", Color3.fromRGB(235, 205, 90))
+    setKickStatus("Flinging " .. targetName .. "...", Color3.fromRGB(235, 205, 90))
     stopkick = false
     task.spawn(forcekick, targetName)
 
     task.spawn(function()
         local deadline = os.clock() + 25
+        local gotFlung = false
         while gui.Parent and not stopkick and target.Parent == players and os.clock() < deadline do
+            local hum = target.Character and target.Character:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health <= 0 then
+                gotFlung = true
+                break
+            end
             task.wait(0.2)
         end
         if not gui.Parent or stopkick then return end
-        if target.Parent ~= players then
-            setKickStatus("Successfully kicked " .. targetName, Color3.fromRGB(70, 235, 105))
+        if gotFlung or target.Parent ~= players then
+            setKickStatus("Successfully flung " .. targetName, Color3.fromRGB(70, 235, 105))
         else
-            setKickStatus("Failed to kick " .. targetName .. " - try again", Color3.fromRGB(255, 70, 70))
+            setKickStatus("Failed to fling " .. targetName .. " - try again", Color3.fromRGB(255, 70, 70))
         end
     end)
 end)
