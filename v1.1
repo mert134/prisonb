@@ -611,7 +611,7 @@ end)()
 local Settings = {
     AntiJump = true,
     AntiAFK = true,
-    AntiFling = true,
+    AntiFling = false,
     AntiArrest = false,
     AntiVoid = true,
     AntiSitBring = false,
@@ -8696,33 +8696,45 @@ end)()
 Settings.StrongPunch = (function()
     local Enabled = false
     local lastSwing = 0
+    local burstActive = false
 
     local function onSwing()
-        if not Enabled then return end
+        if not Enabled or burstActive then return end
         if os.clock() - lastSwing < 0.5 then return end
         local char = LocalPlayer.Character
         local myRoot = char and char:FindFirstChild("HumanoidRootPart")
         local tool = char and char:FindFirstChildOfClass("Tool")
         if tool and isGun(tool) then return end
-        local hit = nil
-        pcall(function() hit = LocalPlayer:GetMouse().Target end)
-        if not hit then return end
-        local model = hit:FindFirstAncestorOfClass("Model")
-        local target = model and game.Players:GetPlayerFromCharacter(model)
-        if not target or target == LocalPlayer then return end
-        local tRoot = model:FindFirstChild("HumanoidRootPart")
-        local tHum = model:FindFirstChildOfClass("Humanoid")
-        if not tRoot or not myRoot or not tHum or tHum.Health <= 0 then return end
-        if (tRoot.Position - myRoot.Position).Magnitude > 25 then return end
+        if not myRoot then return end
+        -- single target only (like the bot meleekill): nearest player in punch range
+        local target, bestDist = nil, 12
+        for _, plr in ipairs(game.Players:GetPlayers()) do
+            if plr ~= LocalPlayer then
+                local c = plr.Character
+                local hum = c and c:FindFirstChildOfClass("Humanoid")
+                local root = c and c:FindFirstChild("HumanoidRootPart")
+                if hum and hum.Health > 0 and root
+                    and not c:FindFirstChild("ForceField") and not c:FindFirstChildOfClass("ForceField") then
+                    local dist = (root.Position - myRoot.Position).Magnitude
+                    if dist < bestDist then
+                        bestDist = dist
+                        target = plr
+                    end
+                end
+            end
+        end
+        if not target then return end
         lastSwing = os.clock()
         local meleeEvent = ReplicatedStorage:FindFirstChild("meleeEvent")
         if not meleeEvent then return end
+        burstActive = true
         task.spawn(function()
             for _ = 1, 12 do
                 if not Enabled then break end
                 pcall(function() meleeEvent:FireServer(target, 1, 1) end)
                 task.wait(0.02)
             end
+            burstActive = false
         end)
     end
 
@@ -11286,37 +11298,256 @@ local VehicleCosmetics = (function()
 end)()
 
 local VehicleFling = (function()
-    -- Fling Car rides the ForceKick car-physics fling (kick_perform 20000-vel mode).
-    local Enabled, TargetName, Notifier = false, nil, nil
+    local CONFIG = {
+        MAX_CARS = 8, CAR_LIFETIME = 2.5, OSC_PERIOD = 1.6,
+        POS_A = Vector3.new(624.04, 95.30, 2494.65), POS_B = Vector3.new(589.04, 95.30, 2494.25),
+        BUTTON_INDEX_A = 4, BUTTON_INDEX_B = 5,
+    }
+    local Enabled, LoopActive = false, false
+    local TargetName, Notifier = nil, nil
+    local Remote, Buttons, CarContainer = nil, nil, nil
+    local PoolConnection, OscConnection, CharacterConnection
+    local PoolThread, MainThread
+    local carPool, spawnCenter = {}, nil
+    local spawnWindow, lastEnd, savedCFrame, lastControlledPosition = false, nil, nil, nil
+    local spawnGeneration = 0
+    local oscStart = 0
+
+    local function ensureRefs()
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        if not Remote or not Remote.Parent then Remote = remotes and remotes:FindFirstChild("InteractWithItem") end
+        local items = Workspace:FindFirstChild("Prison_ITEMS")
+        if not Buttons or not Buttons.Parent then Buttons = items and items:FindFirstChild("buttons") end
+        if not CarContainer or not CarContainer.Parent then CarContainer = Workspace:FindFirstChild("CarContainer") end
+        return Remote ~= nil and Buttons ~= nil and CarContainer ~= nil
+    end
+    local function getRoot()
+        local character = LocalPlayer.Character
+        return character and character:FindFirstChild("HumanoidRootPart")
+    end
+    local function getCarRoot(model)
+        if not model or not model.Parent then return nil end
+        return model:FindFirstChildWhichIsA("VehicleSeat", true)
+            or model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
+    end
+    local function getSpawner(index)
+        if not Buttons then return nil end
+        local holder = Buttons:GetChildren()[index]
+        local spawner = holder and (holder:FindFirstChild("Car Spawner") or holder:FindFirstChild("Car Spawner", true))
+        return spawner and spawner:IsA("BasePart") and spawner or nil
+    end
+    local function closestSpawner()
+        local root = getRoot()
+        if not root or not Buttons then return nil end
+        local best, bestDistance
+        for _, object in ipairs(Buttons:GetDescendants()) do
+            if object.Name == "Car Spawner" and object:IsA("BasePart") then
+                local distance = (object.Position - root.Position).Magnitude
+                if not bestDistance or distance < bestDistance then best, bestDistance = object, distance end
+            end
+        end
+        return best
+    end
     local function notify(message)
         if type(Notifier) == "function" then task.spawn(function() pcall(Notifier, message) end) end
     end
-    local function stopFling()
-        if Settings.ForceKick and Settings.ForceKick.Stop then pcall(Settings.ForceKick.Stop) end
+    local function trackSpawnedCar(model)
+        if not spawnWindow or not model or not model:IsA("Model") then return end
+        task.delay(0.2, function()
+            if not Enabled or not spawnWindow or not CarContainer or model.Parent ~= CarContainer then return end
+            local root = getCarRoot(model)
+            if not root or not spawnCenter or (root.Position - spawnCenter).Magnitude > 90 then return end
+            for _, entry in ipairs(carPool) do if entry.Model == model then return end end
+            table.insert(carPool, { Model = model, Born = os.clock() })
+        end)
     end
-    local function startFling()
-        local target = TargetName and Players:FindFirstChild(TargetName)
-        if not target or not (Settings.ForceKick and Settings.ForceKick.StartFling) then return false end
-        if Settings.ForceKick.StartFling(target) ~= true then return false end
-        notify("Now flinging " .. target.Name .. " with car physics.")
+    local function fireSpawner(spawner)
+        if not spawner or not Remote then return end
+        spawnGeneration += 1
+        local token = spawnGeneration
+        spawnCenter, spawnWindow = spawner.Position, true
+        task.delay(0.55, function()
+            if token == spawnGeneration then spawnWindow = false end
+        end)
+        task.spawn(function() pcall(function() Remote:InvokeServer(spawner) end) end)
+    end
+    local function maintainPool()
+        local now = os.clock()
+        for i = #carPool, 1, -1 do
+            local entry = carPool[i]
+            if not entry.Model or not entry.Model.Parent then
+                table.remove(carPool, i)
+            elseif now - entry.Born >= CONFIG.CAR_LIFETIME then
+                pcall(function() entry.Model:Destroy() end)
+                table.remove(carPool, i)
+            end
+        end
+        while #carPool > CONFIG.MAX_CARS do
+            local entry = table.remove(carPool, 1)
+            if entry and entry.Model and entry.Model.Parent then pcall(function() entry.Model:Destroy() end) end
+        end
+    end
+    local function startPool()
+        if PoolThread then return end
+        PoolThread = task.spawn(function()
+            local tries = 0
+            while Enabled and not ensureRefs() and tries < 40 do
+                tries += 1
+                task.wait(0.25)
+            end
+            if not Enabled or not ensureRefs() then PoolThread = nil; return end
+            if PoolConnection then PoolConnection:Disconnect() end
+            PoolConnection = CarContainer.ChildAdded:Connect(trackSpawnedCar)
+            while Enabled do maintainPool(); task.wait(0.1) end
+            PoolThread = nil
+        end)
+    end
+    local function stopPool()
+        if PoolConnection then PoolConnection:Disconnect(); PoolConnection = nil end
+        if PoolThread then pcall(task.cancel, PoolThread); PoolThread = nil end
+        spawnGeneration += 1
+        spawnWindow = false
+        for _, entry in ipairs(carPool) do
+            if entry.Model and entry.Model.Parent then pcall(function() entry.Model:Destroy() end) end
+        end
+        table.clear(carPool)
+    end
+    local function ownsSeat(seat)
+        if type(isnetworkowner) == "function" then
+            local ok, owned = pcall(isnetworkowner, seat)
+            if ok then return owned == true end
+        end
+        local ok, owner = pcall(function() return seat:GetNetworkOwner() end)
+        return ok and owner == LocalPlayer
+    end
+    local function applyExploit(seat, targetRoot)
+        if not seat or not seat.Parent or not targetRoot or not targetRoot.Parent then return end
+        pcall(function()
+            seat.AssemblyLinearVelocity = Vector3.new(10000, 10000, 0)
+            seat.CFrame = CFrame.new(targetRoot.Position) * CFrame.new(-2, 0, -12)
+        end)
+        if type(sethiddenproperty) == "function" then
+            pcall(sethiddenproperty, seat, "PhysicsRepRootPart", targetRoot)
+            local env = (type(getgenv) == "function" and getgenv()) or _G
+            local handleType = env and env.InstanceHandle
+            if type(handleType) == "table" and type(handleType.new) == "function" then
+                pcall(function() sethiddenproperty(seat, "PhysicsRepRootRef", handleType.new(targetRoot)) end)
+            end
+        end
+    end
+    local function restoreLocalPosition()
+        local root = getRoot()
+        if root and savedCFrame and lastControlledPosition and (root.Position - lastControlledPosition).Magnitude < 80 then
+            pcall(function() root.CFrame = savedCFrame; root.AssemblyLinearVelocity = Vector3.zero end)
+        end
+        savedCFrame, lastControlledPosition = nil, nil
+    end
+    local function onOscStep()
+        if not Enabled or not LoopActive then return end
+        local root = getRoot()
+        if not root then return end
+        if not savedCFrame then savedCFrame = root.CFrame end
+        local phase = ((os.clock() - oscStart) % CONFIG.OSC_PERIOD) / CONFIG.OSC_PERIOD
+        local tri = phase < 0.5 and phase * 2 or 2 - phase * 2
+        local t = (1 - math.cos(tri * math.pi)) * 0.5
+        local position = CONFIG.POS_A:Lerp(CONFIG.POS_B, t)
+        root.CFrame = CFrame.new(position)
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
+        lastControlledPosition = position
+        local endpoint = tri < 0.05 and "A" or (tri > 0.95 and "B" or nil)
+        if endpoint and endpoint ~= lastEnd then
+            lastEnd = endpoint
+            local spawner = getSpawner(endpoint == "A" and CONFIG.BUTTON_INDEX_A or CONFIG.BUTTON_INDEX_B) or closestSpawner()
+            if spawner then fireSpawner(spawner) end
+        end
+    end
+    local function startOscillation()
+        if OscConnection then return end
+        oscStart, lastEnd = os.clock(), nil
+        OscConnection = RunService.Heartbeat:Connect(onOscStep)
+    end
+    local function stopOscillation()
+        if OscConnection then OscConnection:Disconnect(); OscConnection = nil end
+        lastEnd = nil
+        restoreLocalPosition()
+    end
+    local function mainLoop()
+        while Enabled and LoopActive do
+            local target = TargetName and Players:FindFirstChild(TargetName)
+            if not target then
+                if TargetName then notify("Fling Car target left; select another player.") end
+                TargetName = nil
+                break
+            end
+            local character = target.Character
+            local targetRoot = character and character:FindFirstChild("HumanoidRootPart")
+            local targetHumanoid = character and character:FindFirstChildOfClass("Humanoid")
+            if not targetRoot or (targetHumanoid and targetHumanoid.Health <= 0) then
+                task.wait(0.2)
+            else
+                for _, entry in ipairs(carPool) do
+                    local model = entry.Model
+                    if model and model.Parent then
+                        for _, object in ipairs(model:GetDescendants()) do
+                            if object:IsA("VehicleSeat") and ownsSeat(object) then
+                                pcall(applyExploit, object, targetRoot)
+                            end
+                        end
+                    end
+                end
+                task.wait()
+            end
+        end
+        LoopActive = false
+        stopOscillation()
+    end
+    local function startLoop()
+        if LoopActive or not Enabled or not TargetName or not ensureRefs() then return false end
+        LoopActive = true
+        startOscillation()
+        MainThread = task.spawn(function()
+            local ok, err = pcall(mainLoop)
+            if not ok then warn("[VehicleFling] " .. tostring(err)) end
+            LoopActive = false
+            stopOscillation()
+            MainThread = nil
+        end)
         return true
+    end
+    local function stopLoop()
+        LoopActive = false
+        stopOscillation()
+        if MainThread then pcall(task.cancel, MainThread); MainThread = nil end
     end
     local function setEnabled(value)
         value = value == true
         if value == Enabled then return Enabled end
-        if not value then
-            Enabled = false
-            stopFling()
-            return false
+        Enabled = value
+        if value then
+            if not ensureRefs() then
+                Enabled = false
+                return false
+            end
+            startPool()
+            if TargetName then startLoop() end
+            if not CharacterConnection then
+                CharacterConnection = LocalPlayer.CharacterAdded:Connect(function()
+                    savedCFrame, lastControlledPosition = nil, nil
+                    if Enabled and TargetName then task.delay(0.25, startLoop) end
+                end)
+            end
+        else
+            stopLoop()
+            stopPool()
+            if CharacterConnection then CharacterConnection:Disconnect(); CharacterConnection = nil end
         end
-        if not startFling() then return false end
-        Enabled = true
-        return true
+        return Enabled
     end
     local function setTarget(target)
         if target == nil then
             TargetName = nil
-            stopFling()
+            stopLoop()
             return nil
         end
         local name
@@ -11325,10 +11556,7 @@ local VehicleFling = (function()
         if not name or name == LocalPlayer.Name or not Players:FindFirstChild(name) then return nil end
         if TargetName ~= name then
             TargetName = name
-            if Enabled then
-                stopFling()
-                startFling()
-            end
+            if Enabled then stopLoop(); startLoop() end
         end
         return TargetName
     end
@@ -21694,8 +21922,37 @@ Tabs.Target    = Window:Tab({ Title = "Target", Icon = "target" })
 Tabs.Locations = Window:Tab({ Title = "Locations", Icon = "map-pin" })
 Tabs.Vehicles  = Window:Tab({ Title = "Vehicles", Icon = "car" })
 Tabs.Configs   = Window:Tab({ Title = "Configs", Icon = "layers" })
+Tabs.Misc     = Window:Tab({ Title = "Misc", Icon = "wrench" })
+
+
+
 
 local Controls = {}
+
+Tabs.Misc:Section({ Title = "Admin Valkyrie" })
+Controls.LoadAdminValkyrie = Tabs.Misc:Toggle({ Title = "Load Admin Valkyrie Version", Value = false, Callback = function(State) if Settings.AdminValkyrie and Settings.AdminValkyrie.Set then Settings.AdminValkyrie.Set(State) end end })
+
+Tabs.Misc:Section({ Title = "Car Shield" })
+Controls.YDCarShield = Tabs.Misc:Toggle({ Title = "Car Shield", Value = false, Callback = function() PortFire("car_shield") end })
+
+Tabs.Misc:Section({ Title = "Melee Aura" })
+Controls.MeleeAura = Tabs.Misc:Toggle({
+    Title = "Melee Aura",
+    Value = Settings.MeleeAura == true,
+    Callback = function(State)
+        Settings.MeleeAura = State
+        MeleeAura.Set(State)
+    end,
+})
+
+Tabs.Misc:Section({ Title = "Arrest Aura" })
+Controls.ArrestAura = Tabs.Misc:Toggle({
+    Title = "Arrest Aura",
+    Value = false,
+    Callback = function(State)
+        if ArrestAura and ArrestAura.Set then ArrestAura.Set(State) end
+    end,
+})
 local flingPlayerAddedConnection, flingPlayerRemovingConnection
 
 Tabs.Player:Section({ Title = "Movement & Physics" })
@@ -21748,6 +22005,14 @@ Controls.AlwaysSprint = Tabs.Player:Toggle({
 Tabs.Player:Section({ Title = "Strong Punch" })
 Controls.StrongPunch = Tabs.Player:Toggle({ Title = "Strong Punch (burst hits on punch)", Value = false, Callback = function(State) Settings.StrongPunch.Set(State) end })
 
+Tabs.Player:Section({ Title = "Spinbot" })
+
+Controls.Spinbot = Tabs.Player:Toggle({ Title = "Spinbot", Value = false, Callback = function(State) Settings.Spinbot = State updateSpinbot() end })
+
+Controls.SpinSpeed = Tabs.Player:Slider({ Title = "Spin Speed", Parent = "Spinbot", Value = { Min = 5, Max = 100, Default = 30 }, Callback = function(Value) Settings.SpinSpeed = tonumber(Value) or 30 end })
+
+Controls.SpinMode = Tabs.Player:Dropdown({ Title = "Spin Mode", Parent = "Spinbot", Values = { "Spin", "Jitter", "Random" }, Value = "Spin", Callback = function(Value) Settings.SpinMode = Value or "Spin" end })
+
 Tabs.Player:Section({ Title = "Noclip & Stealth" })
 
 Controls.Noclip = Tabs.Player:Toggle({ Title = "Noclip", Value = false, Callback = function(State) Settings.Noclip = State updateNoclip() end })
@@ -21792,7 +22057,6 @@ Controls.AntiSitBring = Tabs.Player:Toggle({ Title = "Anti-Sit / Bring", Value =
 Controls.AntiElectricFence = Tabs.Player:Toggle({ Title = "Anti-Electric Fence", Value = Settings.AntiElectricFence == true, Callback = function(State) Settings.AntiElectricFence = State SafetyProtections.Set("AntiElectricFence", State) end })
 
 Controls.AntiSkyBarrier = Tabs.Player:Toggle({ Title = "Anti-Sky Barrier", Value = Settings.AntiSkyBarrier == true, Callback = function(State) Settings.AntiSkyBarrier = State SafetyProtections.Set("AntiSkyBarrier", State) end })
-Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Value = false, Callback = function() PortFire("car_shield") end })
 
 Controls.AntiKick = Tabs.Player:Toggle({ Title = "Anti-Kick", Value = Settings.AntiKick == true, Callback = function(State) Settings.AntiKick = State SafetyProtections.Set("AntiKick", State) end })
 
@@ -21801,7 +22065,7 @@ Controls.AntiInvis = Tabs.Player:Toggle({ Title = "Anti-Invis", Value = true, Ca
 Controls.TaseBypass = Tabs.Player:Toggle({ Title = "Tase Bypass", Value = true, Callback = function(State) Settings.TaseBypass = State TaseBypassCtl.Set(State) end })
         ;(function()
             -- default-on safety toggles at startup (user can turn them off)
-            for _, name in ipairs({ "AntiVoid", "AntiElectricFence", "AntiSkyBarrier", "AntiKick", "AntiInvis", "TaseBypass", "AntiFling" }) do
+            for _, name in ipairs({ "AntiVoid", "AntiElectricFence", "AntiSkyBarrier", "AntiKick", "AntiInvis", "TaseBypass" }) do
                 local control = Controls[name]
                 if control and control.Set then control:Set(true) end
             end
@@ -23282,14 +23546,6 @@ Controls.VehicleWallbang = Tabs.Combat:Toggle({
     Callback = function(State) setWallbangMode("VehicleWallbang", State) end,
 })
 
-Controls.MeleeAura = Tabs.Combat:Toggle({
-    Title = "Melee Aura",
-    Value = Settings.MeleeAura == true,
-    Callback = function(State)
-        Settings.MeleeAura = State
-        MeleeAura.Set(State)
-    end,
-})
 
 Tabs.Combat:Section({ Title = "Aim Assist / Trigger Bot" })
 
@@ -23362,23 +23618,7 @@ Controls.ExpandReachSize = Tabs.Combat:Slider({
     end,
 })
 
-Tabs.Combat:Section({ Title = "Spinbot" })
 
-Controls.Spinbot = Tabs.Combat:Toggle({ Title = "Spinbot", Value = false, Callback = function(State) Settings.Spinbot = State updateSpinbot() end })
-
-Controls.SpinSpeed = Tabs.Combat:Slider({ Title = "Spin Speed", Parent = "Spinbot", Value = { Min = 5, Max = 100, Default = 30 }, Callback = function(Value) Settings.SpinSpeed = tonumber(Value) or 30 end })
-
-Controls.SpinMode = Tabs.Combat:Dropdown({ Title = "Spin Mode", Parent = "Spinbot", Values = { "Spin", "Jitter", "Random" }, Value = "Spin", Callback = function(Value) Settings.SpinMode = Value or "Spin" end })
-
-Tabs.Combat:Section({ Title = "Defense & Protection" })
-
-Controls.ArrestAura = Tabs.Combat:Toggle({
-    Title = "Arrest Aura",
-    Value = false,
-    Callback = function(State)
-        if ArrestAura and ArrestAura.Set then ArrestAura.Set(State) end
-    end,
-})
 
 Tabs.Combat:Section({ Title = "Kill & Arrest" })
 
@@ -23602,11 +23842,45 @@ local AutoArrest = (function()
             or (p.Character and p.Character:GetAttribute("Arrested") == true))
     end
 
+    local function arrestCandidateOk(target)
+        -- only 💢 (Hostile) / ⛓️‍💥 (Trespassing) marked or Criminal players;
+        -- requires Guards team and handcuffs ("bunu ana script içinde yap")
+        local me = LocalPlayer
+        if not (me.Team and me.Team.Name == "Guards") then
+            return false, "You must be on the Guards team to arrest."
+        end
+        local function hasCuffs(container)
+            if not container then return false end
+            for _, t in ipairs(container:GetChildren()) do
+                if t:IsA("Tool") and not isGun(t) then
+                    local n = t.Name:lower()
+                    if n:find("handcuff") or n:find("cuff") or n:find("arrest") then return true end
+                end
+            end
+            return false
+        end
+        if not (hasCuffs(LocalPlayer.Character) or hasCuffs(LocalPlayer:FindFirstChildOfClass("Backpack"))) then
+            return false, "You need handcuffs to arrest."
+        end
+        local c = target.Character
+        local marked = c ~= nil and (c:GetAttribute("Hostile") == true or c:GetAttribute("Trespassing") == true)
+        local isCriminal = target.Team ~= nil and target.Team.Name == "Criminals"
+        if not (marked or isCriminal) then
+            return false, "Only 💢/⛓️‍💥 marked or Criminal players can be arrested."
+        end
+        return true
+    end
+
     local function start(name)
         if active then return false end
         local target = Players:FindFirstChild(name)
         if not target then
             UI:Notify({ Title = "Arrest Target", Content = "First, choose a player", Duration = 3, Type = "warn" })
+            return false
+        end
+        local allowed, reason = arrestCandidateOk(target)
+        if not allowed then
+            UI:Notify({ Title = "Arrest Target", Content = reason, Duration = 4, Type = "warn" })
             return false
         end
         local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
@@ -24017,6 +24291,385 @@ do
     })
 end
 Controls.YDVehicleSpeed = Tabs.Vehicles:Toggle({ Title = "Vehicle Speed", Value = false, Callback = function() PortFire("vehicle_speed") end })
+
+Settings.AdminValkyrie = (function()
+    local Enabled = false
+    local chatConn = nil
+    local screenGui, consoleLabel, inputBox = nil, nil, nil
+    local savedSubject = nil
+
+    local HELP = {
+        ";cmds - show this list",
+        ";kill <user> / ;unkill - target killer (Equipped/Any + anti-aimbot)",
+        ";view <user> / ;unview - spectate",
+        ";hvh <user> / ;unhvh - auto hvh",
+        ";fling <user> / ;unfling - fling car",
+        ";kick <user> / ;unkick - force kick",
+        ";arrest <user> / ;unarrest - go arrest (marked/criminal, Guards + cuffs)",
+        ";carshield ;carfly ;silentaim - toggles",
+        ";opguns / ;unopguns - max gun mods + all wallbangs",
+        ";speed ;jumppower ;gravity - toggles",
+        ";infjump ;noclip ;invisible ;autosprint - toggles",
+        ";criminal - become criminal",
+        ";spin - spinbot  |  ;punchman - strong punch",
+    }
+
+    local function log(msg)
+        msg = tostring(msg)
+        if consoleLabel then consoleLabel.Text = msg end
+        if #msg < 90 then
+            pcall(function() UI:Notify({ Title = "Admin Valkyrie", Content = msg, Duration = 3 }) end)
+        end
+    end
+
+    local function resolveUser(arg)
+        if not arg or arg == "" then return nil end
+        arg = arg:lower():gsub("^@", "")
+        for _, p in ipairs(game.Players:GetPlayers()) do
+            if p.Name:lower() == arg then return p end
+        end
+        local found = nil
+        for _, p in ipairs(game.Players:GetPlayers()) do
+            if p.Name:lower():sub(1, #arg) == arg or p.DisplayName:lower():sub(1, #arg) == arg then
+                if found and found ~= p then return nil end
+                found = p
+            end
+        end
+        return found
+    end
+
+    local function setControl(name, state)
+        local c = Controls[name]
+        if c and c.Set then pcall(c.Set, c, state) end
+    end
+    local function getControl(name)
+        local c = Controls[name]
+        if c and c.Get then
+            local ok, v = pcall(c.Get, c)
+            if ok then return v == true end
+        end
+        return false
+    end
+    local function toggleControl(name)
+        local nowOn = not getControl(name)
+        setControl(name, nowOn)
+        return nowOn
+    end
+
+    local function sliderValue(name, fallback)
+        local c = Controls[name]
+        if c and c.Get then
+            local ok, v = pcall(c.Get, c)
+            if ok and tonumber(v) then return tonumber(v) end
+        end
+        return fallback
+    end
+    local function applyHumanoidWalk(value)
+        local c = LocalPlayer.Character
+        local hum = c and c:FindFirstChildOfClass("Humanoid")
+        if hum then hum.WalkSpeed = value end
+    end
+    local function applyHumanoidJump(value)
+        local c = LocalPlayer.Character
+        local hum = c and c:FindFirstChildOfClass("Humanoid")
+        if hum then
+            if hum.UseJumpPower then hum.JumpPower = value else hum.JumpHeight = (value / 50) * 7.2 end
+        end
+    end
+    local function toggleSpeed()
+        if Settings.DefaultSpeed ~= 16 then
+            setWalkSpeed(16)
+            applyHumanoidWalk(16)
+            return false
+        end
+        local v = sliderValue("WalkSpeedPlayer", 50)
+        if v <= 16 then v = 50 end
+        setWalkSpeed(v)
+        applyHumanoidWalk(Settings.DefaultSpeed)
+        return true
+    end
+    local function toggleJumpPower()
+        if Settings.JumpPower ~= 50 then
+            setJumpPower(50)
+            applyHumanoidJump(50)
+            return false
+        end
+        local v = sliderValue("JumpPowerPlayer", 100)
+        if v <= 50 then v = 100 end
+        setJumpPower(v)
+        applyHumanoidJump(Settings.JumpPower)
+        return true
+    end
+    local function toggleGravity()
+        if Settings.Gravity ~= 196.2 then
+            setGravity(196.2)
+            return false
+        end
+        local v = sliderValue("Gravity", 50)
+        if v >= 196 then v = 50 end
+        setGravity(v)
+        return true
+    end
+
+    local function setOpGuns(on)
+        setControl("GunMods", on)
+        if on then setControl("GunFireRate", 30) end
+        setControl("GunNoSpread", on)
+        setControl("GunFullAuto", on)
+        setControl("AutoReload", on)
+        setControl("Wallbang", on)
+        setControl("RiotShieldWallbang", on)
+        setControl("VehicleWallbang", on)
+    end
+
+    local function doKill(target)
+        Settings.TargetAntiAimbot = true
+        setControl("TargetAntiAimbot", true)
+        Settings.TargetKillerWeapon = "Equipped / Any"
+        pcall(function() setControl("TargetKillerWeapon", "Equipped / Any") end)
+        TargetKiller.SetTarget(target)
+        TargetKiller.Set(true)
+        log("Kill: " .. target.Name)
+    end
+    local function stopKill()
+        TargetKiller.Set(false)
+    end
+    local function doView(target)
+        local c = target.Character
+        local hum = c and c:FindFirstChildOfClass("Humanoid")
+        local cam = Workspace.CurrentCamera
+        if not hum or not cam then return false end
+        if not savedSubject then
+            local myChar = LocalPlayer.Character
+            savedSubject = myChar and myChar:FindFirstChildOfClass("Humanoid")
+        end
+        cam.CameraSubject = hum
+        log("Viewing " .. target.Name)
+        return true
+    end
+    local function stopView()
+        local cam = Workspace.CurrentCamera
+        if cam and savedSubject and savedSubject.Parent then cam.CameraSubject = savedSubject end
+        savedSubject = nil
+    end
+    local function doHvh(target)
+        Settings.AutoHvH.SetTargetName(target.Name)
+        Settings.AutoHvH.Set(true)
+        log("HvH: " .. target.Name)
+    end
+    local function stopHvh()
+        Settings.AutoHvH.Set(false)
+    end
+    local function doFling(target)
+        Settings.FlingCarTarget = target.Name
+        VehicleFling.SetTarget(target.Name)
+        setControl("FlingCar", true)
+        log("Fling: " .. target.Name)
+    end
+    local function stopFling()
+        setControl("FlingCar", false)
+        Settings.FlingCarTarget = ""
+        Settings.FlingCar = false
+        pcall(function() VehicleFling.SetTarget(nil) end)
+    end
+    local function doKick(target)
+        YDSelectedTargetName = target.Name
+        PortFire("forcekick_selected")
+        log("Kick: " .. target.Name)
+    end
+    local function stopKick()
+        PortFire("forcekick_stop")
+    end
+    local function doArrest(target)
+        if AutoArrest.Start(target.Name) then
+            log("Arrest: " .. target.Name)
+        end
+    end
+    local function stopArrest()
+        AutoArrest.Stop()
+        local t = Controls.YDArrestToggle
+        if t and t.Set then pcall(t.Set, t, false, true) end
+    end
+
+    local toggleMap = {
+        infjump = "InfJump",
+        noclip = "Noclip",
+        invisible = "Invisible",
+        autosprint = "AlwaysSprint",
+        autospring = "AlwaysSprint",
+        spin = "Spinbot",
+        punchman = "StrongPunch",
+        carshield = "YDCarShield",
+        carfly = "CarFly",
+        silentaim = "SilentAim",
+        slientaim = "SilentAim",
+    }
+    local targetMap = {
+        kill = doKill,
+        view = doView,
+        hvh = doHvh,
+        fling = doFling,
+        kick = doKick,
+        arrest = doArrest,
+    }
+    local stopMap = {
+        kill = stopKill,
+        view = stopView,
+        hvh = stopHvh,
+        fling = stopFling,
+        kick = stopKick,
+        arrest = stopArrest,
+    }
+
+    local function runCommand(text)
+        if type(text) ~= "string" then return end
+        text = text:match("^%s*(.-)%s*$") or text
+        if text:sub(1, 1) == ";" then text = text:sub(2) end
+        if text == "" then return end
+        local cmd, arg = text:match("^([%a%d]+)%s*(.*)$")
+        if not cmd then return end
+        cmd = cmd:lower()
+        arg = (arg or ""):match("^%s*(.-)%s*$") or ""
+        if cmd == "cmds" then
+            log(table.concat(HELP, "\n"))
+            return
+        end
+        if cmd == "criminal" then
+            pcall(becomeCriminalOnce)
+            log("Became criminal")
+            return
+        end
+        if cmd == "opguns" then
+            local on = not getControl("GunMods")
+            setOpGuns(on)
+            log(on and "OP guns ON" or "OP guns OFF")
+            return
+        end
+        if cmd == "unopguns" then
+            setOpGuns(false)
+            log("OP guns OFF")
+            return
+        end
+        if cmd == "speed" or cmd == "unspeed" then
+            log(toggleSpeed() and "Speed ON" or "Speed OFF")
+            return
+        end
+        if cmd == "jumppower" or cmd == "unjumppower" then
+            log(toggleJumpPower() and "Jump Power ON" or "Jump Power OFF")
+            return
+        end
+        if cmd == "gravity" or cmd == "ungravity" then
+            log(toggleGravity() and "Gravity ON" or "Gravity OFF")
+            return
+        end
+        local isUn = cmd:sub(1, 2) == "un"
+        local base = isUn and cmd:sub(3) or cmd
+        if toggleMap[base] then
+            local nowOn = toggleControl(toggleMap[base])
+            log(base .. (nowOn and " ON" or " OFF"))
+            return
+        end
+        if targetMap[base] then
+            if isUn or arg == "" then
+                if stopMap[base] then stopMap[base]() end
+                log(base .. " stopped")
+                return
+            end
+            local target = resolveUser(arg)
+            if not target then
+                log("Player not found: " .. arg)
+                return
+            end
+            targetMap[base](target)
+            return
+        end
+        log("Unknown command: " .. cmd .. "  (type ;cmds)")
+    end
+
+    local function buildGui()
+        local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 5)
+        if not playerGui then return end
+        local old = playerGui:FindFirstChild("VALKYRIE_AdminValkyrie")
+        if old then old:Destroy() end
+        screenGui = Instance.new("ScreenGui")
+        screenGui.Name = "VALKYRIE_AdminValkyrie"
+        screenGui.ResetOnSpawn = false
+        screenGui.IgnoreGuiInset = true
+        screenGui.DisplayOrder = 120
+        screenGui.Parent = playerGui
+
+        consoleLabel = Instance.new("TextLabel")
+        consoleLabel.Name = "AdminConsole"
+        consoleLabel.AnchorPoint = Vector2.new(0, 1)
+        consoleLabel.Position = UDim2.new(0, 10, 1, -46)
+        consoleLabel.Size = UDim2.fromOffset(430, 148)
+        consoleLabel.BackgroundColor3 = Color3.fromRGB(12, 10, 18)
+        consoleLabel.BackgroundTransparency = 0.25
+        consoleLabel.TextColor3 = Color3.fromRGB(180, 255, 200)
+        consoleLabel.Font = Enum.Font.Code
+        consoleLabel.TextSize = 12
+        consoleLabel.TextXAlignment = Enum.TextXAlignment.Left
+        consoleLabel.TextYAlignment = Enum.TextYAlignment.Top
+        consoleLabel.TextWrapped = true
+        consoleLabel.Text = "Admin Valkyrie ready - type ;cmds for the command list"
+        consoleLabel.Parent = screenGui
+
+        inputBox = Instance.new("TextBox")
+        inputBox.Name = "AdminCmdBar"
+        inputBox.AnchorPoint = Vector2.new(0, 1)
+        inputBox.Position = UDim2.new(0, 10, 1, -10)
+        inputBox.Size = UDim2.fromOffset(430, 30)
+        inputBox.BackgroundColor3 = Color3.fromRGB(18, 14, 28)
+        inputBox.TextColor3 = Color3.fromRGB(230, 230, 240)
+        inputBox.PlaceholderText = ";command   |   ;cmds for help"
+        inputBox.PlaceholderColor3 = Color3.fromRGB(120, 110, 140)
+        inputBox.Font = Enum.Font.Code
+        inputBox.TextSize = 14
+        inputBox.ClearTextOnFocus = false
+        inputBox.Text = ""
+        inputBox.Parent = screenGui
+        inputBox.FocusLost:Connect(function(enter)
+            if enter and inputBox.Text ~= "" then
+                local text = inputBox.Text
+                inputBox.Text = ""
+                task.spawn(runCommand, text)
+            end
+        end)
+    end
+
+    local function setEnabled(value)
+        value = value == true
+        if value == Enabled then return Enabled end
+        Enabled = value
+        if not Enabled then
+            if chatConn then pcall(function() chatConn:Disconnect() end) chatConn = nil end
+            stopView()
+            if screenGui then pcall(function() screenGui:Destroy() end) end
+            screenGui, consoleLabel, inputBox = nil, nil, nil
+            return false
+        end
+        buildGui()
+        pcall(function()
+            local tcs = game:GetService("TextChatService")
+            chatConn = tcs.MessageReceived:Connect(function(message)
+                if not Enabled or not message.TextSource then return end
+                if message.TextSource.UserId ~= LocalPlayer.UserId then return end
+                local text = message.Text
+                if type(text) == "string" and text:sub(1, 1) == ";" then
+                    task.spawn(runCommand, text)
+                end
+            end)
+        end)
+        log("Admin Valkyrie loaded - ;cmds for commands")
+        return true
+    end
+
+    return {
+        Set = setEnabled,
+        Get = function() return Enabled end,
+        Unload = function() setEnabled(false) end,
+    }
+end)()
 
 ;(function()
     local HttpService = game:GetService("HttpService")
