@@ -611,14 +611,14 @@ end)()
 local Settings = {
     AntiJump = true,
     AntiAFK = true,
-    AntiFling = false,
+    AntiFling = true,
     AntiArrest = false,
-    AntiVoid = false,
+    AntiVoid = true,
     AntiSitBring = false,
-    AntiElectricFence = false,
-    AntiSkyBarrier = false,
+    AntiElectricFence = true,
+    AntiSkyBarrier = true,
     AntiRagdoll = false,
-    AntiKick = false,
+    AntiKick = true,
     AntiKillTarget = false,
     AntiKillFreecam = true,
     AntiKillFreecamSpeed = 60,
@@ -642,7 +642,7 @@ local Settings = {
     FlingCar = false,
     FlingCarTarget = "",
     TargetAntiAimbot = true,
-    TaseBypass = false,
+    TaseBypass = true,
     AmmoHUD = true,
     ReloadHUD = true,
     RedBullets = false,
@@ -17731,8 +17731,18 @@ do
             return mates
         end
 
+        local botWhitelistIds = {}
+        local botWhitelistTeams = {}
+        local function isBotWhitelisted(other)
+            if not other then return false end
+            if botWhitelistIds[other.UserId] then return true end
+            local team = other.Team
+            return team ~= nil and botWhitelistTeams[team.Name:lower()] == true
+        end
+
         local function isBotListener(other)
             if not other then return false end
+            if isBotWhitelisted(other) then return true end
             if other == player and botMode then return true end
             if listenerRoster[other.UserId] == true then return true end
             local mates = botRegistry(false)
@@ -18520,6 +18530,8 @@ do
             {".conga", "conga line behind you", "fila de conga detrás de ti", "conga derrière toi", "あなたの後ろのコンガライン", "身后康加舞队列", "Conga-Linie hinter dir"},
             {".crowd", "dense crowd around you", "multitud densa a tu alrededor", "foule dense autour de toi", "あなたの周囲に密集", "密集人群环绕", "Dichte Menge um dich"},
             {".scroll", "downward scrolling column", "columna que se desplaza hacia abajo", "colonne qui défile vers le bas", "下へスクロールする列", "向下滚动的队列", "Nach unten scrollende Spalte"},
+            {".whitelist [user]", "bots never attack this player", "los bots nunca atacan a este jugador", "les bots n'attaquent jamais ce joueur", "このプレイヤーを攻撃しない", "机器人不攻击该玩家", "Bots greifen diesen Spieler nie an"},
+            {".whitelistteam <team>", "bots never attack this team (inmates, guards, criminals)", "los bots nunca atacan a este equipo (inmates, guards, criminals)", "les bots n'attaquent jamais cette équipe (inmates, guards, criminals)", "このチームを攻撃しない", "机器人不攻击该队伍", "Bots greifen dieses Team nie an"},
             {".un<command>", "undo that command (unbring, unloopfollow, ...)", "deshacer ese comando (unbring, unloopfollow, ...)", "annuler cette commande (unbring, unloopfollow, ...)", "そのコマンドを解除 (unbring, unloopfollow, ...)", "撤销该命令 (unbring, unloopfollow, ...)", "diesen Befehl rückgängig machen (unbring, unloopfollow, ...)"},
             {".stop", "stop all bot actions in place", "detener todas las acciones", "arrêter toutes les actions sur place", "その場ですべて停止", "原地停止所有操作", "Alle Bot-Aktionen vor Ort stoppen"},
         }
@@ -19023,6 +19035,19 @@ do
                     if botExtras.waveMode == base then botExtras.waveMode = nil end
                 elseif base == "bow" or base == "domino" or base == "fish" or base == "sleep" or base == "march" or base == "applause" or base == "crawl" then
                     botExtras.reactMode = nil
+                elseif base == "whitelist" then
+                    if argument == "" then
+                        table.clear(botWhitelistIds)
+                    else
+                        local target = findCommandPlayer(argument)
+                        if target then botWhitelistIds[target.UserId] = nil end
+                    end
+                elseif base == "whitelistteam" then
+                    if argument == "" then
+                        table.clear(botWhitelistTeams)
+                    else
+                        botWhitelistTeams[argument:lower()] = nil
+                    end
                 end
                 return
             end
@@ -19285,8 +19310,22 @@ do
                         botExtras.formationAnchor = target
                     end
                 end
-            elseif command == "kill" then
+            elseif command == "whitelist" then
                 local target = findCommandPlayer(argument)
+                if target then
+                    botWhitelistIds[target.UserId] = true
+                    if botAttackTarget == target then botAttackTarget = nil end
+                    if loopAttackTarget == target then loopAttackTarget = nil end
+                    if botExtras.autoHvhTarget == target then botExtras.autoHvhTarget = nil end
+                end
+            elseif command == "whitelistteam" then
+                local teamName = argument:lower()
+                if teamName ~= "" then
+                    botWhitelistTeams[teamName] = true
+                    if botAttackTarget and botAttackTarget.Team and botAttackTarget.Team.Name:lower() == teamName then botAttackTarget = nil end
+                    if loopAttackTarget and loopAttackTarget.Team and loopAttackTarget.Team.Name:lower() == teamName then loopAttackTarget = nil end
+                end
+            elseif command == "kill" then
                 if target and not isBotListener(target) and target ~= player and target ~= selectedController then
                     stopProtectMonitoring()
                     loopAttackTarget = nil
@@ -19359,7 +19398,7 @@ do
                 end
             elseif command == "forcekick" then
                 local target = findCommandPlayer(argument)
-                if target and target ~= player and botExtras.isElectedBot() then
+                if target and target ~= player and not isBotWhitelisted(target) and botExtras.isElectedBot() then
                     YDSelectedTargetName = target.Name
                     PortFire("forcekick_selected")
                 end
@@ -19392,7 +19431,7 @@ do
                 end
             elseif command == "fling" then
                 local target = findCommandPlayer(argument)
-                if target and target ~= player and botExtras.isElectedBot() then
+                if target and target ~= player and not isBotWhitelisted(target) and botExtras.isElectedBot() then
                     botExtras.flingTargetName = target.Name
                     if Settings.ForceKick and Settings.ForceKick.StartFling then
                         Settings.ForceKick.StartFling(target)
@@ -21951,9 +21990,16 @@ Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Value = fals
 
 Controls.AntiKick = Tabs.Player:Toggle({ Title = "Anti-Kick", Value = Settings.AntiKick == true, Callback = function(State) Settings.AntiKick = State SafetyProtections.Set("AntiKick", State) end })
 
-Controls.AntiInvis = Tabs.Player:Toggle({ Title = "Anti-Invis", Value = false, Callback = function(State) AntiInvis.Set(State) end })
+Controls.AntiInvis = Tabs.Player:Toggle({ Title = "Anti-Invis", Value = true, Callback = function(State) AntiInvis.Set(State) end })
 
-Controls.TaseBypass = Tabs.Player:Toggle({ Title = "Tase Bypass", Value = false, Callback = function(State) Settings.TaseBypass = State TaseBypassCtl.Set(State) end })
+Controls.TaseBypass = Tabs.Player:Toggle({ Title = "Tase Bypass", Value = true, Callback = function(State) Settings.TaseBypass = State TaseBypassCtl.Set(State) end })
+        ;(function()
+            -- default-on safety toggles at startup (user can turn them off)
+            for _, name in ipairs({ "AntiVoid", "AntiElectricFence", "AntiSkyBarrier", "AntiKick", "AntiInvis", "TaseBypass", "AntiFling" }) do
+                local control = Controls[name]
+                if control and control.Set then control:Set(true) end
+            end
+        end)()
 
 Tabs.Player:Section({ Title = "Doors" })
 Controls.YDRemoveDoors = Tabs.Player:Toggle({ Title = "Remove Doors", Value = false, Callback = function() PortFire("remove_doors") end })

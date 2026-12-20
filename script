@@ -650,14 +650,14 @@ end)()
 local Settings = {
     AntiJump = true,
     AntiAFK = true,
-    AntiFling = false,
+    AntiFling = true,
     AntiArrest = false,
-    AntiVoid = false,
+    AntiVoid = true,
     AntiSitBring = false,
-    AntiElectricFence = false,
-    AntiSkyBarrier = false,
+    AntiElectricFence = true,
+    AntiSkyBarrier = true,
     AntiRagdoll = false,
-    AntiKick = false,
+    AntiKick = true,
     AntiKillTarget = false,
     AntiKillFreecam = true,
     AntiKillFreecamSpeed = 60,
@@ -681,7 +681,7 @@ local Settings = {
     FlingCar = false,
     FlingCarTarget = "",
     TargetAntiAimbot = true,
-    TaseBypass = false,
+    TaseBypass = true,
     AmmoHUD = true,
     ReloadHUD = true,
     RedBullets = false,
@@ -20629,9 +20629,16 @@ Controls.YDCarShield = Tabs.Vehicles:Toggle({ Title = "Car Shield", Value = fals
 
 Controls.AntiKick = Tabs.Player:Toggle({ Title = "Anti-Kick", Value = Settings.AntiKick == true, Callback = function(State) Settings.AntiKick = State SafetyProtections.Set("AntiKick", State) end })
 
-Controls.AntiInvis = Tabs.Player:Toggle({ Title = "Anti-Invis", Value = false, Callback = function(State) AntiInvis.Set(State) end })
+Controls.AntiInvis = Tabs.Player:Toggle({ Title = "Anti-Invis", Value = true, Callback = function(State) AntiInvis.Set(State) end })
 
-Controls.TaseBypass = Tabs.Player:Toggle({ Title = "Tase Bypass", Value = false, Callback = function(State) Settings.TaseBypass = State TaseBypassCtl.Set(State) end })
+Controls.TaseBypass = Tabs.Player:Toggle({ Title = "Tase Bypass", Value = true, Callback = function(State) Settings.TaseBypass = State TaseBypassCtl.Set(State) end })
+        ;(function()
+            -- default-on safety toggles at startup (user can turn them off)
+            for _, name in ipairs({ "AntiVoid", "AntiElectricFence", "AntiSkyBarrier", "AntiKick", "AntiInvis", "TaseBypass", "AntiFling" }) do
+                local control = Controls[name]
+                if control and control.Set then control:Set(true) end
+            end
+        end)()
 
 Tabs.Player:Section({ Title = "Doors" })
 Controls.YDRemoveDoors = Tabs.Player:Toggle({ Title = "Remove Doors", Value = false, Callback = function() PortFire("remove_doors") end })
