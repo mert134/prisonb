@@ -11286,256 +11286,37 @@ local VehicleCosmetics = (function()
 end)()
 
 local VehicleFling = (function()
-    local CONFIG = {
-        MAX_CARS = 8, CAR_LIFETIME = 2.5, OSC_PERIOD = 1.6,
-        POS_A = Vector3.new(624.04, 95.30, 2494.65), POS_B = Vector3.new(589.04, 95.30, 2494.25),
-        BUTTON_INDEX_A = 4, BUTTON_INDEX_B = 5,
-    }
-    local Enabled, LoopActive = false, false
-    local TargetName, Notifier = nil, nil
-    local Remote, Buttons, CarContainer = nil, nil, nil
-    local PoolConnection, OscConnection, CharacterConnection
-    local PoolThread, MainThread
-    local carPool, spawnCenter = {}, nil
-    local spawnWindow, lastEnd, savedCFrame, lastControlledPosition = false, nil, nil, nil
-    local spawnGeneration = 0
-    local oscStart = 0
-
-    local function ensureRefs()
-        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-        if not Remote or not Remote.Parent then Remote = remotes and remotes:FindFirstChild("InteractWithItem") end
-        local items = Workspace:FindFirstChild("Prison_ITEMS")
-        if not Buttons or not Buttons.Parent then Buttons = items and items:FindFirstChild("buttons") end
-        if not CarContainer or not CarContainer.Parent then CarContainer = Workspace:FindFirstChild("CarContainer") end
-        return Remote ~= nil and Buttons ~= nil and CarContainer ~= nil
-    end
-    local function getRoot()
-        local character = LocalPlayer.Character
-        return character and character:FindFirstChild("HumanoidRootPart")
-    end
-    local function getCarRoot(model)
-        if not model or not model.Parent then return nil end
-        return model:FindFirstChildWhichIsA("VehicleSeat", true)
-            or model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
-    end
-    local function getSpawner(index)
-        if not Buttons then return nil end
-        local holder = Buttons:GetChildren()[index]
-        local spawner = holder and (holder:FindFirstChild("Car Spawner") or holder:FindFirstChild("Car Spawner", true))
-        return spawner and spawner:IsA("BasePart") and spawner or nil
-    end
-    local function closestSpawner()
-        local root = getRoot()
-        if not root or not Buttons then return nil end
-        local best, bestDistance
-        for _, object in ipairs(Buttons:GetDescendants()) do
-            if object.Name == "Car Spawner" and object:IsA("BasePart") then
-                local distance = (object.Position - root.Position).Magnitude
-                if not bestDistance or distance < bestDistance then best, bestDistance = object, distance end
-            end
-        end
-        return best
-    end
+    -- Fling Car rides the ForceKick car-physics fling (kick_perform 20000-vel mode).
+    local Enabled, TargetName, Notifier = false, nil, nil
     local function notify(message)
         if type(Notifier) == "function" then task.spawn(function() pcall(Notifier, message) end) end
     end
-    local function trackSpawnedCar(model)
-        if not spawnWindow or not model or not model:IsA("Model") then return end
-        task.delay(0.2, function()
-            if not Enabled or not spawnWindow or not CarContainer or model.Parent ~= CarContainer then return end
-            local root = getCarRoot(model)
-            if not root or not spawnCenter or (root.Position - spawnCenter).Magnitude > 90 then return end
-            for _, entry in ipairs(carPool) do if entry.Model == model then return end end
-            table.insert(carPool, { Model = model, Born = os.clock() })
-        end)
+    local function stopFling()
+        if Settings.ForceKick and Settings.ForceKick.Stop then pcall(Settings.ForceKick.Stop) end
     end
-    local function fireSpawner(spawner)
-        if not spawner or not Remote then return end
-        spawnGeneration += 1
-        local token = spawnGeneration
-        spawnCenter, spawnWindow = spawner.Position, true
-        task.delay(0.55, function()
-            if token == spawnGeneration then spawnWindow = false end
-        end)
-        task.spawn(function() pcall(function() Remote:InvokeServer(spawner) end) end)
-    end
-    local function maintainPool()
-        local now = os.clock()
-        for i = #carPool, 1, -1 do
-            local entry = carPool[i]
-            if not entry.Model or not entry.Model.Parent then
-                table.remove(carPool, i)
-            elseif now - entry.Born >= CONFIG.CAR_LIFETIME then
-                pcall(function() entry.Model:Destroy() end)
-                table.remove(carPool, i)
-            end
-        end
-        while #carPool > CONFIG.MAX_CARS do
-            local entry = table.remove(carPool, 1)
-            if entry and entry.Model and entry.Model.Parent then pcall(function() entry.Model:Destroy() end) end
-        end
-    end
-    local function startPool()
-        if PoolThread then return end
-        PoolThread = task.spawn(function()
-            local tries = 0
-            while Enabled and not ensureRefs() and tries < 40 do
-                tries += 1
-                task.wait(0.25)
-            end
-            if not Enabled or not ensureRefs() then PoolThread = nil; return end
-            if PoolConnection then PoolConnection:Disconnect() end
-            PoolConnection = CarContainer.ChildAdded:Connect(trackSpawnedCar)
-            while Enabled do maintainPool(); task.wait(0.1) end
-            PoolThread = nil
-        end)
-    end
-    local function stopPool()
-        if PoolConnection then PoolConnection:Disconnect(); PoolConnection = nil end
-        if PoolThread then pcall(task.cancel, PoolThread); PoolThread = nil end
-        spawnGeneration += 1
-        spawnWindow = false
-        for _, entry in ipairs(carPool) do
-            if entry.Model and entry.Model.Parent then pcall(function() entry.Model:Destroy() end) end
-        end
-        table.clear(carPool)
-    end
-    local function ownsSeat(seat)
-        if type(isnetworkowner) == "function" then
-            local ok, owned = pcall(isnetworkowner, seat)
-            if ok then return owned == true end
-        end
-        local ok, owner = pcall(function() return seat:GetNetworkOwner() end)
-        return ok and owner == LocalPlayer
-    end
-    local function applyExploit(seat, targetRoot)
-        if not seat or not seat.Parent or not targetRoot or not targetRoot.Parent then return end
-        pcall(function()
-            seat.AssemblyLinearVelocity = Vector3.new(10000, 10000, 0)
-            seat.CFrame = CFrame.new(targetRoot.Position) * CFrame.new(-2, 0, -12)
-        end)
-        if type(sethiddenproperty) == "function" then
-            pcall(sethiddenproperty, seat, "PhysicsRepRootPart", targetRoot)
-            local env = (type(getgenv) == "function" and getgenv()) or _G
-            local handleType = env and env.InstanceHandle
-            if type(handleType) == "table" and type(handleType.new) == "function" then
-                pcall(function() sethiddenproperty(seat, "PhysicsRepRootRef", handleType.new(targetRoot)) end)
-            end
-        end
-    end
-    local function restoreLocalPosition()
-        local root = getRoot()
-        if root and savedCFrame and lastControlledPosition and (root.Position - lastControlledPosition).Magnitude < 80 then
-            pcall(function() root.CFrame = savedCFrame; root.AssemblyLinearVelocity = Vector3.zero end)
-        end
-        savedCFrame, lastControlledPosition = nil, nil
-    end
-    local function onOscStep()
-        if not Enabled or not LoopActive then return end
-        local root = getRoot()
-        if not root then return end
-        if not savedCFrame then savedCFrame = root.CFrame end
-        local phase = ((os.clock() - oscStart) % CONFIG.OSC_PERIOD) / CONFIG.OSC_PERIOD
-        local tri = phase < 0.5 and phase * 2 or 2 - phase * 2
-        local t = (1 - math.cos(tri * math.pi)) * 0.5
-        local position = CONFIG.POS_A:Lerp(CONFIG.POS_B, t)
-        root.CFrame = CFrame.new(position)
-        root.AssemblyLinearVelocity = Vector3.zero
-        root.AssemblyAngularVelocity = Vector3.zero
-        lastControlledPosition = position
-        local endpoint = tri < 0.05 and "A" or (tri > 0.95 and "B" or nil)
-        if endpoint and endpoint ~= lastEnd then
-            lastEnd = endpoint
-            local spawner = getSpawner(endpoint == "A" and CONFIG.BUTTON_INDEX_A or CONFIG.BUTTON_INDEX_B) or closestSpawner()
-            if spawner then fireSpawner(spawner) end
-        end
-    end
-    local function startOscillation()
-        if OscConnection then return end
-        oscStart, lastEnd = os.clock(), nil
-        OscConnection = RunService.Heartbeat:Connect(onOscStep)
-    end
-    local function stopOscillation()
-        if OscConnection then OscConnection:Disconnect(); OscConnection = nil end
-        lastEnd = nil
-        restoreLocalPosition()
-    end
-    local function mainLoop()
-        while Enabled and LoopActive do
-            local target = TargetName and Players:FindFirstChild(TargetName)
-            if not target then
-                if TargetName then notify("Fling Car target left; select another player.") end
-                TargetName = nil
-                break
-            end
-            local character = target.Character
-            local targetRoot = character and character:FindFirstChild("HumanoidRootPart")
-            local targetHumanoid = character and character:FindFirstChildOfClass("Humanoid")
-            if not targetRoot or (targetHumanoid and targetHumanoid.Health <= 0) then
-                task.wait(0.2)
-            else
-                for _, entry in ipairs(carPool) do
-                    local model = entry.Model
-                    if model and model.Parent then
-                        for _, object in ipairs(model:GetDescendants()) do
-                            if object:IsA("VehicleSeat") and ownsSeat(object) then
-                                pcall(applyExploit, object, targetRoot)
-                            end
-                        end
-                    end
-                end
-                task.wait()
-            end
-        end
-        LoopActive = false
-        stopOscillation()
-    end
-    local function startLoop()
-        if LoopActive or not Enabled or not TargetName or not ensureRefs() then return false end
-        LoopActive = true
-        startOscillation()
-        MainThread = task.spawn(function()
-            local ok, err = pcall(mainLoop)
-            if not ok then warn("[VehicleFling] " .. tostring(err)) end
-            LoopActive = false
-            stopOscillation()
-            MainThread = nil
-        end)
+    local function startFling()
+        local target = TargetName and Players:FindFirstChild(TargetName)
+        if not target or not (Settings.ForceKick and Settings.ForceKick.StartFling) then return false end
+        if Settings.ForceKick.StartFling(target) ~= true then return false end
+        notify("Now flinging " .. target.Name .. " with car physics.")
         return true
-    end
-    local function stopLoop()
-        LoopActive = false
-        stopOscillation()
-        if MainThread then pcall(task.cancel, MainThread); MainThread = nil end
     end
     local function setEnabled(value)
         value = value == true
         if value == Enabled then return Enabled end
-        Enabled = value
-        if value then
-            if not ensureRefs() then
-                Enabled = false
-                return false
-            end
-            startPool()
-            if TargetName then startLoop() end
-            if not CharacterConnection then
-                CharacterConnection = LocalPlayer.CharacterAdded:Connect(function()
-                    savedCFrame, lastControlledPosition = nil, nil
-                    if Enabled and TargetName then task.delay(0.25, startLoop) end
-                end)
-            end
-        else
-            stopLoop()
-            stopPool()
-            if CharacterConnection then CharacterConnection:Disconnect(); CharacterConnection = nil end
+        if not value then
+            Enabled = false
+            stopFling()
+            return false
         end
-        return Enabled
+        if not startFling() then return false end
+        Enabled = true
+        return true
     end
     local function setTarget(target)
         if target == nil then
             TargetName = nil
-            stopLoop()
+            stopFling()
             return nil
         end
         local name
@@ -11544,7 +11325,10 @@ local VehicleFling = (function()
         if not name or name == LocalPlayer.Name or not Players:FindFirstChild(name) then return nil end
         if TargetName ~= name then
             TargetName = name
-            if Enabled then stopLoop(); startLoop() end
+            if Enabled then
+                stopFling()
+                startFling()
+            end
         end
         return TargetName
     end
