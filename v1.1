@@ -19197,6 +19197,9 @@ do
                     botAttackTarget, autoDefend, botOrbit = target, false, false
                     botExtras.botGunOnly = false
                     botExtras.botMeleeOnly = true
+                    botExtras.waveMode = nil
+                    botExtras.reactMode = nil
+                    botExtras.formationMode = nil
                 end
             elseif command == "dance2" or command == "dance3" or command == "wave" or command == "point" or command == "cheer" or command == "laugh" then
                 local fallback = (command == "dance2" and "rbxassetid://182436842")
@@ -19229,17 +19232,35 @@ do
             elseif command == "ripple" or command == "pulse" or command == "sine" or command == "stadium" or command == "tornado" or command == "zigzag" or command == "float" or command == "pendulum" or command == "bounce" then
                 local target = (argument == "") and sender or findCommandPlayer(argument)
                 botExtras.formationAnchor = target or botExtras.formationAnchor or sender
+                stopProtectMonitoring()
+                protectedPlayer, botLeader, botFollowing = nil, nil, false
+                botAttackTarget, autoDefend, botOrbit = nil, false, false
+                loopAttackTarget = nil
+                botExtras.autoHvhTarget = nil
+                botExtras.loopHomeTarget = nil
                 botExtras.waveMode = command
                 botExtras.reactMode = nil
             elseif command == "bow" or command == "domino" then
                 local target = (argument == "") and sender or findCommandPlayer(argument)
                 botExtras.formationAnchor = target or botExtras.formationAnchor or sender
+                stopProtectMonitoring()
+                protectedPlayer, botLeader, botFollowing = nil, nil, false
+                botAttackTarget, autoDefend, botOrbit = nil, false, false
+                loopAttackTarget = nil
+                botExtras.autoHvhTarget = nil
+                botExtras.loopHomeTarget = nil
                 botExtras.reactMode = command
                 botExtras.reactStart = os.clock()
                 botExtras.reactUntil = os.clock() + 2.6
             elseif command == "sleep" or command == "march" or command == "applause" or command == "crawl" then
                 local target = (argument == "") and sender or findCommandPlayer(argument)
                 botExtras.formationAnchor = target or botExtras.formationAnchor or sender
+                stopProtectMonitoring()
+                protectedPlayer, botLeader, botFollowing = nil, nil, false
+                botAttackTarget, autoDefend, botOrbit = nil, false, false
+                loopAttackTarget = nil
+                botExtras.autoHvhTarget = nil
+                botExtras.loopHomeTarget = nil
                 botExtras.reactMode = command
                 botExtras.reactStart = os.clock()
                 botExtras.reactUntil = 1e12
@@ -19248,9 +19269,12 @@ do
                 or command == "fan" or command == "conga" or command == "crowd" or command == "scroll" then
                 local target = (argument == "") and sender or findCommandPlayer(argument)
                 if target then
-                    stopProtectMonitoring()
-                    protectedPlayer, botLeader, botFollowing = nil, nil, false
-                    botAttackTarget, autoDefend, botOrbit = nil, false, false
+                stopProtectMonitoring()
+                protectedPlayer, botLeader, botFollowing = nil, nil, false
+                botAttackTarget, autoDefend, botOrbit = nil, false, false
+                loopAttackTarget = nil
+                botExtras.autoHvhTarget = nil
+                botExtras.loopHomeTarget = nil
                     botExtras.formationMode = command
                     if command == "arrow" and argument ~= "" then
                         botExtras.formationAnchor = sender or player
@@ -19680,7 +19704,7 @@ do
                     local ang = (rank / math.max(count, 1)) * math.pi * 2
                     local pos = ap + Vector3.new(math.cos(ang) * 8, 0, math.sin(ang) * 8)
                     if math.sin(now * 2.6 - rank * 0.85) > 0.55 then humanoid.Jump = true end
-                    root.CFrame = CFrame.lookAt(pos, ap)
+                    root.CFrame = CFrame.lookAt(Vector3.new(pos.X, root.Position.Y, pos.Z), ap)
                 elseif wm == "tornado" then
                     local ang = now * 2.2 + rank * 0.85
                     local y = 1 + ((now * 2 + rank * 1.8) % 9)
@@ -19703,7 +19727,7 @@ do
                     humanoid.Jump = true
                     local ang = rank * 2.399 + now * 0.4
                     local pos = ap + Vector3.new(math.cos(ang) * 7, 0, math.sin(ang) * 7)
-                    root.CFrame = CFrame.lookAt(pos, ap)
+                    root.CFrame = CFrame.lookAt(Vector3.new(pos.X, root.Position.Y, pos.Z), ap)
                 end
                 return true
             end
