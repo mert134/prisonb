@@ -3709,6 +3709,7 @@ end
 local _VALKYRIE_ShotVictim = nil
 local function fireCleanShootEvent(shootEvent, tool, origin, targetPos, targetPart, bulletCount)
     if not shootEvent or not origin or not targetPos then return false end
+    local env = (typeof(getgenv) == "function" and getgenv()) or _G
     if targetPart then
 
         local owner = Players:GetPlayerFromCharacter(targetPart:FindFirstAncestorOfClass("Model"))
@@ -3999,8 +4000,16 @@ local TargetKiller = (function()
         local targetHum = targetChar:FindFirstChildOfClass("Humanoid")
         local targetHead = targetChar:FindFirstChild("Head")
         local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
-        if not root or not hum or hum.Health <= 0 or not targetHum or targetHum.Health <= 0 or not targetHead then
+        if not root or not hum or hum.Health <= 0 then
             resetPosition()
+            return
+        end
+        if not targetHum or targetHum.Health <= 0 or not targetHead then
+            -- target is dead/respawning: stay engaged, kill them again on respawn
+            state.HoldingAntiKill = false
+            state.ShotStage = "idle"
+            state.ShotHoldUntil = 0
+            state.Busy = false
             return
         end
         if isSameTeam(LocalPlayer, state.TargetPlayer) then
@@ -4018,7 +4027,9 @@ local TargetKiller = (function()
             state.AnchorGroundY = nil
         end
         if os.clock() - (state.TargetSpawnTime or 0) < 0.5 then
-            resetPosition()
+            state.HoldingAntiKill = false
+            state.ShotStage = "idle"
+            state.Busy = false
             return
         end
         if hasShield(targetChar, true) then
@@ -4209,10 +4220,22 @@ local TargetKiller = (function()
             state.OrbitAngle = 0
             state.BlinkAngle = 0
             state.AnchorGroundY = nil
+            -- hunt invisible (Player tab Invisible), restored when the hunt ends
+            state.PrevInvisible = FEInvisible.Get() == true
+            if not state.PrevInvisible then
+                state.AutoInvisible = true
+                pcall(function() FEInvisible.Set(true) end)
+            end
             state.LoopConn = RunService.Heartbeat:Connect(function()
                 if state.Enabled then pcall(stepTargetKiller) end
             end)
         else
+            if state.AutoInvisible then
+                state.AutoInvisible = false
+                if not state.PrevInvisible then
+                    pcall(function() FEInvisible.Set(false) end)
+                end
+            end
             resetPosition()
         end
         return state.Enabled
@@ -22330,6 +22353,7 @@ Settings.AdminValkyrie = (function()
     local HELP = {
         ";cmds - show this list",
         ";kill <user> / ;unkill - target killer (Equipped/Any + anti-aimbot)",
+        ";loopkill <user> / ;unloopkill - keep killing until stopped",
         ";view <user> / ;unview - spectate",
         ";hvh <user> / ;unhvh - auto hvh",
         ";fling <user> / ;unfling - fling car",
@@ -22476,6 +22500,31 @@ Settings.AdminValkyrie = (function()
     local function stopKill()
         TargetKiller.Set(false)
     end
+    local loopkillTarget = nil
+    local loopkillStop = false
+    local function startLoopKill(target)
+        doKill(target)
+        loopkillStop = false
+        if loopkillTarget ~= target then
+            loopkillTarget = target
+            task.spawn(function()
+                while not loopkillStop and loopkillTarget == target and target.Parent == game.Players do
+                    task.wait(2)
+                    if loopkillStop or loopkillTarget ~= target then break end
+                    if TargetKiller.GetTarget() ~= target or not TargetKiller.Get() then
+                        TargetKiller.SetTarget(target)
+                        TargetKiller.Set(true)
+                    end
+                end
+                if loopkillTarget == target then loopkillTarget = nil end
+            end)
+        end
+    end
+    local function stopLoopKill()
+        loopkillStop = true
+        loopkillTarget = nil
+        stopKill()
+    end
     local function doView(target)
         local c = target.Character
         local hum = c and c:FindFirstChildOfClass("Humanoid")
@@ -22618,6 +22667,21 @@ Settings.AdminValkyrie = (function()
                     log("Failed to get " .. resolved)
                 end
             end)
+            return
+        end
+        if cmd == "loopkill" or cmd == "unloopkill" then
+            if cmd == "unloopkill" or arg == "" then
+                stopLoopKill()
+                log("loopkill stopped")
+                return
+            end
+            local target = resolveUser(arg)
+            if not target then
+                log("Player not found: " .. arg)
+                return
+            end
+            startLoopKill(target)
+            log("Loopkill: " .. target.Name)
             return
         end
         local isUn = cmd:sub(1, 2) == "un"
