@@ -18507,12 +18507,12 @@ do
             {".bounce", "hop around while moving", "saltar mientras se mueven", "avancer en sautillant", "跳ねながら移動", "蹦跳着移动", "Hüpfend herumlaufen"},
             {".bow", "everyone bows politely", "todos se inclinan cortésmente", "tout le monde s'incline poliment", "全員で礼をする", "全员鞠躬", "Alle verbeugen sich"},
             {".domino", "bots tip over like dominoes", "los bots caen como fichas de dominó", "les bots tombent comme des dominos", "ドミノ倒しのように倒れる", "机器人如多米诺骨牌倒下", "Bots kippen wie Dominosteine"},
-            {".sleep / .unsleep", "lie down / wake up", "acostarse / levantarse", "s'allonger / se relever", "寝る / 起きる", "躺下 / 起来", "Hinlegen / Aufstehen"},
+            {".fish / .unfish", "swim like little fish / stop", "nadar como pececitos / parar", "nager comme des petits poissons / arrêter", "小魚のように泳ぐ / 停止", "像小鱼一样游动 / 停止", "Wie kleine Fische schwimmen / stoppen"},
             {".march", "march in rhythm around you", "marchar en ritmo alrededor de ti", "marcher en rythme autour de toi", "リズムよく行進", "绕你节奏行进", "Im Takt marschieren"},
             {".applause", "clap-jump celebration", "celebración de saltos y aplausos", "célébration en sautillant", "ジャンプ拍手でお祝い", "跳跃鼓掌庆祝", "Jubel mit Hüpfen"},
             {".crawl", "crawl around low", "gatear por el suelo", "ramper près du sol", "低く這って回る", "低身位爬行", "Am Boden kriechen"},
-            {".heart", "heart formation", "formación de corazón", "formation en cœur", "ハートの隊列", "心形队形", "Herz-Formation"},
-            {".star", "star formation", "formación de estrella", "formation en étoile", "星の隊列", "星形队形", "Stern-Formation"},
+            {".heart", "bots trace a heart outline", "los bots dibujan un corazón", "les bots dessinent un cœur", "ハートの形を描く", "机器人描出心形", "Bots zeichnen ein Herz"},
+            {".star", "bots trace a star outline", "los bots dibujan una estrella", "les bots dessinent une étoile", "星の形を描く", "机器人描出星形", "Bots zeichnen einen Stern"},
             {".spiral", "spiral staircase around you", "escalera en espiral", "escalier en spirale", "螺旋階段", "螺旋阶梯", "Wendeltreppe um dich"},
             {".stairs", "staircase formation", "formación de escalera", "formation en escalier", "階段の隊列", "阶梯队形", "Treppen-Formation"},
             {".arrow [user]", "arrow pointing the way", "flecha que señala el camino", "flèche indiquant la direction", "進行方向を示す矢印", "指明方向的箭头", "Pfeil zeigt die Richtung"},
@@ -19021,7 +19021,7 @@ do
                 elseif base == "ripple" or base == "pulse" or base == "sine" or base == "stadium" or base == "tornado"
                     or base == "zigzag" or base == "float" or base == "pendulum" or base == "bounce" then
                     if botExtras.waveMode == base then botExtras.waveMode = nil end
-                elseif base == "bow" or base == "domino" or base == "sleep" or base == "march" or base == "applause" or base == "crawl" then
+                elseif base == "bow" or base == "domino" or base == "fish" or base == "sleep" or base == "march" or base == "applause" or base == "crawl" then
                     botExtras.reactMode = nil
                 end
                 return
@@ -19254,7 +19254,7 @@ do
                 botExtras.reactMode = command
                 botExtras.reactStart = os.clock()
                 botExtras.reactUntil = os.clock() + 2.6
-            elseif command == "sleep" or command == "march" or command == "applause" or command == "crawl" then
+            elseif command == "fish" or command == "sleep" or command == "march" or command == "applause" or command == "crawl" then
                 local target = (argument == "") and sender or findCommandPlayer(argument)
                 botExtras.formationAnchor = target or botExtras.formationAnchor or sender
                 stopProtectMonitoring()
@@ -19263,7 +19263,7 @@ do
                 loopAttackTarget = nil
                 botExtras.autoHvhTarget = nil
                 botExtras.loopHomeTarget = nil
-                botExtras.reactMode = command
+                botExtras.reactMode = (command == "sleep") and "fish" or command
                 botExtras.reactStart = os.clock()
                 botExtras.reactUntil = 1e12
             elseif command == "circle" or command == "line" or command == "wall" or command == "stack" or command == "scatter"
@@ -19661,9 +19661,11 @@ do
                 elseif botExtras.reactMode == "bow" then
                     root.CFrame = CFrame.lookAt(ap - aLook * 5 + aRight * gap * 2, ap) * CFrame.Angles(math.rad(-72), 0, 0)
                     return true
-                elseif botExtras.reactMode == "sleep" then
-                    local pos = ap - aLook * 6 + aRight * gap * 2.4
-                    root.CFrame = CFrame.lookAt(pos, pos + aLook) * CFrame.Angles(math.rad(-80), 0, 0)
+                elseif botExtras.reactMode == "fish" then
+                    local swim = now * 1.7 + rank * 0.9
+                    local pos = ap - aLook * 6 + aRight * (gap * 2.4 + math.sin(swim) * 1.5)
+                        + Vector3.new(0, math.sin(swim * 1.3) * 1.3, 0)
+                    root.CFrame = CFrame.lookAt(pos, pos + aLook) * CFrame.Angles(math.rad(-80), math.sin(swim * 1.9) * 0.24, math.sin(swim * 2.3) * 0.16)
                     return true
                 elseif botExtras.reactMode == "domino" then
                     local phase = (now - (botExtras.reactStart or 0)) - (rank - 1) * 0.15
@@ -19757,15 +19759,22 @@ do
                         root.CFrame = CFrame.new(ap + Vector3.new(math.random(-25, 25), 0, math.random(-25, 25)))
                     end
                 elseif fm == "heart" then
-                    local t = ((rank - 1) / math.max(count, 1)) * math.pi * 2
+                    local t = ((now * 0.12 + (rank - 1) / math.max(count, 1)) % 1) * math.pi * 2
                     local hx = (16 * math.sin(t) ^ 3) * 0.62
                     local hy = (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) * 0.62
                     local pos = ap - aLook * 2 + aRight * hx + Vector3.new(0, hy + 3, 0)
                     root.CFrame = CFrame.lookAt(pos, ap)
                 elseif fm == "star" then
-                    local t = ((rank - 1) / math.max(count, 1)) * math.pi * 2
-                    local r = 11 * (0.62 + 0.38 * math.cos(5 * t))
-                    local pos = ap - aLook * 2 + aRight * (math.cos(t) * r) + Vector3.new(0, math.sin(t) * r + 3, 0)
+                    local u = (now * 0.12 + (rank - 1) / math.max(count, 1)) % 1
+                    local seg = math.floor(u * 10)
+                    local f = u * 10 - seg
+                    local a0 = seg * (math.pi / 5) - math.pi / 2
+                    local a1 = a0 + math.pi / 5
+                    local r0 = (seg % 2 == 0) and 11 or 4.2
+                    local r1 = (seg % 2 == 0) and 4.2 or 11
+                    local px = math.cos(a0) * r0 + (math.cos(a1) * r1 - math.cos(a0) * r0) * f
+                    local py = math.sin(a0) * r0 + (math.sin(a1) * r1 - math.sin(a0) * r0) * f
+                    local pos = ap - aLook * 2 + aRight * px + Vector3.new(0, py + 3, 0)
                     root.CFrame = CFrame.lookAt(pos, ap)
                 elseif fm == "spiral" then
                     local ang = (rank - 1) * 0.85 + now * 0.32
@@ -19975,6 +19984,13 @@ do
                 end
             elseif runFunMove(root, humanoid) then
                 -- fun movement (effects, waves, formations) handled in runFunMove
+                local fm = botExtras.reactMode or botExtras.waveMode or botExtras.formationMode
+                if fm ~= "bounce" and fm ~= "stadium" then
+                    local vel = root.AssemblyLinearVelocity
+                    if vel.Y < 0 then
+                        root.AssemblyLinearVelocity = Vector3.new(vel.X, 0, vel.Z)
+                    end
+                end
             elseif botFollowing and botLeader and botLeader.Parent == Players then
                 local leaderRoot = botLeader.Character and botLeader.Character:FindFirstChild("HumanoidRootPart")
                 if leaderRoot then
