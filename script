@@ -1969,21 +1969,45 @@ local function acquireGun(weaponName)
 
     gettingWeapon = true
     local savedCF = root.CFrame
-    local offset = Vector3.new(0, 3, 2)
-    root.CFrame = giver.CFrame + offset
-
-    local bv = mk("BodyVelocity", { MaxForce = Vector3.new(1e6, 1e6, 1e6), Velocity = -offset.Unit * 50 }, root)
-    task.wait(0.2)
-    bv:Destroy()
-    root.CFrame = savedCF
-    pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-
     local obtained = false
-    for _ = 1, 15 do
-        obtained = playerHasGun(weaponName)
-        if obtained then break end
-        task.wait(0.2)
+    local fti = (getgenv and getgenv().firetouchinterest) or _G.firetouchinterest or firetouchinterest
+
+    local function checkGot()
+        for _ = 1, 12 do
+            if playerHasGun(weaponName) then return true end
+            task.wait(0.05)
+        end
+        return playerHasGun(weaponName)
     end
+
+    -- fast path: fire the giver touch directly (no teleport, near-instant)
+    if type(fti) == "function" then
+        pcall(function()
+            fti(root, giver, 0)
+            fti(root, giver, 1)
+        end)
+        obtained = checkGot()
+        if not obtained then
+            pcall(function()
+                fti(giver, root, 0)
+                fti(giver, root, 1)
+            end)
+            obtained = checkGot()
+        end
+    end
+
+    -- fallback: quick teleport touch (compressed timings)
+    if not obtained then
+        local offset = Vector3.new(0, 3, 2)
+        root.CFrame = giver.CFrame + offset
+        local bv = mk("BodyVelocity", { MaxForce = Vector3.new(1e6, 1e6, 1e6), Velocity = -offset.Unit * 50 }, root)
+        task.wait(0.08)
+        bv:Destroy()
+        root.CFrame = savedCF
+        pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+        obtained = checkGot()
+    end
+
     gettingWeapon = false
 
     if obtained then
@@ -2068,13 +2092,13 @@ local AutoGuns = (function()
                                 f.at = os.clock()
                                 failed[gunName] = f
                             end
-                            task.wait(0.15)
+                            task.wait(0.05)
                             local char2, _, root2 = getCharacter()
                             if char2 and root2 and savedCF then pcall(function() char2:PivotTo(savedCF) end) end
                         end
                     end
                 end
-                task.wait(0.35)
+                task.wait(0.2)
             end
             running = false
         end)
@@ -20515,7 +20539,7 @@ Controls.GetGuns = Tabs.Weapons:Dropdown({
             for _, gunName in ipairs(List or {}) do
                 if not playerHasGun(gunName) then
                     pcall(function() acquireGun(gunName) end)
-                    task.wait(0.15)
+                    task.wait(0.05)
                 end
             end
             local char2, _, root2 = getCharacter()
@@ -22317,6 +22341,19 @@ Settings.AdminValkyrie = (function()
         ";infjump ;noclip ;invisible ;autosprint - toggles",
         ";criminal - become criminal",
         ";spin - spinbot  |  ;punchman - strong punch",
+        ";get <weapon> - get a gun fast (ak47, remington, m9, m4, mp5, sniper, fal, revolver)",
+        ";ak47 ;remington ;m9 ;m4 ;mp5 ;sniper ;fal ;revolver - quick weapon get",
+    }
+
+    local weaponAlias = {
+        ak = "AK-47", ak47 = "AK-47", ["ak-47"] = "AK-47", rifle = "AK-47",
+        remington = "Remington 870", rem = "Remington 870", shotgun = "Remington 870", ["870"] = "Remington 870",
+        m9 = "M9", pistol = "M9",
+        m4 = "M4A1", m4a1 = "M4A1",
+        mp5 = "MP5", smg = "MP5",
+        sniper = "M700", m700 = "M700",
+        fal = "FAL", fnfal = "FAL",
+        revolver = "Revolver",
     }
 
     local function log(msg)
@@ -22531,7 +22568,7 @@ Settings.AdminValkyrie = (function()
         text = text:match("^%s*(.-)%s*$") or text
         if text:sub(1, 1) == ";" then text = text:sub(2) end
         if text == "" then return end
-        local cmd, arg = text:match("^([%a%d]+)%s*(.*)$")
+        local cmd, arg = text:match("^([%w%-]+)%s*(.*)$")
         if not cmd then return end
         cmd = cmd:lower()
         arg = (arg or ""):match("^%s*(.-)%s*$") or ""
@@ -22565,6 +22602,22 @@ Settings.AdminValkyrie = (function()
         end
         if cmd == "gravity" or cmd == "ungravity" then
             log(toggleGravity() and "Gravity ON" or "Gravity OFF")
+            return
+        end
+        if cmd == "get" or weaponAlias[cmd] then
+            local name = weaponAlias[cmd] or arg
+            if not name or name == "" then
+                log("Usage: ;get <weapon>  (ak47, remington, m9, m4, mp5, sniper, fal, revolver)")
+                return
+            end
+            local resolved = weaponAlias[name:lower()] or name
+            task.spawn(function()
+                if acquireGun(resolved) then
+                    log("Got " .. resolved)
+                else
+                    log("Failed to get " .. resolved)
+                end
+            end)
             return
         end
         local isUn = cmd:sub(1, 2) == "un"
