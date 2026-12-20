@@ -8753,6 +8753,65 @@ Settings.StrongPunch = (function()
     }
 end)()
 
+Settings.RainbowPulse = (function()
+    local Enabled = false
+    local hl = nil
+    local conn = nil
+    local lastTick = 0
+
+    local function detach()
+        if conn then pcall(function() conn:Disconnect() end) conn = nil end
+        if hl then pcall(function() hl:Destroy() end) hl = nil end
+    end
+
+    local function attach()
+        detach()
+        local char = LocalPlayer.Character
+        if not char then return end
+        pcall(function()
+            hl = Instance.new("Highlight")
+            hl.Name = "VALKYRIE_RainbowPulse"
+            hl.FillTransparency = 0.72
+            hl.OutlineTransparency = 0.05
+            hl.FillColor = Color3.fromHSV((os.clock() * 0.3) % 1, 1, 1)
+            hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+            hl.Parent = char
+        end)
+    end
+
+    local function setEnabled(value)
+        value = value == true
+        if value == Enabled then return Enabled end
+        Enabled = value
+        if not Enabled then detach() return false end
+        attach()
+        local ok, runService = pcall(function() return game:GetService("RunService") end)
+        if ok and runService then
+            conn = runService.Heartbeat:Connect(function()
+                if os.clock() - lastTick < 0.08 then return end
+                lastTick = os.clock()
+                local char = LocalPlayer.Character
+                if not char then return end
+                if not hl or hl.Parent ~= char then attach() end
+                if hl then
+                    pcall(function()
+                        local hue = (os.clock() * 0.3) % 1
+                        hl.FillColor = Color3.fromHSV(hue, 1, 1)
+                        hl.OutlineColor = Color3.fromHSV((hue + 0.1) % 1, 1, 1)
+                    end)
+                end
+            end)
+        end
+        return true
+    end
+
+    return {
+        Set = setEnabled,
+        Get = function() return Enabled end,
+        Unload = function() setEnabled(false) end,
+    }
+end)()
+
 local MeleeAura = (function()
     local Enabled = false
     local Generation = 0
@@ -17544,6 +17603,92 @@ do
                 end
             end
         end
+        local function addFxHandle(h)
+            table.insert(botExtras.fxHandles, h)
+        end
+        local function clearBotFx()
+            for _, h in ipairs(botExtras.fxHandles) do
+                pcall(function() h:Destroy() end)
+            end
+            botExtras.fxHandles = {}
+        end
+        local function makeRainbowSeq()
+            return ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(170, 85, 255)),
+                ColorSequenceKeypoint.new(0.25, Color3.fromRGB(85, 170, 255)),
+                ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 85, 170)),
+                ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 215, 85)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(170, 85, 255)),
+            })
+        end
+        local function ensureBotFx()
+            local char = player.Character
+            local fxRoot = char and char:FindFirstChild("HumanoidRootPart")
+            if not char or not fxRoot then return end
+            local flags = botExtras.fxFlags
+            if flags.trail and not char:FindFirstChild("VALKYRIE_BotTrail") then
+                pcall(function()
+                    local att0 = Instance.new("Attachment")
+                    att0.Name = "VALKYRIE_BotTrailA0"; att0.Position = Vector3.new(0, -1, 0.5); att0.Parent = fxRoot
+                    local att1 = Instance.new("Attachment")
+                    att1.Name = "VALKYRIE_BotTrailA1"; att1.Position = Vector3.new(0, -1, -0.5); att1.Parent = fxRoot
+                    local trail = Instance.new("Trail")
+                    trail.Name = "VALKYRIE_BotTrail"
+                    trail.Attachment0 = att0; trail.Attachment1 = att1
+                    trail.Lifetime = 0.9; trail.LightEmission = 1; trail.LightInfluence = 0
+                    trail.Color = makeRainbowSeq()
+                    trail.Transparency = NumberSequence.new(0.1, 0.9)
+                    trail.WidthScale = NumberSequence.new(1, 0.15)
+                    trail.Parent = char
+                    addFxHandle(att0); addFxHandle(att1); addFxHandle(trail)
+                end)
+            end
+            if (flags.rainbow or flags.neon) and not char:FindFirstChild("VALKYRIE_BotGlow") then
+                pcall(function()
+                    local hl = Instance.new("Highlight")
+                    hl.Name = "VALKYRIE_BotGlow"
+                    hl.FillTransparency = flags.neon and 0.5 or 0.72
+                    hl.OutlineTransparency = 0.05
+                    hl.FillColor = flags.neon and Color3.fromRGB(170, 85, 255) or Color3.fromHSV((os.clock() * 0.35) % 1, 1, 1)
+                    hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+                    hl.Parent = char
+                    addFxHandle(hl)
+                end)
+            end
+            local emitterSpecs = {
+                { key = "sparkle", name = "VALKYRIE_BotSparkle", tex = "rbxasset://textures/particles/sparkles_main.dds", rate = 16, up = false },
+                { key = "fire", name = "VALKYRIE_BotFire", tex = "rbxasset://textures/particles/fire_main.dds", rate = 22, up = true },
+                { key = "smoke", name = "VALKYRIE_BotSmoke", tex = "rbxasset://textures/particles/smoke_main.dds", rate = 10, up = true },
+            }
+            for _, spec in ipairs(emitterSpecs) do
+                if flags[spec.key] and not char:FindFirstChild(spec.name) then
+                    pcall(function()
+                        local att = Instance.new("Attachment")
+                        att.Name = spec.name .. "Att"; att.Position = Vector3.new(0, spec.up and -0.5 or 1, 0); att.Parent = fxRoot
+                        local pe = Instance.new("ParticleEmitter")
+                        pe.Name = spec.name
+                        pe.Texture = spec.tex
+                        pe.Rate = spec.rate
+                        pe.Lifetime = NumberRange.new(0.5, 1.1)
+                        pe.Speed = NumberRange.new(spec.up and 3 or 2, spec.up and 6 or 4)
+                        pe.SpreadAngle = Vector2.new(spec.up and 25 or 180, spec.up and 25 or 180)
+                        pe.LightEmission = spec.key == "smoke" and 0.1 or 1
+                        if spec.key == "smoke" then
+                            pe.Color = ColorSequence.new(Color3.fromRGB(120, 120, 130), Color3.fromRGB(60, 60, 70))
+                            pe.Size = NumberSequence.new(1.4, 4)
+                        elseif spec.key == "fire" then
+                            pe.Color = ColorSequence.new(Color3.fromRGB(255, 170, 60), Color3.fromRGB(255, 80, 20))
+                            pe.Size = NumberSequence.new(1.1, 0.2)
+                        else
+                            pe.Color = makeRainbowSeq()
+                            pe.Size = NumberSequence.new(0.65, 0.1)
+                        end
+                        pe.Parent = att
+                        addFxHandle(att); addFxHandle(pe)
+                    end)
+                end
+            end
+        end
 
         local listenerRoster = {}
         local rosterConfigured = false
@@ -18344,6 +18489,37 @@ do
             {".follow username", "follow that player", "seguir a ese jugador", "suivre ce joueur", "そのプレイヤーについていく", "跟随该玩家", "Diesem Spieler folgen"},
             {".dance", "dance", "bailar", "danser", "ダンス", "跳舞", "Tanzen"},
             {".meelekill username", "kill that player with fists", "matar a ese jugador a puñetazos", "tuer ce joueur à coups de poing", "そのプレイヤーを拳で倒す", "用拳头打死该玩家", "Diesen Spieler mit Fäusten töten"},
+            {".wallbang", "toggle wallbang (shoot through walls)", "disparos a través de paredes", "tirs à travers les murs", "壁越し射撃を切替", "切换穿墙射击", "Durch-Wände-Schießen umschalten"},
+            {".dance2 / .dance3 / .wave / .point / .cheer / .laugh", "extra emotes", "emotes extra", "émoticônes supplémentaires", "追加エモート", "更多表情动作", "Weitere Emotes"},
+            {".autohvh username", "hunt that player hit-and-run style", "cazar a ese jugador estilo golpe y huida", "chasser ce joueur en attaque-fuite", "そのプレイヤーをヒットアンドランで狙う", "对该玩家进行打了就跑式追猎", "Diesen Spieler im Hit-and-run-Stil jagen"},
+            {".spin / .shake / .jump / .sit / .flip", "bot effects (un- stops)", "efectos de bot (un- detiene)", "effets de bot (un- arrête)", "ボット演出（un-で停止）", "机器人特效（un- 停止）", "Bot-Effekte (un- stoppt)"},
+            {".circle / .line / .wall / .stack / .scatter", "formations around a player", "formaciones alrededor de un jugador", "formations autour d'un joueur", "プレイヤー周囲の隊列", "围绕玩家的队形", "Formationen um einen Spieler"},
+            {".trail / .rainbow / .neon", "glow trail and color-wave highlights", "estela brillante y brillos con olas de color", "traînée lumineuse et lueurs en vagues de couleur", "光の軌跡と虹色の波ハイライト", "光轨与彩色波浪高光", "Leuchtspur und Farbwellen-Highlights"},
+            {".sparkle / .fire / .smoke", "particle effects on bots", "efectos de partículas en los bots", "effets de particules sur les bots", "ボットにパーティクル演出", "机器人粒子特效", "Partikeleffekte auf Bots"},
+            {".ripple", "expanding wave rings around you", "anillos de onda expansivos a tu alrededor", "anneaux d'ondes qui s'étendent autour de toi", "あなたの周囲に広がる波の輪", "围绕你的扩散波环", "Sich ausbreitende Wellenringe um dich"},
+            {".pulse", "bots breathe in and out around you", "los bots laten acercándose y alejándose", "les bots respirent en s'éloignant et se rapprochant", "ボットが呼吸のように前後", "机器人如呼吸般聚散", "Bots atmen um dich herum"},
+            {".sine", "wavy sine movement around you", "movimiento ondulado sinusoidal", "mouvement ondulé en sinusoïde", "サイン波のように波打つ動き", "正弦波式波动移动", "Wellenförmige Sinusbewegung"},
+            {".stadium", "mexican wave: bots jump in sequence", "ola mexicana: los bots saltan en secuencia", "la vague : les bots sautent en séquence", "メキシカンウェーブ：順番にジャンプ", "墨西哥波浪：机器人依次跳跃", "Mexikanische Welle: Bots springen nacheinander"},
+            {".tornado", "bots spiral upward like a tornado", "los bots ascienden en espiral como tornado", "les bots montent en spirale comme une tornade", "竜巻のように螺旋上昇", "机器人如龙卷风螺旋上升", "Bots steigen wie ein Tornado spiralförmig auf"},
+            {".zigzag", "sharp zigzag dashing", "zigzag rápido", "zigzag rapide", "ジグザグの機動", "之字形冲刺", "Schnelles Zickzack"},
+            {".float", "gentle floating around you", "flotar suavemente a tu alrededor", "flotter doucement autour de toi", "あなたの周囲をふわふわ漂う", "在你周围轻柔漂浮", "Sanftes Schweben um dich"},
+            {".pendulum", "swing like a pendulum", "balanceo como péndulo", "balancement en pendule", "振り子のように揺れる", "如钟摆摆动", "Wie ein Pendel schwingen"},
+            {".bounce", "hop around while moving", "saltar mientras se mueven", "avancer en sautillant", "跳ねながら移動", "蹦跳着移动", "Hüpfend herumlaufen"},
+            {".bow", "everyone bows politely", "todos se inclinan cortésmente", "tout le monde s'incline poliment", "全員で礼をする", "全员鞠躬", "Alle verbeugen sich"},
+            {".domino", "bots tip over like dominoes", "los bots caen como fichas de dominó", "les bots tombent comme des dominos", "ドミノ倒しのように倒れる", "机器人如多米诺骨牌倒下", "Bots kippen wie Dominosteine"},
+            {".sleep / .unsleep", "lie down / wake up", "acostarse / levantarse", "s'allonger / se relever", "寝る / 起きる", "躺下 / 起来", "Hinlegen / Aufstehen"},
+            {".march", "march in rhythm around you", "marchar en ritmo alrededor de ti", "marcher en rythme autour de toi", "リズムよく行進", "绕你节奏行进", "Im Takt marschieren"},
+            {".applause", "clap-jump celebration", "celebración de saltos y aplausos", "célébration en sautillant", "ジャンプ拍手でお祝い", "跳跃鼓掌庆祝", "Jubel mit Hüpfen"},
+            {".crawl", "crawl around low", "gatear por el suelo", "ramper près du sol", "低く這って回る", "低身位爬行", "Am Boden kriechen"},
+            {".heart", "heart formation", "formación de corazón", "formation en cœur", "ハートの隊列", "心形队形", "Herz-Formation"},
+            {".star", "star formation", "formación de estrella", "formation en étoile", "星の隊列", "星形队形", "Stern-Formation"},
+            {".spiral", "spiral staircase around you", "escalera en espiral", "escalier en spirale", "螺旋階段", "螺旋阶梯", "Wendeltreppe um dich"},
+            {".stairs", "staircase formation", "formación de escalera", "formation en escalier", "階段の隊列", "阶梯队形", "Treppen-Formation"},
+            {".arrow [user]", "arrow pointing the way", "flecha que señala el camino", "flèche indiquant la direction", "進行方向を示す矢印", "指明方向的箭头", "Pfeil zeigt die Richtung"},
+            {".fan", "fan / arc formation", "formación de abanico", "formation en éventail", "扇形の隊列", "扇形队形", "Fächer-Formation"},
+            {".conga", "conga line behind you", "fila de conga detrás de ti", "conga derrière toi", "あなたの後ろのコンガライン", "身后康加舞队列", "Conga-Linie hinter dir"},
+            {".crowd", "dense crowd around you", "multitud densa a tu alrededor", "foule dense autour de toi", "あなたの周囲に密集", "密集人群环绕", "Dichte Menge um dich"},
+            {".scroll", "downward scrolling column", "columna que se desplaza hacia abajo", "colonne qui défile vers le bas", "下へスクロールする列", "向下滚动的队列", "Nach unten scrollende Spalte"},
             {".un<command>", "undo that command (unbring, unloopfollow, ...)", "deshacer ese comando (unbring, unloopfollow, ...)", "annuler cette commande (unbring, unloopfollow, ...)", "そのコマンドを解除 (unbring, unloopfollow, ...)", "撤销该命令 (unbring, unloopfollow, ...)", "diesen Befehl rückgängig machen (unbring, unloopfollow, ...)"},
             {".stop", "stop all bot actions in place", "detener todas las acciones", "arrêter toutes les actions sur place", "その場ですべて停止", "原地停止所有操作", "Alle Bot-Aktionen vor Ort stoppen"},
         }
@@ -18377,6 +18553,9 @@ do
                 table.insert(lines, row[1] .. "  - " .. row[i + 1])
             end
             botHelp.Text = table.concat(lines, "\n")
+            local helpHeight = 24 * #lines + 12
+            botHelp.Size = UDim2.new(1, -7, 0, helpHeight)
+            scroll.CanvasSize = UDim2.fromOffset(0, 190 + helpHeight + 26)
             botLocalizationWriting = false
         end
 
@@ -18525,6 +18704,14 @@ do
             spinMode = false,
             shakeMode = false,
             jumpMode = false,
+            fxFlags = { trail = false, rainbow = false, neon = false, sparkle = false, fire = false, smoke = false },
+            fxHandles = {},
+            fxCheckedAt = 0,
+            waveMode = nil,
+            reactMode = nil,
+            reactStart = 0,
+            reactUntil = 0,
+            formationTarget = nil,
         }
         pcall(function()
             if isfile("valkyrie_relay.txt") then botExtras.relayLastRecord = readfile("valkyrie_relay.txt") end
@@ -18820,9 +19007,21 @@ do
                     botExtras.jumpMode = false
                 elseif base == "sit" then
                     if humanoid then humanoid.Sit = false end
-                elseif base == "circle" or base == "line" or base == "wall" or base == "stack" or base == "scatter" then
+                elseif base == "circle" or base == "line" or base == "wall" or base == "stack" or base == "scatter"
+                    or base == "heart" or base == "star" or base == "spiral" or base == "stairs" or base == "arrow"
+                    or base == "fan" or base == "conga" or base == "crowd" or base == "scroll" then
                     botExtras.formationMode = nil
                     botExtras.formationAnchor = nil
+                    botExtras.formationTarget = nil
+                elseif base == "trail" or base == "rainbow" or base == "neon" or base == "sparkle" or base == "fire" or base == "smoke" then
+                    botExtras.fxFlags[base] = false
+                    clearBotFx()
+                    ensureBotFx()
+                elseif base == "ripple" or base == "pulse" or base == "sine" or base == "stadium" or base == "tornado"
+                    or base == "zigzag" or base == "float" or base == "pendulum" or base == "bounce" then
+                    if botExtras.waveMode == base then botExtras.waveMode = nil end
+                elseif base == "bow" or base == "domino" or base == "sleep" or base == "march" or base == "applause" or base == "crawl" then
+                    botExtras.reactMode = nil
                 end
                 return
             end
@@ -18851,6 +19050,11 @@ do
                 botExtras.jumpMode = false
                 botExtras.formationMode = nil
                 botExtras.formationAnchor = nil
+                botExtras.formationTarget = nil
+                botExtras.waveMode = nil
+                botExtras.reactMode = nil
+                for k in pairs(botExtras.fxFlags) do botExtras.fxFlags[k] = false end
+                clearBotFx()
                 if VehicleFling then
                     pcall(VehicleFling.Set, false)
                     pcall(VehicleFling.SetTarget, nil)
@@ -19019,14 +19223,35 @@ do
                         task.wait(0.02)
                     end
                 end)
-            elseif command == "circle" or command == "line" or command == "wall" or command == "stack" or command == "scatter" then
+            elseif command == "trail" or command == "rainbow" or command == "neon" or command == "sparkle" or command == "fire" or command == "smoke" then
+                botExtras.fxFlags[command] = true
+                ensureBotFx()
+            elseif command == "ripple" or command == "pulse" or command == "sine" or command == "stadium" or command == "tornado" or command == "zigzag" or command == "float" or command == "pendulum" or command == "bounce" then
+                botExtras.waveMode = command
+                botExtras.reactMode = nil
+            elseif command == "bow" or command == "domino" then
+                botExtras.reactMode = command
+                botExtras.reactStart = os.clock()
+                botExtras.reactUntil = os.clock() + 2.6
+            elseif command == "sleep" or command == "march" or command == "applause" or command == "crawl" then
+                botExtras.reactMode = command
+                botExtras.reactStart = os.clock()
+                botExtras.reactUntil = 1e12
+            elseif command == "circle" or command == "line" or command == "wall" or command == "stack" or command == "scatter"
+                or command == "heart" or command == "star" or command == "spiral" or command == "stairs" or command == "arrow"
+                or command == "fan" or command == "conga" or command == "crowd" or command == "scroll" then
                 local target = (argument == "") and sender or findCommandPlayer(argument)
                 if target then
                     stopProtectMonitoring()
                     protectedPlayer, botLeader, botFollowing = nil, nil, false
                     botAttackTarget, autoDefend, botOrbit = nil, false, false
                     botExtras.formationMode = command
-                    botExtras.formationAnchor = target
+                    if command == "arrow" and argument ~= "" then
+                        botExtras.formationAnchor = sender or player
+                        botExtras.formationTarget = target
+                    else
+                        botExtras.formationAnchor = target
+                    end
                 end
             elseif command == "kill" then
                 local target = findCommandPlayer(argument)
@@ -19376,6 +19601,182 @@ do
             if other == loopAttackTarget then loopAttackTarget = nil end
         end)
 
+        local function runFunMove(root, humanoid)
+            local now = os.clock()
+            local mode = botExtras.reactMode or botExtras.waveMode or botExtras.formationMode
+            if not mode then return false end
+            local anchor = botExtras.formationAnchor
+            if not anchor or anchor.Parent ~= Players then
+                anchor = player
+                botExtras.formationAnchor = anchor
+            end
+            local aRoot = anchor.Character and anchor.Character:FindFirstChild("HumanoidRootPart")
+            local rank, count = activeRank()
+            local ap = aRoot and aRoot.Position or root.Position
+            local aLook = aRoot and aRoot.CFrame.LookVector or root.CFrame.LookVector
+            local aRight = aRoot and aRoot.CFrame.RightVector or root.CFrame.RightVector
+            local gap = (rank - (count + 1) / 2)
+            if botExtras.reactMode then
+                if botExtras.reactUntil and now > botExtras.reactUntil then
+                    botExtras.reactMode = nil
+                elseif botExtras.reactMode == "bow" then
+                    root.CFrame = CFrame.lookAt(ap - aLook * 5 + aRight * gap * 2.4, ap) * CFrame.Angles(math.rad(-72), 0, 0)
+                    return true
+                elseif botExtras.reactMode == "sleep" then
+                    local pos = ap - aLook * 6 + aRight * gap * 3
+                    root.CFrame = CFrame.lookAt(pos, pos + aLook) * CFrame.Angles(math.rad(-80), 0, 0)
+                    return true
+                elseif botExtras.reactMode == "domino" then
+                    local phase = (now - (botExtras.reactStart or 0)) - (rank - 1) * 0.15
+                    local tilt = 0
+                    if phase > 0 and phase < 1.2 then
+                        tilt = math.rad(80) * math.min(phase * 4, 1) * math.min((1.2 - phase) * 3, 1)
+                    end
+                    local pos = ap - aLook * 7 + aRight * gap * 2.6
+                    root.CFrame = CFrame.lookAt(pos, ap) * CFrame.Angles(0, 0, tilt)
+                    return true
+                elseif botExtras.reactMode == "crawl" then
+                    local ang = now * 0.9 + rank * 0.85
+                    local pos = ap + Vector3.new(math.cos(ang) * 8, 0.7, math.sin(ang) * 8)
+                    root.CFrame = CFrame.lookAt(pos, ap) * CFrame.Angles(math.rad(62), 0, 0)
+                    return true
+                elseif botExtras.reactMode == "applause" then
+                    if math.sin(now * 11 + rank) > 0.2 then humanoid.Jump = true end
+                    local pos = ap - aLook * 5 + aRight * gap * 2.2
+                    root.CFrame = CFrame.lookAt(pos, ap) * CFrame.Angles(0, math.sin(now * 11) * 0.22, 0)
+                    return true
+                elseif botExtras.reactMode == "march" then
+                    local ang = now * 0.35 + rank * 0.55
+                    local bob = math.abs(math.sin(now * 5 + rank * 0.7)) * 1.4
+                    local pos = ap + Vector3.new(math.cos(ang) * 9, bob, math.sin(ang) * 9)
+                    root.CFrame = CFrame.lookAt(pos, ap)
+                    return true
+                end
+            end
+            if botExtras.waveMode then
+                local wm = botExtras.waveMode
+                if wm == "ripple" then
+                    local r = 7 + ((now * 11 + rank * 4.5) % 26)
+                    local ang = rank * 2.399 + now * 0.25
+                    root.CFrame = CFrame.lookAt(ap + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r), ap)
+                elseif wm == "pulse" then
+                    local r = 13 + math.sin(now * 2.2 + rank * 0.55) * 8
+                    local ang = rank * 2.399
+                    root.CFrame = CFrame.lookAt(ap + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r), ap)
+                elseif wm == "sine" then
+                    local ang = (rank / math.max(count, 1)) * math.pi * 2 + now * 0.5
+                    local r = 14 + math.sin(now * 2.4 + rank * 1.1) * 6
+                    root.CFrame = CFrame.lookAt(ap + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r), ap)
+                elseif wm == "stadium" then
+                    local ang = (rank / math.max(count, 1)) * math.pi * 2
+                    local pos = ap + Vector3.new(math.cos(ang) * 12, 0, math.sin(ang) * 12)
+                    if math.sin(now * 2.6 - rank * 0.85) > 0.55 then humanoid.Jump = true end
+                    root.CFrame = CFrame.lookAt(pos, ap)
+                elseif wm == "tornado" then
+                    local ang = now * 2.2 + rank * 0.85
+                    local y = 2 + ((now * 3.4 + rank * 2.6) % 20)
+                    local pos = ap + Vector3.new(math.cos(ang) * 6.5, y, math.sin(ang) * 6.5)
+                    root.CFrame = CFrame.lookAt(pos, ap)
+                elseif wm == "zigzag" then
+                    local t = (now * 2.6 + rank * 0.9) % 2
+                    local zz = (t < 1 and t or (2 - t)) * 2 - 1
+                    local pos = ap - aLook * (6 + rank * 1.2) + aRight * (zz * 12)
+                    root.CFrame = CFrame.lookAt(pos, ap)
+                elseif wm == "float" then
+                    local ang = rank * 2.399 + now * 0.22
+                    local pos = ap + Vector3.new(math.cos(ang) * 10, 1.2 + math.sin(now * 1.4 + rank) * 1.6, math.sin(ang) * 10)
+                    root.CFrame = CFrame.lookAt(pos, ap)
+                elseif wm == "pendulum" then
+                    local ang = math.sin(now * 1.7 + rank * 0.35) * 1.05
+                    local pos = ap + (aRight * math.sin(ang) - aLook * math.cos(ang)) * 11
+                    root.CFrame = CFrame.lookAt(pos, ap)
+                elseif wm == "bounce" then
+                    humanoid.Jump = true
+                    local ang = rank * 2.399 + now * 0.4
+                    local pos = ap + Vector3.new(math.cos(ang) * 11, 0, math.sin(ang) * 11)
+                    root.CFrame = CFrame.lookAt(pos, ap)
+                end
+                return true
+            end
+            if botExtras.formationMode and aRoot then
+                local fm = botExtras.formationMode
+                if fm == "circle" then
+                    local angle = (rank - 1) * (2 * math.pi / math.max(count, 1))
+                    local pos = ap + Vector3.new(math.cos(angle) * 10, 0, math.sin(angle) * 10)
+                    root.CFrame = CFrame.lookAt(pos, Vector3.new(ap.X, pos.Y, ap.Z))
+                elseif fm == "line" then
+                    local pos = ap - aLook * 7 + aRight * gap * 4
+                    root.CFrame = CFrame.lookAt(pos, Vector3.new(ap.X, pos.Y, ap.Z))
+                elseif fm == "wall" then
+                    local pos = ap + aLook * 7 + aRight * gap * 4
+                    root.CFrame = CFrame.lookAt(pos, ap)
+                elseif fm == "stack" then
+                    root.CFrame = CFrame.new(ap + Vector3.new(0, 4 + (rank - 1) * 5, 0)) * (aRoot.CFrame - aRoot.CFrame.Position)
+                elseif fm == "scatter" then
+                    if now - (botExtras.formationLastMove or 0) >= 2 then
+                        botExtras.formationLastMove = now
+                        root.CFrame = CFrame.new(ap + Vector3.new(math.random(-25, 25), 0, math.random(-25, 25)))
+                    end
+                elseif fm == "heart" then
+                    local t = ((rank - 1) / math.max(count, 1)) * math.pi * 2
+                    local hx = (16 * math.sin(t) ^ 3) * 0.62
+                    local hy = (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) * 0.62
+                    local pos = ap - aLook * 2 + aRight * hx + Vector3.new(0, hy + 3, 0)
+                    root.CFrame = CFrame.lookAt(pos, ap)
+                elseif fm == "star" then
+                    local t = ((rank - 1) / math.max(count, 1)) * math.pi * 2
+                    local r = 11 * (0.62 + 0.38 * math.cos(5 * t))
+                    local pos = ap - aLook * 2 + aRight * (math.cos(t) * r) + Vector3.new(0, math.sin(t) * r + 3, 0)
+                    root.CFrame = CFrame.lookAt(pos, ap)
+                elseif fm == "spiral" then
+                    local ang = (rank - 1) * 0.85 + now * 0.32
+                    local pos = ap + Vector3.new(math.cos(ang) * 6.5, 1.5 + (rank - 1) * 2.1, math.sin(ang) * 6.5)
+                    root.CFrame = CFrame.lookAt(pos, ap)
+                elseif fm == "stairs" then
+                    local pos = ap + aRight * gap * 3.2 + Vector3.new(0, (rank - 1) * 2.6, 0) + aLook * 3
+                    root.CFrame = CFrame.lookAt(pos, ap)
+                elseif fm == "arrow" then
+                    local dir = aLook
+                    local ft = botExtras.formationTarget
+                    local ftRoot = ft and ft.Parent == Players and ft.Character and ft.Character:FindFirstChild("HumanoidRootPart")
+                    if ftRoot then
+                        local to = Vector3.new(ftRoot.Position.X, ap.Y, ftRoot.Position.Z) - ap
+                        if to.Magnitude > 4 then dir = to.Unit end
+                    end
+                    local perp = Vector3.new(-dir.Z, 0, dir.X)
+                    local shaft = math.max(1, math.floor(count * 0.55))
+                    local pos
+                    if rank <= shaft then
+                        pos = ap + dir * (rank * 3.2 - 4) + perp * ((rank % 2 == 0) and 1.6 or -1.6)
+                    else
+                        local k = rank - shaft
+                        local side = (k % 2 == 0) and 1 or -1
+                        local j = math.ceil(k / 2)
+                        pos = ap + dir * (shaft * 3.2 + 4 - j * 2.8) + perp * side * j * 3
+                    end
+                    root.CFrame = CFrame.lookAt(pos, ap)
+                elseif fm == "fan" then
+                    local ang = -0.95 + ((rank - 1) / math.max(count - 1, 1)) * 1.9
+                    local pos = ap + (aRight * math.sin(ang) - aLook * math.cos(ang)) * 10
+                    root.CFrame = CFrame.lookAt(pos, ap)
+                elseif fm == "conga" then
+                    local pos = ap - aLook * (3.5 + (rank - 1) * 3.2)
+                    root.CFrame = CFrame.lookAt(pos, pos + aLook)
+                elseif fm == "crowd" then
+                    local ang = (rank - 1) * 2.399
+                    local r = 3.6 + 1.35 * math.sqrt(rank)
+                    local pos = ap + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r)
+                    root.CFrame = CFrame.lookAt(pos, ap)
+                elseif fm == "scroll" then
+                    local span = math.max(count, 1) * 3
+                    local y = 3 + (((rank - 1) * 3 - now * 4.2) % span)
+                    local pos = ap - aLook * 7 + Vector3.new(0, y, 0)
+                    root.CFrame = CFrame.lookAt(pos, ap)
+                end
+                return true
+            end
+            return false
+        end
         ydConnect(RunService.Heartbeat, function()
             if not botMode then return end
             botRegistry(false)
@@ -19492,6 +19893,20 @@ do
                     end
                 end
             end
+            if os.clock() - (botExtras.fxCheckedAt or 0) >= 0.5 then
+                botExtras.fxCheckedAt = os.clock()
+                ensureBotFx()
+            end
+            if botExtras.fxFlags.rainbow then
+                local glow = player.Character and player.Character:FindFirstChild("VALKYRIE_BotGlow")
+                if glow then
+                    pcall(function()
+                        local hue = (os.clock() * 0.35) % 1
+                        glow.FillColor = Color3.fromHSV(hue, 1, 1)
+                        glow.OutlineColor = Color3.fromHSV((hue + 0.08) % 1, 1, 1)
+                    end)
+                end
+            end
             if botExtras.spinMode then
                 root.CFrame = root.CFrame * CFrame.Angles(0, 0.22, 0)
                 return
@@ -19519,29 +19934,8 @@ do
                         originalMeleeAuraAttack(botAttackTarget)
                     end
                 end
-            elseif botExtras.formationMode and botExtras.formationAnchor and botExtras.formationAnchor.Parent == Players then
-                local aRoot = botExtras.formationAnchor.Character and botExtras.formationAnchor.Character:FindFirstChild("HumanoidRootPart")
-                if aRoot then
-                    local rank, count = activeRank()
-                    if botExtras.formationMode == "circle" then
-                        local angle = (rank - 1) * (2 * math.pi / math.max(count, 1))
-                        local pos = aRoot.Position + Vector3.new(math.cos(angle) * 10, 0, math.sin(angle) * 10)
-                        root.CFrame = CFrame.lookAt(pos, Vector3.new(aRoot.Position.X, pos.Y, aRoot.Position.Z))
-                    elseif botExtras.formationMode == "line" then
-                        local pos = aRoot.Position - aRoot.CFrame.LookVector * 7 + aRoot.CFrame.RightVector * ((rank - (count + 1) / 2) * 4)
-                        root.CFrame = CFrame.lookAt(pos, Vector3.new(aRoot.Position.X, pos.Y, aRoot.Position.Z))
-                    elseif botExtras.formationMode == "wall" then
-                        local pos = aRoot.Position + aRoot.CFrame.LookVector * 7 + aRoot.CFrame.RightVector * ((rank - (count + 1) / 2) * 4)
-                        root.CFrame = CFrame.lookAt(pos, aRoot.Position)
-                    elseif botExtras.formationMode == "stack" then
-                        root.CFrame = CFrame.new(aRoot.Position + Vector3.new(0, 4 + (rank - 1) * 5, 0)) * (aRoot.CFrame - aRoot.CFrame.Position)
-                    elseif botExtras.formationMode == "scatter" then
-                        if os.clock() - (botExtras.formationLastMove or 0) >= 2 then
-                            botExtras.formationLastMove = os.clock()
-                            root.CFrame = CFrame.new(aRoot.Position + Vector3.new(math.random(-25, 25), 0, math.random(-25, 25)))
-                        end
-                    end
-                end
+            elseif runFunMove(root, humanoid) then
+                -- fun movement (effects, waves, formations) handled in runFunMove
             elseif botFollowing and botLeader and botLeader.Parent == Players then
                 local leaderRoot = botLeader.Character and botLeader.Character:FindFirstChild("HumanoidRootPart")
                 if leaderRoot then
@@ -21187,6 +21581,9 @@ do
 Tabs.Visuals:Section({ Title = "2D Overlays & Info" })
 
 Controls.SilentTargetSnap = Tabs.Visuals:Toggle({ Title = "Silent Aim Target Line", Value = false, Callback = function(State) Settings.SilentTargetSnap = State end })
+
+Tabs.Visuals:Section({ Title = "Rainbow Pulse" })
+Tabs.Visuals:Toggle({ Title = "Rainbow Pulse (flowing color glow)", Value = false, Callback = function(State) Settings.RainbowPulse.Set(State) end })
 
 Tabs.Visuals:Section({ Title = "World Lighting" })
 

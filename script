@@ -8792,6 +8792,65 @@ Settings.StrongPunch = (function()
     }
 end)()
 
+Settings.RainbowPulse = (function()
+    local Enabled = false
+    local hl = nil
+    local conn = nil
+    local lastTick = 0
+
+    local function detach()
+        if conn then pcall(function() conn:Disconnect() end) conn = nil end
+        if hl then pcall(function() hl:Destroy() end) hl = nil end
+    end
+
+    local function attach()
+        detach()
+        local char = LocalPlayer.Character
+        if not char then return end
+        pcall(function()
+            hl = Instance.new("Highlight")
+            hl.Name = "VALKYRIE_RainbowPulse"
+            hl.FillTransparency = 0.72
+            hl.OutlineTransparency = 0.05
+            hl.FillColor = Color3.fromHSV((os.clock() * 0.3) % 1, 1, 1)
+            hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+            hl.Parent = char
+        end)
+    end
+
+    local function setEnabled(value)
+        value = value == true
+        if value == Enabled then return Enabled end
+        Enabled = value
+        if not Enabled then detach() return false end
+        attach()
+        local ok, runService = pcall(function() return game:GetService("RunService") end)
+        if ok and runService then
+            conn = runService.Heartbeat:Connect(function()
+                if os.clock() - lastTick < 0.08 then return end
+                lastTick = os.clock()
+                local char = LocalPlayer.Character
+                if not char then return end
+                if not hl or hl.Parent ~= char then attach() end
+                if hl then
+                    pcall(function()
+                        local hue = (os.clock() * 0.3) % 1
+                        hl.FillColor = Color3.fromHSV(hue, 1, 1)
+                        hl.OutlineColor = Color3.fromHSV((hue + 0.1) % 1, 1, 1)
+                    end)
+                end
+            end)
+        end
+        return true
+    end
+
+    return {
+        Set = setEnabled,
+        Get = function() return Enabled end,
+        Unload = function() setEnabled(false) end,
+    }
+end)()
+
 local MeleeAura = (function()
     local Enabled = false
     local Generation = 0
@@ -20255,6 +20314,9 @@ do
 Tabs.Visuals:Section({ Title = "2D Overlays & Info" })
 
 Controls.SilentTargetSnap = Tabs.Visuals:Toggle({ Title = "Silent Aim Target Line", Value = false, Callback = function(State) Settings.SilentTargetSnap = State end })
+
+Tabs.Visuals:Section({ Title = "Rainbow Pulse" })
+Tabs.Visuals:Toggle({ Title = "Rainbow Pulse (flowing color glow)", Value = false, Callback = function(State) Settings.RainbowPulse.Set(State) end })
 
 Tabs.Visuals:Section({ Title = "World Lighting" })
 
