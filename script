@@ -19314,829 +19314,391 @@ local function is_blacklisted(plr)
     return BLACKLIST[plr.UserId] == true
 end
 
-local kick_attach_relatively
-local kick_perform
-local kick_start
-local kick_stop
-local kick_get_target
+local KICK_ANIM_ID   = "rbxassetid://148840371"
+local KICK_ANIM_TIME = 0.19
 
-do
-	local Players = game:GetService("Players")
-	local RunService = game:GetService("RunService")
-	local ReplicatedStorage = game:GetService("ReplicatedStorage")
-	local player = Players.LocalPlayer
-	local sethiddenproperty = (getgenv and getgenv().sethiddenproperty) or _G.sethiddenproperty or sethiddenproperty
-	local setsimulationradius = (getgenv and getgenv().setsimulationradius) or _G.setsimulationradius or setsimulationradius
-	local replicatesignal = (getgenv and getgenv().replicatesignal) or _G.replicatesignal or replicatesignal
-	local isnetworkowner = (getgenv and getgenv().isnetworkowner) or _G.isnetworkowner or isnetworkowner
-	local InstanceHandle = (getgenv and getgenv().InstanceHandle) or _G.InstanceHandle or InstanceHandle
-	local kickRunning = false
-	local kickTargetPlayer = nil
-	local kickTargetName = nil
-	local kickToken = 0
-	local kickThread = nil
-	local kickAttemptThread = nil
-	local kickPerformThread = nil
-	local kickConns = {}
-	local kickPerformConns = {}
-	local kickSelfSitAllowed = false
-	local kickGraceUntil = 0
-	local kickLastTriggerAt = 0
-	local kickOnStop = nil
+local kickEnabled     = false
+local kickRunning     = false
+local kickOriginalCF  = nil
+local kickRespawnConn = nil
 
-	local function kick_clearConns()
-		for _, c in ipairs(kickConns) do pcall(function() c:Disconnect() end) end
-		table.clear(kickConns)
-	end
+local function getTargetCar(plr)
+    local char = plr and plr.Character
+    local hum  = char and char:FindFirstChildOfClass("Humanoid")
+    local seat = hum and hum.SeatPart
 
-	local function kick_clearPerformConns()
-		for _, c in ipairs(kickPerformConns) do pcall(function() c:Disconnect() end) end
-		table.clear(kickPerformConns)
-	end
+    if not seat or not seat:IsA("VehicleSeat") then
+        return nil, nil
+    end
 
-	local function kick_unsit(humanoid, useRemote)
-		if not humanoid or not humanoid.Parent then return end
-		pcall(function()
-			local seatPart = humanoid.SeatPart
-			if useRemote and replicatesignal and seatPart then
-				local okSig, sig = pcall(function() return seatPart.RemoteDestroySeatWeld end)
-				if okSig and sig then pcall(replicatesignal, sig) end
-			end
-			if useRemote and replicatesignal then
-				local chair = workspace:FindFirstChild("woodchair")
-				local woodSeat = chair and chair:FindFirstChild("Seat")
-				if woodSeat and (seatPart == woodSeat or woodSeat.Occupant == humanoid) then
-					local okWS, wSig = pcall(function() return woodSeat.RemoteDestroySeatWeld end)
-					if okWS and wSig then pcall(replicatesignal, wSig) end
-				end
-			end
-			local wasSeated = (seatPart ~= nil or humanoid.Sit)
-			if humanoid.PlatformStand then
-				humanoid.PlatformStand = false
-			end
-			humanoid.Sit = false
-			if wasSeated then
-				humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-				humanoid.Jump = true
-				task.defer(function()
-					if humanoid and humanoid.Parent and not humanoid.SeatPart then
-						pcall(function() humanoid.Jump = false end)
-					end
-				end)
-			else
-				humanoid.Jump = false
-			end
-		end)
-	end
+    local model = seat:FindFirstAncestorOfClass("Model")
+    while model and model.Parent and model.Parent:IsA("Model") and model.Parent ~= workspace do
+        model = model.Parent
+    end
 
-	local function kick_stop_session()
-		local was = kickRunning
-		local recentTrigger = (os.clock() - kickLastTriggerAt) < 1.5
-		local stopCb = kickOnStop
-		kickRunning = false
-		kickSelfSitAllowed = false
-		kickGraceUntil = 0
-		kickTargetPlayer = nil
-		kickTargetName = nil
-		kickOnStop = nil
-		kickToken += 1
-		if kickPerformThread then pcall(task.cancel, kickPerformThread); kickPerformThread = nil end
-		if kickAttemptThread then pcall(task.cancel, kickAttemptThread); kickAttemptThread = nil end
-		if kickThread then pcall(task.cancel, kickThread); kickThread = nil end
-		kick_clearPerformConns()
-		kick_clearConns()
-		if was then
-			if type(setsimulationradius) == "function" then
-				pcall(setsimulationradius, 1000)
-			elseif type(sethiddenproperty) == "function" then
-				pcall(sethiddenproperty, player, "SimulationRadius", 1000)
-				pcall(sethiddenproperty, player, "MaximumSimulationRadius", 1000)
-			end
-		end
-		local character = player.Character
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		local hrp = character and character:FindFirstChild("HumanoidRootPart")
-		if hrp and was then
-			pcall(function()
-				hrp.AssemblyLinearVelocity = Vector3.zero
-				hrp.AssemblyAngularVelocity = Vector3.zero
-			end)
-		end
-		if humanoid and (was or humanoid.Sit or humanoid.SeatPart) then
-			kick_unsit(humanoid, true)
-		end
-		if was and recentTrigger then
-			-- Catch delayed RemoteCreateSeatWeld packets arriving slightly after stop so we never stay stuck in woodchair.
-			task.spawn(function()
-				local deadline = os.clock() + 1.2
-				while not kickRunning and os.clock() < deadline do
-					local sc = player.Character
-					local sh = sc and sc:FindFirstChildOfClass("Humanoid")
-					if sh and (sh.Sit or sh.SeatPart) then
-						kick_unsit(sh, true)
-					end
-					task.wait(0.1)
-				end
-			end)
-		end
-		if was and stopCb then
-			pcall(stopCb, false)
-		end
-		return was
-	end
-
-	kick_stop = function()
-		if kick_stop_session() then
-			if addConsoleLog then pcall(addConsoleLog, "Kick stopped") end
-		end
-	end
-
-	kick_get_target = function()
-		return kickRunning and kickTargetPlayer or nil
-	end
-
-	kick_attach_relatively = function(flinger, to_fling, angular_vel, linear_vel, handle, offset)
-		local og_angular = flinger.AssemblyAngularVelocity
-		local og_linear = flinger.AssemblyLinearVelocity
-
-		flinger.AssemblyLinearVelocity = linear_vel
-		flinger.AssemblyAngularVelocity = angular_vel
-		local to_fling_cf = to_fling.CFrame
-		flinger.CFrame = CFrame.new(to_fling_cf.X, to_fling_cf.Y, to_fling_cf.Z) * offset
-		RunService.Heartbeat:Wait()
-		if not flinger.Parent or not to_fling.Parent then return false end
-		if handle and type(sethiddenproperty) == "function" then
-			pcall(sethiddenproperty, flinger, "PhysicsRepRootRef", handle)
-		end
-
-		flinger.AssemblyLinearVelocity = linear_vel
-		flinger.AssemblyAngularVelocity = angular_vel
-		flinger.CFrame = to_fling.CFrame * offset
-		to_fling.AssemblyAngularVelocity = Vector3.zero
-		to_fling.AssemblyLinearVelocity = Vector3.zero
-		RunService.RenderStepped:Wait()
-		flinger.AssemblyAngularVelocity = og_angular
-		flinger.AssemblyLinearVelocity = og_linear
-		if not flinger.Parent or not to_fling.Parent then return false end
-		return true
-	end
-
-	local function kick_trigger(humanoid)
-		local anim = Instance.new("Animation")
-		anim.AnimationId = "rbxassetid://72042024"
-		local animator = humanoid:FindFirstChildOfClass("Animator")
-		if not animator then return end
-		if replicatesignal then
-			local chair = workspace:FindFirstChild("woodchair")
-			local seat = chair and chair:FindFirstChild("Seat")
-			if seat then
-				kickLastTriggerAt = os.clock()
-				pcall(replicatesignal, seat.RemoteCreateSeatWeld, humanoid)
-			end
-		end
-		local loaded = animator:LoadAnimation(anim)
-		anim:Destroy()
-		loaded:Play()
-		loaded:Stop(0)
-		pcall(function() loaded:Destroy() end)
-		return true
-	end
-
-	local function kick_on_sat(target_humanoid)
-		local self_humanoid = player.Character
-			and player.Character:FindFirstChildOfClass("Humanoid")
-		if not self_humanoid then return end
-		local seat = target_humanoid.SeatPart
-		if not seat then return end
-		if seat:IsA("VehicleSeat") then
-			local seat_car = seat.Parent and seat.Parent.Parent
-			local vehicles = workspace:FindFirstChild("CarContainer")
-			if not seat_car or seat_car.Parent ~= vehicles then return end
-			local function handle_dumb_seat(s)
-				if s.Occupant then return false end
-				kickSelfSitAllowed = true
-				kickGraceUntil = os.clock() + 0.45
-				s:Sit(self_humanoid)
-				kick_trigger(self_humanoid)
-				kickSelfSitAllowed = false
-				task.delay(0.45, function()
-					if self_humanoid and self_humanoid.Parent and (self_humanoid.Sit or self_humanoid.SeatPart ~= nil) then
-						kick_unsit(self_humanoid, false)
-						task.wait(0.18)
-						if self_humanoid and self_humanoid.Parent and (self_humanoid.Sit or self_humanoid.SeatPart ~= nil) then
-							kick_unsit(self_humanoid, true)
-						end
-					end
-				end)
-				return true
-			end
-			for _, thing in seat_car:QueryDescendants("Seat") do
-				if handle_dumb_seat(thing) then break end
-			end
-			for _, thing in seat_car:QueryDescendants("VehicleSeat") do
-				if handle_dumb_seat(thing) then break end
-			end
-		end
-	end
-
-	kick_perform = function(angular_vel, linear_vel, offset, victim, is_lagger, is_active_fn)
-		if not victim and not is_lagger then return end
-		local cars_folder = workspace:FindFirstChild("CarContainer")
-		if not cars_folder then return end
-
-		local self_char = player.Character
-		if not self_char then return end
-		local self_hum = self_char:FindFirstChildOfClass("Humanoid")
-		local self_hrp = self_char:FindFirstChild("HumanoidRootPart")
-		if not self_hrp then return end
-		if self_hum and (self_hum.Sit or self_hum.SeatPart) then
-			kick_unsit(self_hum, true)
-			task.wait(0.15)
-		end
-
-		local events = ReplicatedStorage:WaitForChild("Remotes")
-		local interact_event = events:WaitForChild("InteractWithItem")
-		local buttons_container = workspace:WaitForChild("Prison_ITEMS"):WaitForChild("buttons")
-
-		local car_spawns = {}
-		local unspawnable_button_color = Color3.fromRGB(33, 84, 185)
-		for _, button in buttons_container:GetChildren() do
-			if button.Name == "Car Spawner" then
-				local true_button = button:FindFirstChild("Car Spawner")
-				if true_button then
-					car_spawns[true_button] = true_button.Position
-				end
-			end
-		end
-
-		local closest_button, closest_button_pos = nil, self_hrp.Position
-		local closest_distance = math.huge
-		for button_part, button_position in car_spawns do
-			if button_part.Color == unspawnable_button_color then continue end
-			local distance = (self_hrp.Position - button_position).Magnitude
-			if distance < closest_distance then
-				closest_distance = distance
-				closest_button = button_part
-				closest_button_pos = button_position
-			end
-		end
-
-		if not closest_button then
-			task.wait(0.5)
-			return
-		end
-
-		-- Prison Life cars in CarContainer have model pivots near Y = -504 while spawner pads
-		-- and VehicleSeats sit around Y = +52..+96, so match new cars by 2D XZ distance (or VehicleSeat).
-		local function isNearSpawnXZ(pos)
-			local dx = pos.X - closest_button_pos.X
-			local dz = pos.Z - closest_button_pos.Z
-			return (dx * dx + dz * dz) < (140 * 140)
-		end
-
-		local car_to_use = nil
-		local car_added_con
-		car_added_con = cars_folder.ChildAdded:Connect(function(new_car)
-			if car_to_use or not new_car:IsA("Model") then return end
-			if isNearSpawnXZ(new_car:GetPivot().Position) then
-				car_to_use = new_car
-				pcall(function() car_added_con:Disconnect() end)
-				return
-			end
-			task.spawn(function()
-				local body = new_car:WaitForChild("Body", 1.5)
-				local vs = body and body:FindFirstChild("VehicleSeat")
-				if not car_to_use and vs and isNearSpawnXZ(vs.Position) then
-					car_to_use = new_car
-					pcall(function() car_added_con:Disconnect() end)
-				end
-			end)
-		end)
-		table.insert(kickPerformConns, car_added_con)
-
-		task.delay(10, function()
-			if car_added_con then pcall(function() car_added_con:Disconnect() end) end
-		end)
-
-		local timeout = 10
-		local began = os.clock()
-		repeat
-			if (victim and victim.Parent ~= Players) or (is_active_fn and not is_active_fn()) then
-				kick_clearPerformConns()
-				return
-			end
-			if not self_hum or not self_hum.Parent or self_hum.Health <= 0 or not self_hrp.Parent then
-				kick_clearPerformConns()
-				return
-			end
-			if not kickSelfSitAllowed and os.clock() >= kickGraceUntil and (self_hum.Sit or self_hum.SeatPart) then
-				kick_unsit(self_hum, false)
-			end
-			if closest_button.Color == unspawnable_button_color then
-				local nextBtn, nextPos, nextDist = nil, nil, math.huge
-				for button_part, button_position in car_spawns do
-					if button_part.Color ~= unspawnable_button_color then
-						local d = (self_hrp.Position - button_position).Magnitude
-						if d < nextDist then
-							nextDist = d
-							nextBtn = button_part
-							nextPos = button_position
-						end
-					end
-				end
-				if nextBtn then
-					closest_button = nextBtn
-					closest_button_pos = nextPos
-				else
-					task.wait(0.25)
-				end
-			end
-			local needRepWait = (self_hrp.Position - closest_button_pos).Magnitude > 25
-			self_hrp.AssemblyLinearVelocity = Vector3.zero
-			self_hrp.CFrame = CFrame.new(closest_button_pos + Vector3.new(0, 3, 0))
-			if needRepWait then
-				-- Wait briefly after long-distance warp so the server accepts InteractWithItem distance check.
-				task.wait(0.18)
-				if (victim and victim.Parent ~= Players) or (is_active_fn and not is_active_fn()) then
-					kick_clearPerformConns()
-					return
-				end
-			end
-			pcall(interact_event.InvokeServer, interact_event, closest_button)
-			if (victim and victim.Parent ~= Players) or (is_active_fn and not is_active_fn()) then
-				kick_clearPerformConns()
-				return
-			end
-			if not car_to_use then
-				task.wait(0.12)
-			end
-			if not self_hrp.Parent then
-				kick_clearPerformConns()
-				return
-			end
-		until os.clock() - began > timeout or car_to_use
-
-		if car_added_con then pcall(function() car_added_con:Disconnect() end) end
-		if not car_to_use then
-			kick_clearPerformConns()
-			return
-		end
-
-		local body = car_to_use:WaitForChild("Body", 2)
-		if not body then
-			kick_clearPerformConns()
-			return
-		end
-		local seat = body:WaitForChild("VehicleSeat", 2)
-		if not seat then
-			kick_clearPerformConns()
-			return
-		end
-
-		local span = 5
-		offset = offset or CFrame.identity
-		local initial_began = os.clock()
-		local wheels = car_to_use:WaitForChild("Wheels", span)
-
-		local target_limb_to_tp = nil
-		local instance_handle = nil
-		local has_sethiddenproperty = type(sethiddenproperty) == "function"
-		local has_setsimulationradius = type(setsimulationradius) == "function"
-		local has_handle = InstanceHandle ~= nil
-
-		local char_added_con
-		local target_char = victim and victim.Character
-		if victim then
-			char_added_con = victim.CharacterAdded:Connect(function(char)
-				local target_limb = char:WaitForChild("HumanoidRootPart", 30)
-				if target_limb then
-					target_limb_to_tp = target_limb
-					if has_sethiddenproperty and has_handle then
-						local okH, h = pcall(InstanceHandle.new, target_limb)
-						if okH then instance_handle = h end
-					end
-				end
-			end)
-			table.insert(kickPerformConns, char_added_con)
-			if target_char then
-				task.spawn(function()
-					local target_limb = target_char:WaitForChild("HumanoidRootPart", 30)
-					if target_limb then
-						target_limb_to_tp = target_limb
-						if has_sethiddenproperty and has_handle then
-							local okH, h = pcall(InstanceHandle.new, target_limb)
-							if okH then instance_handle = h end
-						end
-					end
-				end)
-			end
-		end
-
-		xpcall(function()
-			if is_lagger and self_char:FindFirstChildOfClass("Humanoid") then
-				span = .5
-				local stupid = CFrame.new(-100, 56, 2411)
-				replicatesignal(seat.RemoteCreateSeatWeld, self_char:FindFirstChildOfClass("Humanoid"))
-				local zero = Vector3.zero
-				while os.clock() - began < span and car_to_use.Parent and self_hrp and self_hrp.Parent do
-					seat.CFrame = stupid
-					seat.AssemblyAngularVelocity = zero
-					seat.AssemblyLinearVelocity = zero
-					self_hrp.AssemblyAngularVelocity = zero
-					self_hrp.AssemblyLinearVelocity = zero
-					if wheels then
-						for _, wheel in wheels:QueryDescendants("BasePart") do
-							wheel.CFrame = stupid
-							wheel.AssemblyAngularVelocity = zero
-							wheel.AssemblyLinearVelocity = zero
-						end
-					end
-					RunService.Heartbeat:Wait()
-				end
-				replicatesignal(seat.RemoteDestroySeatWeld)
-			elseif victim then
-				while os.clock() - initial_began < span and seat.Parent and victim.Parent == Players do
-					if is_active_fn and not is_active_fn() then break end
-					if not self_hum or not self_hum.Parent or self_hum.Health <= 0 or not self_hrp.Parent then break end
-					if not kickSelfSitAllowed and os.clock() >= kickGraceUntil and (self_hum.Sit or self_hum.SeatPart) then
-						kick_unsit(self_hum, false)
-					end
-					if not target_limb_to_tp or not target_limb_to_tp.Parent then
-						RunService.Heartbeat:Wait()
-						continue
-					end
-					local target_hum = target_limb_to_tp.Parent:FindFirstChildOfClass("Humanoid")
-					if target_hum and target_hum.Health <= 0 then
-						break
-					end
-					if has_setsimulationradius then
-						setsimulationradius(699999999999999999)
-					elseif has_sethiddenproperty then
-						sethiddenproperty(player, "MaximumSimulationRadius", 69420000000000000)
-						sethiddenproperty(player, "SimulationRadius", 69420000000000000)
-					end
-					if not kick_attach_relatively(seat, target_limb_to_tp, angular_vel, linear_vel, instance_handle, offset) then break end
-					if wheels then
-						for _, thing in wheels:QueryDescendants("BasePart") do
-							thing.CFrame = seat.CFrame
-						end
-					end
-				end
-			end
-		end, function(err)
-			print("Kick error:", err)
-		end)
-		if char_added_con then pcall(function() char_added_con:Disconnect() end) end
-		kick_clearPerformConns()
-		if has_setsimulationradius then
-			pcall(setsimulationradius, 1000)
-		elseif has_sethiddenproperty then
-			pcall(sethiddenproperty, player, "MaximumSimulationRadius", 1000)
-			pcall(sethiddenproperty, player, "SimulationRadius", 1000)
-		end
-	end
-
-	local function kick_attach_target_seat_watchers(targetPlayer, token)
-		local function handle_char(char)
-			if not kickRunning or token ~= kickToken then return end
-			local humanoid = char:WaitForChild("Humanoid", 50)
-			if not humanoid or not kickRunning or token ~= kickToken then return end
-			table.insert(kickConns, humanoid:GetPropertyChangedSignal("SeatPart"):Connect(function()
-				if kickRunning and token == kickToken and humanoid.SeatPart then
-					kick_on_sat(humanoid)
-				end
-			end))
-			if humanoid.SeatPart then kick_on_sat(humanoid) end
-		end
-		if targetPlayer.Character then task.spawn(handle_char, targetPlayer.Character) end
-		table.insert(kickConns, targetPlayer.CharacterAdded:Connect(handle_char))
-	end
-
-	local function kick_attach_self_seat_guard(token)
-		local function bind_char(char)
-			if not kickRunning or token ~= kickToken or not char then return end
-			local humanoid = char:WaitForChild("Humanoid", 30)
-			if not humanoid or not kickRunning or token ~= kickToken then return end
-			local recovering = false
-			local function check_jump(forceJump)
-				if not kickRunning or token ~= kickToken or kickSelfSitAllowed then return end
-				if not (forceJump or humanoid.Sit or humanoid.SeatPart ~= nil) then return end
-				if recovering then return end
-				recovering = true
-				task.spawn(function()
-					-- Respect the 0.45s seat-kick trigger window so we don't cancel our own kick before it hits the target.
-					local waitLeft = kickGraceUntil - os.clock()
-					if waitLeft > 0 then
-						task.wait(waitLeft)
-					end
-					for attempt = 1, 18 do
-						if not kickRunning or token ~= kickToken or not humanoid.Parent then break end
-						if kickSelfSitAllowed or os.clock() < kickGraceUntil then break end
-						if not humanoid.Sit and humanoid.SeatPart == nil then break end
-						kick_unsit(humanoid, attempt >= 10)
-						RunService.Heartbeat:Wait()
-					end
-					recovering = false
-				end)
-			end
-			table.insert(kickConns, humanoid.Seated:Connect(function(active)
-				if active then check_jump(true) end
-			end))
-			table.insert(kickConns, humanoid:GetPropertyChangedSignal("Sit"):Connect(function()
-				if humanoid.Sit then check_jump(false) end
-			end))
-			table.insert(kickConns, humanoid:GetPropertyChangedSignal("SeatPart"):Connect(function()
-				if humanoid.SeatPart ~= nil then check_jump(true) end
-			end))
-			if humanoid.Sit or humanoid.SeatPart ~= nil then
-				check_jump(true)
-			end
-		end
-		if player.Character then task.spawn(bind_char, player.Character) end
-		table.insert(kickConns, player.CharacterAdded:Connect(bind_char))
-	end
-
-	local function kick_seat_step(targetPlayer, isActiveFn)
-		local self_char = player.Character
-		local humanoid = self_char and self_char:FindFirstChildOfClass("Humanoid")
-		local hrp = targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart")
-		local cars_folder = workspace:FindFirstChild("CarContainer")
-
-		if humanoid and (humanoid.SeatPart or humanoid.Sit) then
-			if not kickSelfSitAllowed and os.clock() >= kickGraceUntil then
-				kick_unsit(humanoid, true)
-				task.wait(0.1)
-			else
-				task.wait(0.15)
-				return
-			end
-		end
-
-		if not humanoid or not hrp or humanoid.SeatPart or humanoid.Health <= 0 then
-			task.wait(0.25)
-			return
-		end
-
-		if not cars_folder then task.wait(0.5); return end
-
-		local target_poss = { hrp.Position }
-		for _, car in cars_folder:GetChildren() do
-			if isActiveFn and not isActiveFn() then return end
-			local seat = car:FindFirstChildOfClass("VehicleSeat")
-			if not seat or (type(isnetworkowner) == "function" and isnetworkowner(seat)) then continue end
-
-			if targetPlayer.Team and targetPlayer.Team.Name == "Neutral" then
-				seat.CFrame = seat.CFrame * CFrame.new(0, -2, 5)
-			end
-
-			local seat_pos = seat.Position
-			for _, pos in target_poss do
-				if (seat_pos - pos).Magnitude < 30 then
-					task.wait(0.3)
-					if isActiveFn and not isActiveFn() then return end
-					for _, _normal_seat in car:QueryDescendants("Seat") do
-						if not seat.Occupant then
-							kickSelfSitAllowed = true
-							kickGraceUntil = os.clock() + 0.45
-							seat:Sit(humanoid)
-							kick_trigger(humanoid)
-							kickSelfSitAllowed = false
-							task.delay(0.45, function()
-								if humanoid and humanoid.Parent and (humanoid.Sit or humanoid.SeatPart ~= nil) then
-									kick_unsit(humanoid, false)
-									task.wait(0.18)
-									if humanoid and humanoid.Parent and (humanoid.Sit or humanoid.SeatPart ~= nil) then
-										kick_unsit(humanoid, true)
-									end
-								end
-							end)
-							break
-						end
-					end
-				end
-			end
-		end
-	end
-
-	kick_start = function(targetPlayer, onStop)
-		if not targetPlayer or targetPlayer.Parent ~= Players then return false end
-		if targetPlayer == player then
-			if addConsoleLog then pcall(addConsoleLog, "Kick blocked: cannot kick yourself", true) end
-			return false
-		end
-		if is_blacklisted(targetPlayer) then
-			if addConsoleLog then
-				pcall(addConsoleLog, "Kick blocked: " .. targetPlayer.Name .. " is blacklisted (ID: " .. targetPlayer.UserId .. ")", true)
-			end
-			return false
-		end
-
-		kick_stop_session()
-
-		kickRunning = true
-		kickTargetPlayer = targetPlayer
-		kickTargetName = targetPlayer.Name
-		kickOnStop = onStop
-		local token = kickToken
-		if addConsoleLog then pcall(addConsoleLog, "Attempting kick on " .. targetPlayer.Name) end
-
-		local function finishKick()
-			if not kickRunning or token ~= kickToken then return end
-			local wasLeft = targetPlayer.Parent ~= Players
-			local stopCb = kickOnStop
-			kickRunning = false
-			kickSelfSitAllowed = false
-			kickTargetPlayer = nil
-			kickTargetName = nil
-			kickOnStop = nil
-			kickToken += 1
-			if kickPerformThread then pcall(task.cancel, kickPerformThread); kickPerformThread = nil end
-			if kickAttemptThread then pcall(task.cancel, kickAttemptThread); kickAttemptThread = nil end
-			if kickThread then pcall(task.cancel, kickThread); kickThread = nil end
-			kick_clearPerformConns()
-			kick_clearConns()
-			if type(setsimulationradius) == "function" then
-				pcall(setsimulationradius, 1000)
-			elseif type(sethiddenproperty) == "function" then
-				pcall(sethiddenproperty, player, "SimulationRadius", 1000)
-				pcall(sethiddenproperty, player, "MaximumSimulationRadius", 1000)
-			end
-			local recentTrigger = (os.clock() - kickLastTriggerAt) < 1.5
-			local sc = player.Character
-			local sh = sc and sc:FindFirstChildOfClass("Humanoid")
-			local shrp = sc and sc:FindFirstChild("HumanoidRootPart")
-			if shrp then
-				pcall(function()
-					shrp.AssemblyLinearVelocity = Vector3.zero
-					shrp.AssemblyAngularVelocity = Vector3.zero
-				end)
-			end
-			if sh and (sh.Sit or sh.SeatPart) then
-				kick_unsit(sh, true)
-			end
-			if recentTrigger then
-				task.spawn(function()
-					local deadline = os.clock() + 1.2
-					while not kickRunning and os.clock() < deadline do
-						local curChar = player.Character
-						local curHum = curChar and curChar:FindFirstChildOfClass("Humanoid")
-						if curHum and (curHum.Sit or curHum.SeatPart) then
-							kick_unsit(curHum, true)
-						end
-						task.wait(0.1)
-					end
-				end)
-			end
-			if addConsoleLog and not wasLeft then
-				pcall(addConsoleLog, "Kick stopped")
-			end
-			if stopCb then
-				pcall(stopCb, wasLeft)
-			end
-		end
-
-		kick_attach_self_seat_guard(token)
-		kick_attach_target_seat_watchers(targetPlayer, token)
-		table.insert(kickConns, Players.PlayerRemoving:Connect(function(leaving)
-			if leaving == targetPlayer and kickRunning and token == kickToken then
-				task.defer(finishKick)
-			end
-		end))
-
-		kickThread = task.spawn(function()
-			while kickRunning and token == kickToken and targetPlayer.Parent == Players do
-				kick_seat_step(targetPlayer, function()
-					return kickRunning and token == kickToken and targetPlayer.Parent == Players
-				end)
-				RunService.RenderStepped:Wait()
-			end
-			if token == kickToken and kickRunning then
-				finishKick()
-			end
-		end)
-
-		kickAttemptThread = task.spawn(function()
-			local performBusy = false
-			local lastPerformEnd = 0
-			while kickRunning and token == kickToken and targetPlayer.Parent == Players do
-				if is_blacklisted(targetPlayer) then
-					if addConsoleLog then pcall(addConsoleLog, "Kick stopped: " .. targetPlayer.Name .. " is blacklisted", true) end
-					kick_stop()
-					return
-				end
-				local selfChar = player.Character
-				local selfHum = selfChar and selfChar:FindFirstChildOfClass("Humanoid")
-				local selfHrp = selfChar and selfChar:FindFirstChild("HumanoidRootPart")
-				if selfHum and not kickSelfSitAllowed and os.clock() >= kickGraceUntil and (selfHum.Sit or selfHum.SeatPart) then
-					kick_unsit(selfHum, true)
-				end
-				local char = targetPlayer.Character
-				local hrp = char and char:FindFirstChild("HumanoidRootPart")
-				local hum = char and char:FindFirstChildOfClass("Humanoid")
-				if selfHrp and selfHum and selfHum.Health > 0
-					and hrp and hum and hum.Health > 0
-					and not performBusy and (os.clock() - lastPerformEnd) >= 0.35 then
-					performBusy = true
-					kickPerformThread = task.spawn(function()
-						local ok, err = pcall(kick_perform, Vector3.zero, Vector3.zero, nil, targetPlayer, nil, function()
-							return kickRunning and token == kickToken and targetPlayer.Parent == Players
-						end)
-						if not ok and addConsoleLog then
-							pcall(addConsoleLog, "Kick failed: " .. tostring(err), true)
-						end
-						kickPerformThread = nil
-						local sc = player.Character
-						local sh = sc and sc:FindFirstChildOfClass("Humanoid")
-						if sh and os.clock() >= kickGraceUntil and (sh.Sit or sh.SeatPart) then
-							kick_unsit(sh, true)
-						end
-						lastPerformEnd = os.clock()
-						performBusy = false
-					end)
-				end
-				task.wait(0.15)
-			end
-			if token == kickToken and kickRunning and targetPlayer.Parent ~= Players then
-				finishKick()
-			end
-		end)
-		return true
-	end
+    return model, seat
 end
 
-Settings.ForceKick = {
-    _flingTarget = nil,
-    Start = function(target)
-        if target and target.Parent == players and target ~= localp then
-            stopkick = false
-            kick_start(target, nil)
-            return true
-        end
-        return false
-    end,
-    StartFling = function(target)
-        if not target or target.Parent ~= players or target == localp then return false end
-        if is_blacklisted(target) then
-            notify("ForceKick", "Fling blocked: " .. target.Name .. " is blacklisted (ID: " .. target.UserId .. ")", 4)
-            return false
-        end
-        Settings.ForceKick._flingTarget = target
-        task.spawn(function()
-            while Settings.ForceKick._flingTarget == target and target.Parent == players do
-                pcall(kick_perform, Vector3.zero, Vector3.new(20000, 20000, 20000), CFrame.new(0, -2, 8), target, nil, function()
-                    return Settings.ForceKick._flingTarget == target and target.Parent == players
-                end)
-                task.wait(0.2)
+local function findPassengerSeat(model, driverSeat)
+    local fallback = nil
+    for _, item in ipairs(model:GetDescendants()) do
+        if item ~= driverSeat
+            and (item:IsA("Seat") or item:IsA("VehicleSeat"))
+            and not item.Occupant
+            and not item.Disabled
+        then
+            if item:IsA("Seat") and not item:IsA("VehicleSeat") then
+                return item
             end
+            fallback = fallback or item
+        end
+    end
+    return fallback
+end
+
+local function returnToKickStart(character)
+    if not kickOriginalCF then return end
+    local root = character:WaitForChild("HumanoidRootPart", 8)
+    local hum  = character:WaitForChild("Humanoid", 8)
+    if not root or not hum then return end
+    local t0 = os.clock()
+    while kickEnabled and os.clock() - t0 < 1.6 and hum.Health > 0 do
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
+        root.CFrame = kickOriginalCF
+        task.wait()
+    end
+end
+
+local function doCarKickOnce(target)
+    local myChar = localp.Character
+    local myHum  = myChar and myChar:FindFirstChildOfClass("Humanoid")
+    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+
+    if not (myChar and myHum and myRoot) or myHum.Health <= 0 then
+        return false
+    end
+
+    local car, driverSeat = getTargetCar(target)
+    if not car then return false end
+
+    local passengerSeat = findPassengerSeat(car, driverSeat)
+    if not passengerSeat then return false end
+
+    local t0 = os.clock()
+    while kickEnabled
+        and localp.Character == myChar
+        and myHum.Health > 0
+        and myHum.SeatPart ~= passengerSeat
+        and os.clock() - t0 < 3.2
+    do
+        pcall(function()
+            myRoot.CFrame = passengerSeat.CFrame * CFrame.new(0, 2, 0)
+            passengerSeat:Sit(myHum)
         end)
-        return true
-    end,
-    Stop = function()
-        Settings.ForceKick._flingTarget = nil
-        kick_stop()
-    end,
-    GetTarget = function()
-        return kick_get_target()
-    end,
-}
+        task.wait()
+    end
+
+    if not kickEnabled or myHum.SeatPart ~= passengerSeat then
+        return false
+    end
+
+    local track
+    pcall(function()
+        local anim = Instance.new("Animation")
+        anim.AnimationId = KICK_ANIM_ID
+        track = myHum:LoadAnimation(anim)
+        track.Looped = true
+        track:Play()
+    end)
+
+    task.wait(KICK_ANIM_TIME)
+
+    pcall(function()
+        if track then track:Stop() end
+        myHum.Health = 0
+        myChar:BreakJoints()
+    end)
+
+    return true
+end
 
 local function kick(arg)
-    local target, err = findpl(arg)
-    if not target then
-        notify("ForceKick", err or "Player not found", 5)
+    local player, err = findpl(arg)
+    if not player then
+        notify("Kick", err or "Player not found", 5)
         return
     end
-    if target == localp then
-        notify("ForceKick", "Can't kick yourself", 4)
+    if player == localp then
+        notify("Kick", "Can't kick yourself", 4)
         return
     end
-    stopkick = false
-    kick_start(target, function(wasLeft)
-        if wasLeft then
-            notify("ForceKick", "Target left the server", 4)
+
+    kickEnabled = false
+    task.wait(0.15)
+
+    local myRoot = gethp()
+    if myRoot then
+        kickOriginalCF = myRoot.CFrame
+    end
+
+    kickEnabled = true
+    notify("Kick", "Car-kicking " .. (player.DisplayName or player.Name), 4)
+
+    if kickRespawnConn then
+        kickRespawnConn:Disconnect()
+        kickRespawnConn = nil
+    end
+    kickRespawnConn = localp.CharacterAdded:Connect(function(newChar)
+        if kickEnabled then
+            returnToKickStart(newChar)
+        end
+    end)
+
+    task.spawn(function()
+        while kickEnabled and player.Parent == players do
+            local myChar = localp.Character
+            local myHum  = myChar and myChar:FindFirstChildOfClass("Humanoid")
+
+            if myHum and myHum.Health > 0 and not kickRunning then
+                kickRunning = true
+                local ok, result = pcall(doCarKickOnce, player)
+                kickRunning = false
+
+                if ok and result then
+                    local oldChar = myChar
+                    repeat task.wait(0.06) until not kickEnabled or localp.Character ~= oldChar
+                end
+            end
+
+            task.wait(0.12)
+        end
+
+        kickEnabled = false
+        kickRunning = false
+        if kickRespawnConn then
+            kickRespawnConn:Disconnect()
+            kickRespawnConn = nil
         end
     end)
 end
 
-local function forcekick(arg)
-    local target, err = findpl(arg)
-    if not target then
-        notify("ForceKick", err or "Player not found", 5)
-        return
-    end
-    if target == localp then
-        notify("ForceKick", "Can't fling yourself", 4)
-        return
-    end
-    stopkick = false
-    if Settings.ForceKick.StartFling(target) then
-        notify("ForceKick", "Flinging " .. target.Name, 4)
+local function unkick()
+    stopkick = true
+    kickEnabled = false
+    kickRunning = false
+    if kickRespawnConn then
+        kickRespawnConn:Disconnect()
+        kickRespawnConn = nil
     end
 end
 
-local function unkick()
-    Settings.ForceKick.Stop()
+local function forcekick(arg)
+    local player, err = findpl(arg)
+    if not player then
+        notify("ForceKick", err, 5)
+        return
+    end
+    if player == localp then
+        notify("ForceKick", "Can't fling yourself", 4)
+        return
+    end
+    if is_blacklisted(player) then
+        notify("ForceKick", player.Name .. " is blacklisted", 5)
+        return
+    end
+
+    if stopkick then return end
+
+    local targetChar = player.Character
+    local targetHum  = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
+    if not targetHum then
+        notify("ForceKick", "Couldn't find humanoid", 5)
+        return
+    end
+
+    local cars = workspace:FindFirstChild("CarContainer")
+    if not cars then
+        notify("ForceKick", "CarContainer not found", 5)
+        return
+    end
+
+    if localp.Team.Name == "Criminals" then
+        local Event = storage.Remotes.RequestTeamChange
+        Event:InvokeServer(team.Neutral, 1)
+    end
+
+    repeat
+        local Event = storage.Remotes.RequestTeamChange
+        Event:InvokeServer(team.Guards, 1)
+        task.wait()
+        Event:InvokeServer(team.Inmates, 1)
+    until localp.Team.Name == "Inmates" or localp.Team.Name == "Guards"
+
+    task.wait(0.7)
+
+    local blacklisted = {}
+    for _, v in ipairs(cars:GetChildren()) do
+        if v.Name == "Squad" then
+            blacklisted[v] = true
+        end
+    end
+
+    local hp = gethp()
+    if not hp then
+        notify("ForceKick", "No HumanoidRootPart", 5)
+        return
+    end
+
+    local Event   = storage.Remotes.InteractWithItem
+    local buttons = workspace:FindFirstChild("Prison_ITEMS")
+    buttons = buttons and buttons:FindFirstChild("buttons")
+    if not buttons then
+        notify("ForceKick", "Buttons not found", 5)
+        return
+    end
+
+    local children = buttons:GetChildren()
+    local spawner4 = children[4] and children[4]:FindFirstChild("Car Spawner")
+    local spawner5 = children[5] and children[5]:FindFirstChild("Car Spawner")
+
+    if not spawner4 then
+        notify("ForceKick", "Car spawner not found", 5)
+        return
+    end
+
+    hp.CFrame = spawner4.CFrame
+
+    local ok = pcall(function()
+        repeat
+            if stopkick then return end
+            Event:InvokeServer(spawner4)
+            if spawner5 then
+                pcall(function() Event:InvokeServer(spawner5) end)
+            end
+
+            local tw = TweenService:Create(hp, TweenInfo.new(0.7), {CFrame = spawner4.CFrame})
+            tw:Play()
+            tw.Completed:Wait()
+
+            task.wait(0.1)
+
+            local tw2 = TweenService:Create(hp, TweenInfo.new(0.7), {CFrame = CFrame.new(589, 98, 2494)})
+            tw2:Play()
+            tw2.Completed:Wait()
+        until (function()
+            for _, v in ipairs(cars:GetChildren()) do
+                if v.Name == "Squad" and not blacklisted[v] then
+                    return true
+                end
+            end
+            return false
+        end)() or stopkick
+    end)
+
+    if not ok then
+        notify("ForceKick", "Car spawn failed", 5)
+        return
+    end
+
+    if stopkick then return end
+
+    local carModel
+    for _, v in ipairs(cars:GetChildren()) do
+        if v.Name == "Squad" and not blacklisted[v] then
+            carModel = v
+            break
+        end
+    end
+
+    if not carModel or handlemissingcar2(cars) then
+        notify("ForceKick", "Car disappeared or failed to spawn", 5)
+        return
+    end
+
+    local body = carModel:FindFirstChild("Body")
+    local seat = body and body:FindFirstChild("VehicleSeat")
+    if not body or not seat then
+        notify("ForceKick", "Car body or seat missing", 5)
+        return
+    end
+
+    local parts = {}
+    for _, v in ipairs(body:GetDescendants()) do
+        if v:IsA("BasePart") then
+            table.insert(parts, v)
+        end
+    end
+
+    if #parts == 0 then
+        handlemissingcar2(cars)
+        return
+    end
+
+    local sethidden         = (getgenv and getgenv().sethiddenproperty) or _G.sethiddenproperty or sethiddenproperty
+    local InstanceHandle    = (getgenv and getgenv().InstanceHandle) or _G.InstanceHandle or InstanceHandle
+    local hasInstanceHandle = typeof(InstanceHandle) == "table" or typeof(InstanceHandle) == "function"
+
+    kick(arg)
+
+    for _, v in ipairs(parts) do
+        if stopkick or handlemissingcar2(cars) then return end
+
+        if v and v.Parent then
+            local success = pcall(function()
+                if isNetworkOwned(seat) then
+                    if handlemissingcar2(cars) or stopkick then return end
+
+                    local freshChar = player.Character
+                    local freshHum  = freshChar and freshChar:FindFirstChildOfClass("Humanoid")
+                    local freshHead = freshChar and freshChar:FindFirstChild("Head")
+                    local freshRoot = freshHum and (freshHum.RootPart or freshChar:FindFirstChild("HumanoidRootPart"))
+
+                    if not freshHead or not freshRoot then return end
+
+                    setMaxSimRadius()
+                    if typeof(sethidden) == "function" then
+                        pcall(sethidden, seat, "PhysicsRepRootPart", freshRoot)
+                        if hasInstanceHandle then
+                            pcall(sethidden, seat, "PhysicsRepRootRef", InstanceHandle.new(freshRoot))
+                        end
+                    end
+
+                    seat.CFrame = freshHead.CFrame * CFrame.new(0, -1.5, 0.5)
+                    v.Velocity   = Vector3.new(10000, 10000, 10000)
+                end
+            end)
+
+            if not success and handlemissingcar2(cars) then
+                task.wait(players.RespawnTime)
+                if not stopkick then
+                    forcekick(arg)
+                end
+                return
+            end
+        end
+    end
 end
+
+Settings.ForceKick = {
+    Start = function(target)
+        if typeof(target) == "Instance" then target = target.Name end
+        if type(target) ~= "string" or target == "" then return false end
+        stopkick = false
+        task.spawn(forcekick, target)
+        return true
+    end,
+    StartFling = function(target)
+        if typeof(target) == "Instance" then target = target.Name end
+        if type(target) ~= "string" or target == "" then return false end
+        stopkick = false
+        task.spawn(forcekick, target)
+        return true
+    end,
+    Stop = function()
+        unkick()
+    end,
+}
 
     local function launchOriginalForceKick()
 local function unforcekick()
