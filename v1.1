@@ -19048,6 +19048,8 @@ do
                 elseif base == "wallbang" then
                     Settings.Wallbang = false
                     pcall(function() SilentAim.SetWallbang(false) end)
+                elseif base == "kick" or base == "forcekick" then
+                    if Settings.ForceKick and Settings.ForceKick.Stop then pcall(Settings.ForceKick.Stop) end
                 elseif base == "fling" then
                     botExtras.flingTargetName = nil
                     if Settings.ForceKick and Settings.ForceKick.Stop then pcall(Settings.ForceKick.Stop) end
@@ -19386,6 +19388,7 @@ do
                     if loopAttackTarget and loopAttackTarget.Team and loopAttackTarget.Team.Name:lower() == teamName then loopAttackTarget = nil end
                 end
             elseif command == "kill" then
+                local target = findCommandPlayer(argument)
                 if target and not isBotListener(target) and target ~= player and target ~= selectedController then
                     stopProtectMonitoring()
                     loopAttackTarget = nil
@@ -19456,7 +19459,7 @@ do
                     botAttackTarget, autoDefend, botOrbit = nil, false, false
                     formationIndex, formationSpacing = 1, 4
                 end
-            elseif command == "forcekick" then
+            elseif command == "kick" or command == "forcekick" then
                 local target = findCommandPlayer(argument)
                 if target and target ~= player and not isBotWhitelisted(target) and botExtras.isElectedBot() then
                     YDSelectedTargetName = target.Name
@@ -23543,34 +23546,64 @@ Controls.BotRelayToggle = Tabs.Target:Toggle({
 local commandsVisible = false
 local commandsFrame = nil
 local COMMANDS_TEXT = table.concat({
+    "-- access --",
     ".give <user>             grant bot access (owner, perms optional)",
     ".remove <user> perms     revoke bot access",
     ".bots <user1,user2>      register bot allies (.bots clear resets)",
     ".check perms             show permitted players",
+    ".type <text>             all bots type that text in chat",
+    "",
+    "-- combat --",
     ".kill <user>             attack that player repeatedly",
     ".loopkill <user>         keep attacking through respawns",
-    ".protect [<user>] [speed] orbit and retaliate (optional orbit speed)",
-    ".orbit [<user>] [speed]  circle the controller or <user> (speed default 0.75)",
-    ".follow [<user>]         follow the controller or <user>",
-    ".bring                   teleport bots to the controller",
-    ".stage                   teleport bots to the stage point",
-    ".dance                   dance",
-    ".meelekill <user>        kill that player with fists",
-    ".un<command>             undo that command (unbring, unloopfollow, ...)",
-    ".autoarrest              toggle Arrest Aura on all bots",
-    ".autoguns                toggle MP5 auto-get/equip",
-    ".forcekick <user>        one bot force kicks that user",
-    ".loopfollow <user>       follow them, return after each action",
-    ".loopbring               stay at the controller, return after each action",
-    ".killaura <distance>     spray MP5 (wallbang) at anyone in range",
-    ".fling <user>            one bot fling cars that user until .stop",
-    ".revenge <user>          kill whoever shoots/kills/arrests/punches that user",
-    ".revengebot              revenge mode for the bot itself",
-    ".type <text>             all bots type that text in chat",
+    ".meelekill <user>        kill that player with fists (.meleekill)",
     ".gunkill <user>          hunt and kill with MP5 (no blink)",
     ".loopgunkill <user>      gunkill through respawns",
+    ".kick <user>             one bot force kicks that user (.forcekick)",
+    ".fling <user>            one bot fling cars that user until .stop",
+    ".killaura <distance>     spray MP5 (wallbang) at anyone in range",
+    ".wallbang                shoot through walls",
+    ".autohvh <user>          melee-only hunt that player",
+    ".revenge <user>          kill whoever shoots/kills/arrests/punches that user",
+    ".revengebot              revenge mode for the bot itself",
+    ".autoarrest              toggle Arrest Aura on all bots",
+    "",
+    "-- move --",
+    ".follow [<user>]         follow the controller or <user>",
+    ".loopfollow <user>       follow them, return after each action",
+    ".bring                   teleport bots to the controller",
+    ".loopbring               stay at the controller, return after each action",
+    ".orbit [<user>] [speed]  circle the controller or <user> (speed default 0.75)",
+    ".protect [<user>] [speed] orbit and retaliate (optional orbit speed)",
+    ".stage                   teleport bots to the stage point",
     ".bringcar <user>         spawn a car and park it next to that user",
+    ".autoguns                toggle MP5 auto-get/equip",
+    "",
+    "-- fun --",
+    ".dance .dance2 .dance3   dance emotes",
+    ".wave .point .cheer .laugh  emotes",
+    ".spin .shake .jump .sit .flip  body actions",
+    "",
+    "-- fx --",
+    ".trail .rainbow .neon .sparkle .fire .smoke  toggle effect on bots",
+    "",
+    "-- waves --",
+    ".ripple .pulse .sine .stadium .tornado .zigzag .float .pendulum .bounce  wave moves around <user>",
+    "",
+    "-- reactions --",
+    ".bow .domino .fish .sleep .march .applause .crawl  react around <user>",
+    "",
+    "-- formations --",
+    ".circle .line .wall .stack .scatter .heart .star .spiral .stairs  formation around <user>",
+    ".arrow .fan .conga .crowd .scroll  more formations (arrow aims at <user>)",
+    "",
+    "-- whitelist --",
+    ".whitelist <user>        bots never attack that player",
+    ".whitelistteam <team>    bots never attack that team",
+    "",
+    "-- control --",
     ".stop                    stop all bot actions",
+    ".un<command>             undo that command (unbring, unloopfollow, unkick, ...)",
 }, "\n")
 local function toggleCommands()
     local env = (typeof(getgenv) == "function" and getgenv()) or _G
@@ -23628,10 +23661,22 @@ local function toggleCommands()
         commandsVisible = false
         commandsFrame.Visible = false
     end)
+    local scroll = Instance.new("ScrollingFrame")
+    scroll.BackgroundTransparency = 1
+    scroll.BorderSizePixel = 0
+    scroll.Position = UDim2.fromOffset(12, 40)
+    scroll.Size = UDim2.new(1, -24, 1, -52)
+    scroll.ScrollBarThickness = 4
+    scroll.ScrollBarImageColor3 = Color3.fromRGB(200, 25, 35)
+    scroll.ZIndex = 31
+    scroll.Parent = commandsFrame
+    local scrollLayout = Instance.new("UIListLayout")
+    scrollLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    scrollLayout.Parent = scroll
     local body = Instance.new("TextLabel")
     body.BackgroundTransparency = 1
-    body.Position = UDim2.fromOffset(16, 42)
-    body.Size = UDim2.new(1, -32, 1, -54)
+    body.Size = UDim2.new(1, -10, 0, 0)
+    body.AutomaticSize = Enum.AutomaticSize.Y
     body.Font = Enum.Font.Code
     body.TextSize = 13
     body.TextColor3 = Color3.fromRGB(235, 225, 225)
@@ -23640,7 +23685,11 @@ local function toggleCommands()
     body.TextXAlignment = Enum.TextXAlignment.Left
     body.TextYAlignment = Enum.TextYAlignment.Top
     body.ZIndex = 31
-    body.Parent = commandsFrame
+    body.Parent = scroll
+    scroll.CanvasSize = UDim2.new(0, 0, 0, scrollLayout.AbsoluteContentSize.Y + 8)
+    scrollLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        scroll.CanvasSize = UDim2.new(0, 0, 0, scrollLayout.AbsoluteContentSize.Y + 8)
+    end)
     commandsVisible = true
 end
 Tabs.Target:Button({ Title = "Bot Commands", Callback = toggleCommands })
