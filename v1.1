@@ -576,10 +576,11 @@ local UI = (function()
                 }, outer)
                 round(bar, 8)
                 outline(bar)
-                make("TextLabel", {
+                local strike = make("TextLabel", {
                     BackgroundTransparency = 1,
                     Position = UDim2.fromOffset(12, 0),
-                    Size = UDim2.new(0, 120, 1, 0),
+                    Size = UDim2.new(0, 0, 1, 0),
+                    AutomaticSize = Enum.AutomaticSize.X,
                     Font = Enum.Font.GothamBold, TextSize = 16,
                     TextColor3 = colors.muted,
                     Text = tostring(config.Strike or ""),
@@ -587,9 +588,9 @@ local UI = (function()
                 }, bar)
                 make("Frame", {
                     BackgroundColor3 = colors.muted,
-                    Size = UDim2.new(0, 46, 0, 2),
-                    Position = UDim2.new(0, 14, 0.5, -1),
-                }, bar)
+                    Size = UDim2.new(1, 0, 0, 2),
+                    Position = UDim2.new(0, 0, 0.5, -3),
+                }, strike)
                 make("TextLabel", {
                     BackgroundTransparency = 1,
                     Position = UDim2.fromOffset(140, 0),
