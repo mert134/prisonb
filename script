@@ -21317,7 +21317,7 @@ do
                             if not bb then
                                 bb = Instance.new("BillboardGui")
                                 bb.Name = "VALKYRIE_ProfileESP"
-                                bb.Size = UDim2.fromOffset(64, 78)
+                                bb.Size = UDim2.fromOffset(64, 60)
                                 bb.StudsOffset = Vector3.new(0, 4.2, 0)
                                 bb.AlwaysOnTop = true
                                 bb.ResetOnSpawn = true
@@ -21332,24 +21332,10 @@ do
                                 icorner.CornerRadius = UDim.new(1, 0)
                                 icorner.Parent = img
                                 local istroke = Instance.new("UIStroke")
-                                istroke.Color = Color3.fromRGB(200, 25, 35)
+                                istroke.Color = Color3.fromRGB(255, 255, 255)
                                 istroke.Thickness = 2
                                 istroke.Parent = img
                                 img.Parent = bb
-                                local name = Instance.new("TextLabel")
-                                name.Name = "Who"
-                                name.Size = UDim2.new(1, 0, 0, 16)
-                                name.Position = UDim2.fromOffset(0, 60)
-                                name.BackgroundTransparency = 0.35
-                                name.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-                                name.Font = Enum.Font.GothamBold
-                                name.TextSize = 11
-                                name.TextColor3 = Color3.fromRGB(240, 240, 245)
-                                name.Text = p.DisplayName
-                                local ncorner = Instance.new("UICorner")
-                                ncorner.CornerRadius = UDim.new(0, 4)
-                                ncorner.Parent = name
-                                name.Parent = bb
                                 bb.Parent = head
                             end
                             local img = bb:FindFirstChild("Pic")
@@ -21365,10 +21351,6 @@ do
                             end
                             if img and url and img.Image ~= url then
                                 img.Image = url
-                            end
-                            local name = bb:FindFirstChild("Who")
-                            if name and name.Text ~= p.DisplayName then
-                                name.Text = p.DisplayName
                             end
                         end
                     end
