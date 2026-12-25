@@ -21317,8 +21317,8 @@ do
                             if not bb then
                                 bb = Instance.new("BillboardGui")
                                 bb.Name = "VALKYRIE_ProfileESP"
-                                bb.Size = UDim2.fromOffset(64, 84)
-                                bb.StudsOffset = Vector3.new(0, 3.0, 0)
+                                bb.Size = UDim2.fromOffset(64, 78)
+                                bb.StudsOffset = Vector3.new(0, 4.2, 0)
                                 bb.AlwaysOnTop = true
                                 bb.ResetOnSpawn = true
                                 local img = Instance.new("ImageLabel")
@@ -21332,14 +21332,14 @@ do
                                 icorner.CornerRadius = UDim.new(1, 0)
                                 icorner.Parent = img
                                 local istroke = Instance.new("UIStroke")
-                                istroke.Color = Color3.fromRGB(255, 255, 255)
+                                istroke.Color = Color3.fromRGB(200, 25, 35)
                                 istroke.Thickness = 2
                                 istroke.Parent = img
                                 img.Parent = bb
                                 local name = Instance.new("TextLabel")
                                 name.Name = "Who"
                                 name.Size = UDim2.new(1, 0, 0, 16)
-                                name.Position = UDim2.fromOffset(0, 58)
+                                name.Position = UDim2.fromOffset(0, 60)
                                 name.BackgroundTransparency = 0.35
                                 name.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
                                 name.Font = Enum.Font.GothamBold
