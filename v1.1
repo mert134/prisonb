@@ -8741,78 +8741,6 @@ Settings.AutoHvH = (function()
     }
 end)()
 
-Settings.StrongPunch = (function()
-    local Enabled = false
-    local lastSwing = 0
-    local burstActive = false
-
-    local function onSwing()
-        if not Enabled or burstActive then return end
-        if os.clock() - lastSwing < 0.5 then return end
-        local char = LocalPlayer.Character
-        local myRoot = char and char:FindFirstChild("HumanoidRootPart")
-        local tool = char and char:FindFirstChildOfClass("Tool")
-        if tool and isGun(tool) then return end
-        if not myRoot then return end
-        -- single target only (like the bot meleekill): nearest player in punch range
-        local target, bestDist = nil, 12
-        for _, plr in ipairs(game.Players:GetPlayers()) do
-            if plr ~= LocalPlayer then
-                local c = plr.Character
-                local hum = c and c:FindFirstChildOfClass("Humanoid")
-                local root = c and c:FindFirstChild("HumanoidRootPart")
-                if hum and hum.Health > 0 and root
-                    and not c:FindFirstChild("ForceField") and not c:FindFirstChildOfClass("ForceField") then
-                    local dist = (root.Position - myRoot.Position).Magnitude
-                    if dist < bestDist then
-                        bestDist = dist
-                        target = plr
-                    end
-                end
-            end
-        end
-        if not target then return end
-        lastSwing = os.clock()
-        local meleeEvent = ReplicatedStorage:FindFirstChild("meleeEvent")
-        if not meleeEvent then return end
-        burstActive = true
-        task.spawn(function()
-            for _ = 1, 12 do
-                if not Enabled then break end
-                pcall(function() meleeEvent:FireServer(target, 1, 1) end)
-                task.wait(0.02)
-            end
-            burstActive = false
-        end)
-    end
-
-    local inputConn = nil
-    local function setEnabled(value)
-        value = value == true
-        if value == Enabled then return Enabled end
-        Enabled = value
-        if inputConn then inputConn:Disconnect() inputConn = nil end
-        if Enabled then
-            local ok, uis = pcall(function() return game:GetService("UserInputService") end)
-            if ok and uis then
-                inputConn = uis.InputBegan:Connect(function(input, processed)
-                    if processed then return end
-                    if input.UserInputType == Enum.UserInputType.MouseButton1 then
-                        task.spawn(onSwing)
-                    end
-                end)
-            end
-        end
-        return true
-    end
-
-    return {
-        Set = setEnabled,
-        Get = function() return Enabled end,
-        Unload = function() setEnabled(false) end,
-    }
-end)()
-
 Settings.RainbowPulse = (function()
     local Enabled = false
     local hl = nil
@@ -9848,6 +9776,10 @@ local GunSwitch = (function()
         SetDelay = function(v) Delay = math.clamp(tonumber(v) or 0.01, 0.01, 1) end,
         SetCycleAll = function(v) CycleAll = v == true end,
         SetWeaponSelected = function(name, v) Selected[name] = v == true end,
+        SetSelectedGuns = function(list)
+            Selected = {}
+            for _, name in ipairs(list or {}) do Selected[name] = true end
+        end,
         GetGunNames = function() return gunNames end,
     }
 end)()
@@ -22047,19 +21979,19 @@ Controls.CheatDetector = Tabs.Misc:Toggle({
 
 Tabs.Misc:Section({ Title = "Anti-Kick" })
 Controls.AntiKickV2 = Tabs.Misc:Toggle({
-    Title = "Anti-Kick V2",
+    Title = "Anti Kick",
     Value = false,
     Callback = function(State)
         if AntiKickCtl and AntiKickCtl.V2 then
             local on = AntiKickCtl.V2(State)
             if State and not on then
-                pcall(function() UI:Notify({ Title = "Anti-Kick V2", Content = "Executor file APIs unavailable", Duration = 4, Type = "warn" }) end)
+                pcall(function() UI:Notify({ Title = "Anti Kick", Content = "Executor file APIs unavailable", Duration = 4, Type = "warn" }) end)
             end
         end
     end,
 })
 Controls.AntiKickV4 = Tabs.Misc:Toggle({
-    Title = "Anti-Kick V4",
+    Title = "Anti Kick V2",
     Value = false,
     Callback = function(State)
         if AntiKickCtl and AntiKickCtl.V4 then AntiKickCtl.V4(State) end
@@ -22121,9 +22053,6 @@ Controls.AlwaysSprint = Tabs.Player:Toggle({
         if AlwaysSprint and AlwaysSprint.Set then AlwaysSprint.Set(State) end
     end,
 })
-
-Tabs.Player:Section({ Title = "Strong Punch" })
-Controls.StrongPunch = Tabs.Player:Toggle({ Title = "Strong Punch (burst hits on punch)", Value = false, Callback = function(State) Settings.StrongPunch.Set(State) end })
 
 Tabs.Player:Section({ Title = "Spinbot" })
 
@@ -22519,26 +22448,199 @@ Tabs.Weapons:Section({ Title = "Guns" })
 
 local _gunNames = { "M9", "Revolver", "MP5", "AK-47", "M4A1", "FAL", "Remington 870", "M700" }
 
-Controls.GetGuns = Tabs.Weapons:Dropdown({
-    Title = "Get Guns",
+Controls.GunSwitchGuns = Tabs.Weapons:Dropdown({
+    Title = "Gun Switch Guns",
+    Parent = "Gun Switch",
     Multi = true,
     Values = _gunNames,
     Value = {},
     Callback = function(List)
-        task.spawn(function()
-            local char, hum, root = getCharacter()
-            local savedCF = root and root.CFrame
-            for _, gunName in ipairs(List or {}) do
-                if not playerHasGun(gunName) then
-                    pcall(function() acquireGun(gunName) end)
-                    task.wait(0.05)
-                end
-            end
-            local char2, _, root2 = getCharacter()
-            if char2 and root2 and savedCF then pcall(function() char2:PivotTo(savedCF) end) end
-        end)
+        if GunSwitch and GunSwitch.SetSelectedGuns then GunSwitch.SetSelectedGuns(List) end
     end,
 })
+
+;(function()
+    local GG_Tune = { TeleportLift = 3, PlaceWait = 0.2, FireWait = 0.25, RetryWait = 0.1, ReturnWait = 0.1, SpawnTimeout = 15, SpawnPoll = 0.25, AllGap = 0.15 }
+    local GG_Priority = { "AK-47", "Remington 870", "MP5", "M4A1", "FAL", "M700", "M9", "Revolver" }
+    local GG_selected = "M9"
+    local GG_busy = false
+
+    local function ggRemote(name)
+        local folder = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+        if not folder then return nil end
+        return folder:FindFirstChild(name)
+    end
+
+    local function ggScan()
+        local CS = game:GetService("CollectionService")
+        local givers = {}
+        local function add(model)
+            local toolName = model:GetAttribute("ToolName") or model.Name
+            if type(toolName) ~= "string" or givers[toolName] then return end
+            local part = model:FindFirstChildWhichIsA("BasePart", true)
+            if part then givers[toolName] = { model = model, part = part } end
+        end
+        for _, tag in ipairs({ "Giver", "TouchGiver" }) do
+            for _, model in ipairs(CS:GetTagged(tag)) do add(model) end
+        end
+        local items = workspace:FindFirstChild("Prison_ITEMS")
+        local folder = items and items:FindFirstChild("giver")
+        if folder then
+            for _, model in ipairs(folder:GetChildren()) do add(model) end
+        end
+        return givers
+    end
+
+    local function ggKind(part)
+        local ok, name = pcall(function() return part.Parent.Parent.Name end)
+        if ok and (name == "giver" or name == "single" or name == "buttons") then return "ITEM" end
+        return "TAG"
+    end
+
+    local function ggTeamOk(model)
+        local CS = game:GetService("CollectionService")
+        if CS:HasTag(model, "Team_Any") then return true end
+        local teamName = LocalPlayer.Team and LocalPlayer.Team.Name
+        return teamName ~= nil and CS:HasTag(model, "Team_" .. teamName)
+    end
+
+    local function ggGetOne(toolName)
+        local char, hum, root = getCharacter()
+        if not (char and hum and root) then
+            notify("Get Guns", "No character.", 3)
+            return false
+        end
+        if char:FindFirstChildOfClass("ForceField") then
+            notify("Get Guns", "Waiting for spawn protection to drop...", 4)
+            local deadline = os.clock() + GG_Tune.SpawnTimeout
+            while os.clock() < deadline do
+                task.wait(GG_Tune.SpawnPoll)
+                char = LocalPlayer.Character
+                if not char or not char:FindFirstChildOfClass("ForceField") then break end
+            end
+            char, hum, root = getCharacter()
+            if not (char and hum and root) or char:FindFirstChildOfClass("ForceField") then
+                notify("Get Guns", "Spawn protection still up.", 5)
+                return false
+            end
+        end
+        if playerHasGun(toolName) then
+            notify("Get Guns", "You already have " .. toolName, 3)
+            return true
+        end
+        local entry = ggScan()[toolName]
+        if not entry or not entry.part.Parent then
+            notify("Get Guns", "No giver for " .. toolName .. ". Try again after the map loads.", 5)
+            return false
+        end
+        if not ggTeamOk(entry.model) then
+            notify("Get Guns", toolName .. " is restricted to another team.", 5)
+            return false
+        end
+
+        local part, model = entry.part, entry.model
+        local interact = ggRemote("InteractWithItem")
+        local pressed = ggRemote("GiverPressed")
+        local kind = ggKind(part)
+        local saved = root.CFrame
+        local lift = Vector3.new(0, GG_Tune.TeleportLift, 0)
+
+        local function place()
+            pcall(function()
+                root.CFrame = CFrame.new(part.Position + lift)
+                root.AssemblyLinearVelocity = Vector3.zero
+                root.AssemblyAngularVelocity = Vector3.zero
+            end)
+        end
+        local function fireItem()
+            if interact then pcall(function() interact:InvokeServer(part) end) end
+        end
+        local function fireTag()
+            if pressed then pcall(function() pressed:FireServer(model) end) end
+        end
+
+        place()
+        task.wait(GG_Tune.PlaceWait)
+        if kind == "ITEM" then fireItem() else fireTag() end
+        task.wait(GG_Tune.FireWait)
+        if not playerHasGun(toolName) then
+            place()
+            task.wait(GG_Tune.RetryWait)
+            if kind == "ITEM" then fireTag() else fireItem() end
+            task.wait(GG_Tune.FireWait)
+        end
+
+        pcall(function()
+            root.CFrame = saved
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+        end)
+        task.wait(GG_Tune.ReturnWait)
+
+        local got = playerHasGun(toolName)
+        if got then
+            notify("Get Guns", "Got " .. toolName, 3)
+        else
+            notify("Get Guns", "Giver did not hand over " .. toolName .. ".", 5)
+        end
+        return got
+    end
+
+    local function ggRun(fn)
+        if GG_busy then
+            notify("Get Guns", "Already getting an item, wait a moment.", 3)
+            return
+        end
+        GG_busy = true
+        task.spawn(function()
+            local ok, err = pcall(fn)
+            GG_busy = false
+            if not ok then notify("Get Guns", "Error: " .. tostring(err), 5) end
+        end)
+    end
+
+    Controls.GetGuns = Tabs.Weapons:Dropdown({
+        Title = "Select Item",
+        Values = _gunNames,
+        Value = GG_selected,
+        Callback = function(Value)
+            GG_selected = Value
+        end,
+    })
+
+    Controls.GetGunsOne = Tabs.Weapons:Button({
+        Title = "Get Item",
+        Callback = function()
+            ggRun(function() ggGetOne(GG_selected) end)
+        end,
+    })
+
+    Controls.GetGunsAll = Tabs.Weapons:Button({
+        Title = "Get All Items",
+        Callback = function()
+            ggRun(function()
+                local givers = ggScan()
+                local names = {}
+                for name in pairs(givers) do names[#names + 1] = name end
+                local order = {}
+                for i, n in ipairs(GG_Priority) do order[n] = i end
+                table.sort(names, function(a, b)
+                    local oa, ob = order[a] or 100, order[b] or 100
+                    if oa == ob then return a < b end
+                    return oa < ob
+                end)
+                for _, name in ipairs(names) do
+                    if not playerHasGun(name) then
+                        ggGetOne(name)
+                        task.wait(GG_Tune.AllGap)
+                    end
+                end
+                notify("Get Guns", "Finished grabbing available items.", 4)
+            end)
+        end,
+    })
+end)()
+
 
 Controls.AutoGunsList = Tabs.Weapons:Dropdown({
     Title = "Auto Guns",
@@ -24754,7 +24856,7 @@ Settings.AdminValkyrie = (function()
         "TOGGLES - same command flips it on/off again",
         ";infjump - infinite jump       ;noclip - walk through walls",
         ";invisible - turn invisible    ;autosprint - always sprint",
-        ";spin - spinbot                ;punchman - strong punch burst",
+        ";spin - spinbot",
         ";carshield - car shield        ;carfly - car fly",
         ";silentaim - silent aim",
         ";speed - walk speed boost      ;jumppower - jump boost",
@@ -25011,7 +25113,6 @@ Settings.AdminValkyrie = (function()
         autosprint = "AlwaysSprint",
         autospring = "AlwaysSprint",
         spin = "Spinbot",
-        punchman = "StrongPunch",
         carshield = "YDCarShield",
         carfly = "CarFly",
         silentaim = "SilentAim",
@@ -25156,40 +25257,6 @@ Settings.AdminValkyrie = (function()
         consoleScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
         consoleScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
         consoleScroll.Parent = screenGui
-
-        -- explicit scroll up/down buttons for the log (the ;cmds list is long)
-        local function makeConsoleScrollBtn(symbol, yOff)
-            local b = Instance.new("TextButton")
-            b.Name = "AdminConsoleScroll" .. symbol
-            b.AnchorPoint = Vector2.new(0, 1)
-            b.Position = UDim2.new(0, 446, 1, yOff)
-            b.Size = UDim2.fromOffset(24, 72)
-            b.BackgroundColor3 = Color3.fromRGB(18, 16, 28)
-            b.BackgroundTransparency = 0.2
-            b.BorderSizePixel = 0
-            b.Font = Enum.Font.GothamBold
-            b.TextSize = 16
-            b.TextColor3 = Color3.fromRGB(1, 244, 253)
-            b.Text = symbol
-            local c = Instance.new("UICorner")
-            c.CornerRadius = UDim.new(0, 6)
-            c.Parent = b
-            local s = Instance.new("UIStroke")
-            s.Color = Color3.fromRGB(1, 244, 253)
-            s.Transparency = 0.5
-            s.Parent = b
-            b.Activated:Connect(function()
-                if not consoleScroll then return end
-                local canvas = consoleScroll.AbsoluteCanvasSize
-                local view = consoleScroll.AbsoluteWindowSize
-                local maxY = math.max(0, canvas.Y - view.Y)
-                local step = symbol == "▲" and -110 or 110
-                consoleScroll.CanvasPosition = Vector2.new(0, math.clamp(consoleScroll.CanvasPosition.Y + step, 0, maxY))
-            end)
-            b.Parent = screenGui
-        end
-        makeConsoleScrollBtn("▲", -194)
-        makeConsoleScrollBtn("▼", -116)
 
         local consolePad = Instance.new("UIPadding")
         consolePad.PaddingTop = UDim.new(0, 4)
